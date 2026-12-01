@@ -1,0 +1,267 @@
+package com.goldeniptv.player.data.xtream
+
+import com.goldeniptv.player.data.model.MediaItem
+import com.goldeniptv.player.data.model.MediaKind
+import com.goldeniptv.player.data.model.XtreamAccount
+import com.goldeniptv.player.data.model.XtreamCredentials
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+class XtreamApi(
+    private val client: OkHttpClient = OkHttpClient.Builder()
+        // Six catalogue requests are launched together at login. Allow all of
+        // them to reach the same Xtream host concurrently instead of queueing
+        // the sixth request behind OkHttp's default per-host limit.
+        .dispatcher(
+            Dispatcher().apply {
+                maxRequests = 24
+                maxRequestsPerHost = 8
+            }
+        )
+        .connectionPool(ConnectionPool(8, 5, TimeUnit.MINUTES))
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(25, TimeUnit.SECONDS)
+        .callTimeout(35, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
+        .build()
+) {
+    private data class CategoryInfo(
+        val id: String,
+        val name: String,
+        val order: Int
+    )
+
+    suspend fun authenticate(credentials: XtreamCredentials): XtreamAccount = withContext(Dispatchers.IO) {
+        val root = getJsonObject(credentials, emptyMap())
+        val user = root.optJSONObject("user_info")
+            ?: throw IOException("The server did not return Xtream account information.")
+        if (root.has("auth")) {
+            val authValue = root.opt("auth")?.toString()?.lowercase()
+            if (authValue !in setOf("1", "true")) {
+                throw IOException("The server rejected this username or password.")
+            }
+        }
+        val status = user.optString("status", "Unknown")
+        if (status.equals("Disabled", true) || status.equals("Banned", true) || status.equals("Expired", true)) {
+            throw IOException("This Xtream account is $status.")
+        }
+        val activeConnections = listOf(
+            "active_cons",
+            "active_connections"
+        ).firstNotNullOfOrNull { key ->
+            if (!user.has(key) || user.isNull(key)) null
+            else user.optString(key).toIntOrNull()?.takeIf { it >= 0 }
+        }
+
+        val trialValue = user.opt("is_trial")?.toString()?.lowercase()
+        val isTrial = trialValue in setOf("1", "true", "yes")
+
+        XtreamAccount(
+            username = user.optString("username", credentials.username),
+            status = status,
+            expiresAt = user.optString("exp_date", ""),
+            maxConnections = user.optString("max_connections", "0")
+                .toIntOrNull() ?: 0,
+            createdAt = user.optString("created_at", "").takeUnless { it == "null" }.orEmpty(),
+            activeConnections = activeConnections,
+            isTrial = isTrial
+        )
+    }
+
+    suspend fun loadLibrary(credentials: XtreamCredentials): List<MediaItem> = coroutineScope {
+        val liveCategories = async { categoryMap(credentials, "get_live_categories") }
+        val movieCategories = async { categoryMap(credentials, "get_vod_categories") }
+        val seriesCategories = async { categoryMap(credentials, "get_series_categories") }
+        val live = async { streamArray(credentials, "get_live_streams") }
+        val movies = async { streamArray(credentials, "get_vod_streams") }
+        val series = async { streamArray(credentials, "get_series") }
+
+        buildList {
+            addAll(mapStreams(credentials, live.await(), MediaKind.LIVE, liveCategories.await()))
+            addAll(mapStreams(credentials, movies.await(), MediaKind.MOVIE, movieCategories.await()))
+            addAll(mapStreams(credentials, series.await(), MediaKind.SERIES, seriesCategories.await()))
+        }
+    }
+
+    suspend fun loadSeriesEpisodes(credentials: XtreamCredentials, seriesId: String): List<MediaItem> =
+        withContext(Dispatchers.IO) {
+            val root = getJsonObject(credentials, mapOf("action" to "get_series_info", "series_id" to seriesId))
+            val episodesObject = root.optJSONObject("episodes") ?: return@withContext emptyList()
+            val result = mutableListOf<MediaItem>()
+            val seasons = episodesObject.keys()
+            while (seasons.hasNext()) {
+                val seasonKey = seasons.next()
+                val seasonEpisodes = episodesObject.optJSONArray(seasonKey) ?: continue
+                for (index in 0 until seasonEpisodes.length()) {
+                    val episode = seasonEpisodes.optJSONObject(index) ?: continue
+                    val id = episode.optString("id")
+                    if (id.isBlank()) continue
+                    val ext = episode.optString("container_extension", "mp4").ifBlank { "mp4" }
+                    val info = episode.optJSONObject("info")
+                    val title = episode.optString("title", "Episode $id")
+
+                    val seasonNumber = seasonKey.toIntOrNull()
+                        ?: Regex("""\d+""").find(seasonKey)?.value?.toIntOrNull()
+
+                    val providerEpisodeNumber = episode.optString("episode_num")
+                        .toIntOrNull()
+                        ?.takeIf { it > 0 }
+
+                    val titleEpisodeNumber = Regex(
+                        """(?i)\bS\d{1,2}\s*[:._ -]?\s*E(\d{1,3})\b"""
+                    ).find(title)?.groupValues?.getOrNull(1)?.toIntOrNull()
+
+                    result += MediaItem(
+                        id = id,
+                        title = title,
+                        kind = MediaKind.EPISODE,
+                        streamUrl = streamUrl(credentials, "series", id, ext),
+                        category = "Season $seasonKey",
+                        posterUrl = info?.optString("movie_image").orEmpty(),
+                        extension = ext,
+                        sourceKey = "${credentials.serverUrl}|${credentials.username}",
+                        seasonNumber = seasonNumber,
+                        episodeNumber = providerEpisodeNumber
+                            ?: titleEpisodeNumber
+                            ?: (index + 1)
+                    )
+                }
+            }
+            result
+        }
+
+    private suspend fun categoryMap(credentials: XtreamCredentials, action: String): Map<String, CategoryInfo> =
+        withContext(Dispatchers.IO) {
+            val array = getJsonArray(credentials, mapOf("action" to action))
+            buildMap {
+                for (i in 0 until array.length()) {
+                    val obj = array.optJSONObject(i) ?: continue
+                    val id = obj.optString("category_id")
+                    if (id.isNotBlank()) {
+                        put(
+                            id,
+                            CategoryInfo(
+                                id = id,
+                                name = obj.optString("category_name", "Uncategorized")
+                                    .ifBlank { "Uncategorized" },
+                                order = i
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
+    private suspend fun streamArray(credentials: XtreamCredentials, action: String): JSONArray =
+        withContext(Dispatchers.IO) { getJsonArray(credentials, mapOf("action" to action)) }
+
+    private fun mapStreams(
+        credentials: XtreamCredentials,
+        array: JSONArray,
+        kind: MediaKind,
+        categories: Map<String, CategoryInfo>
+    ): List<MediaItem> = buildList {
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            val id = when (kind) {
+                MediaKind.SERIES -> obj.optString("series_id")
+                else -> obj.optString("stream_id")
+            }
+            if (id.isBlank()) continue
+            val extension = obj.optString("container_extension", if (kind == MediaKind.LIVE) "ts" else "mp4")
+            val categoryId = obj.optString("category_id")
+            val categoryInfo = categories[categoryId]
+            val pathType = when (kind) {
+                MediaKind.LIVE -> "live"
+                MediaKind.MOVIE -> "movie"
+                MediaKind.SERIES -> "series"
+                MediaKind.EPISODE -> "series"
+            }
+            add(
+                MediaItem(
+                    id = id,
+                    title = obj.optString("name", obj.optString("title", "Untitled")),
+                    kind = kind,
+                    streamUrl = if (kind == MediaKind.SERIES) "" else streamUrl(credentials, pathType, id, extension),
+                    category = categoryInfo?.name ?: "Uncategorized",
+                    posterUrl = obj.optString("stream_icon", obj.optString("cover", "")),
+                    logoUrl = obj.optString("stream_icon", ""),
+                    epgId = obj.optString("epg_channel_id", ""),
+                    extension = extension,
+                    sourceKey = "${credentials.serverUrl}|${credentials.username}",
+                    categoryId = categoryInfo?.id ?: categoryId,
+                    categoryOrder = categoryInfo?.order ?: Int.MAX_VALUE,
+                    catalogueTimestampMs = parseProviderTimestamp(obj.optString("added"))
+                        .takeIf { it > 0L }
+                        ?: parseProviderTimestamp(obj.optString("last_modified"))
+                )
+            )
+        }
+    }
+
+    private fun parseProviderTimestamp(value: String): Long {
+        val raw = value.trim().toLongOrNull() ?: return 0L
+        if (raw <= 0L) return 0L
+        return if (raw < 100_000_000_000L) raw * 1_000L else raw
+    }
+
+    private fun streamUrl(credentials: XtreamCredentials, type: String, id: String, extension: String): String {
+        val base = credentials.serverUrl.trim().trimEnd('/').toHttpUrlOrNullCompat()
+            ?: throw IOException("Invalid server URL")
+        return base.newBuilder()
+            .addPathSegment(type)
+            .addPathSegment(credentials.username)
+            .addPathSegment(credentials.password)
+            .addPathSegment("$id.${extension.ifBlank { "ts" }}")
+            .build()
+            .toString()
+    }
+
+    private fun getJsonArray(credentials: XtreamCredentials, params: Map<String, String>): JSONArray {
+        val body = execute(credentials, params)
+        return try {
+            JSONArray(body)
+        } catch (_: Exception) {
+            throw IOException("Unexpected response from Xtream server.")
+        }
+    }
+
+    private fun getJsonObject(credentials: XtreamCredentials, params: Map<String, String>): JSONObject {
+        val body = execute(credentials, params)
+        return try {
+            JSONObject(body)
+        } catch (_: Exception) {
+            throw IOException("Unexpected response from Xtream server.")
+        }
+    }
+
+    private fun execute(credentials: XtreamCredentials, params: Map<String, String>): String {
+        val base = credentials.serverUrl.trim().trimEnd('/').toHttpUrlOrNullCompat()
+            ?: throw IOException("Invalid server URL. Include http:// or https://")
+        val builder = base.newBuilder()
+            .addPathSegment("player_api.php")
+            .addQueryParameter("username", credentials.username)
+            .addQueryParameter("password", credentials.password)
+        params.forEach { (key, value) -> builder.addQueryParameter(key, value) }
+        val request = Request.Builder().url(builder.build()).header("User-Agent", "GOLDEN-PLAYER-VIP/1.0 Android").get().build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("Xtream server returned HTTP ${response.code}")
+            return response.body?.string()?.takeIf { it.isNotBlank() }
+                ?: throw IOException("Xtream server returned an empty response.")
+        }
+    }
+
+    private fun String.toHttpUrlOrNullCompat(): HttpUrl? = this.toHttpUrlOrNull()
+}

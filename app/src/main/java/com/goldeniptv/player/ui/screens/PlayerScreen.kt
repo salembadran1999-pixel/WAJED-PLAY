@@ -1,0 +1,783 @@
+package com.goldeniptv.player.ui.screens
+
+import android.app.Activity
+import android.app.PictureInPictureParams
+import android.content.Context
+import android.content.Intent
+import android.view.KeyEvent
+import android.os.Build
+import android.provider.Settings
+import android.util.Rational
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AspectRatio
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.FastRewind
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.FullscreenExit
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.ScreenShare
+import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.media3.cast.CastPlayer
+import androidx.media3.cast.MediaRouteButton
+import androidx.media3.cast.RemoteCastPlayer
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem as Media3Item
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import androidx.media3.ui.TrackSelectionDialogBuilder
+import com.goldeniptv.player.R
+import com.goldeniptv.player.core.settings.PlayerPreferences
+import com.goldeniptv.player.data.model.MediaItem
+import com.goldeniptv.player.data.model.MediaKind
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+
+private val PlayerGold = Color(0xFFD7B15A)
+private val PlayerPanel = Color(0xD90B0D12)
+
+@OptIn(UnstableApi::class)
+@Composable
+fun PlayerScreen(
+    item: MediaItem,
+    resumePositionMs: Long,
+    onProgress: (Long, Long) -> Unit,
+    onBack: () -> Unit,
+    onClearProgress: (MediaItem) -> Unit = {},
+    onCompleted: (MediaItem) -> Unit = {},
+    nextEpisode: MediaItem? = null,
+    onPlayNext: (MediaItem) -> Unit = {}
+) {
+    val context = LocalContext.current
+    val activity = context.findActivity()
+    val view = LocalView.current
+    val preferences = remember(context) { PlayerPreferences.read(context) }
+    val playback = remember(item.streamUrl) { createPlayback(context) }
+    val player = playback.player
+
+    var playbackError by remember(item.streamUrl) { mutableStateOf(false) }
+    var resizeMode by remember(item.streamUrl) { mutableStateOf(preferences.resizeMode) }
+    var resizeMenuExpanded by remember { mutableStateOf(false) }
+    var fullscreen by remember { mutableStateOf(true) }
+    var controlsVisible by remember { mutableStateOf(true) }
+    var controlsLocked by remember { mutableStateOf(false) }
+    var isPlaying by remember { mutableStateOf(false) }
+    var isBuffering by remember { mutableStateOf(true) }
+    var positionMs by remember { mutableStateOf(0L) }
+    var durationMs by remember { mutableStateOf(0L) }
+    var showResumePrompt by remember(item.sourceKey, item.id, item.streamUrl) {
+        mutableStateOf(resumePositionMs > 5_000L)
+    }
+    var playbackCompleted by remember(item.sourceKey, item.id, item.streamUrl) {
+        mutableStateOf(false)
+    }
+    var showNextEpisodePrompt by remember(item.sourceKey, item.id, item.streamUrl) {
+        mutableStateOf(false)
+    }
+    var nextEpisodeCountdown by remember(item.sourceKey, item.id, item.streamUrl) {
+        mutableStateOf(10)
+    }
+    var autoPlayCancelled by remember(item.sourceKey, item.id, item.streamUrl) {
+        mutableStateOf(false)
+    }
+
+    // Back is deliberately staged: reveal playback controls first, exit fullscreen second,
+    // and only then let the user leave the player.
+    BackHandler(enabled = true) {
+        when {
+            showResumePrompt -> onBack()
+            showNextEpisodePrompt -> {
+                showNextEpisodePrompt = false
+                autoPlayCancelled = true
+            }
+            !controlsVisible -> controlsVisible = true
+            fullscreen -> fullscreen = false
+            else -> onBack()
+        }
+    }
+
+    DisposableEffect(activity, view) {
+        onDispose {
+            activity?.window?.let { window ->
+                WindowInsetsControllerCompat(window, view).show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+    }
+    SideEffect {
+        activity?.window?.let { window ->
+            val controller = WindowInsetsControllerCompat(window, view)
+            if (fullscreen) {
+                controller.hide(WindowInsetsCompat.Type.systemBars())
+                controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            } else {
+                controller.show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+    }
+
+    LaunchedEffect(player, item.streamUrl) {
+        val metadata = MediaMetadata.Builder()
+            .setTitle(item.title)
+            .setArtist(item.category)
+            .setMediaType(if (item.kind == MediaKind.MOVIE) MediaMetadata.MEDIA_TYPE_MOVIE else MediaMetadata.MEDIA_TYPE_TV_SHOW)
+            .apply { if (item.posterUrl.isNotBlank()) setArtworkUri(android.net.Uri.parse(item.posterUrl)) }
+            .build()
+        val mediaBuilder = Media3Item.Builder().setUri(item.streamUrl).setMediaMetadata(metadata)
+        mimeTypeFor(item.extension, item.streamUrl)?.let(mediaBuilder::setMimeType)
+        player.setMediaItem(mediaBuilder.build())
+        player.repeatMode = Player.REPEAT_MODE_OFF
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setPreferredAudioLanguage(preferences.audioLanguage.ifBlank { null })
+            .setPreferredTextLanguage(preferences.subtitleLanguage.ifBlank { null })
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !preferences.subtitlesEnabled)
+            .build()
+        if (resumePositionMs > 5_000L) player.seekTo(resumePositionMs)
+        player.playWhenReady = !showResumePrompt
+        player.prepare()
+    }
+
+    DisposableEffect(player, item.id, nextEpisode?.id) {
+        val listener = object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                playbackError = true
+                controlsVisible = true
+            }
+            override fun onIsPlayingChanged(playing: Boolean) {
+                isPlaying = playing
+                if (!playing) controlsVisible = true
+            }
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                isBuffering = playbackState == Player.STATE_BUFFERING
+                if (playbackState == Player.STATE_READY) {
+                    playbackError = false
+                    autoPlayCancelled = false
+                }
+                if (playbackState == Player.STATE_ENDED) {
+                    playbackCompleted = true
+                    onCompleted(item)
+                }
+                if (
+                    playbackState == Player.STATE_ENDED &&
+                    nextEpisode != null &&
+                    !autoPlayCancelled &&
+                    !showNextEpisodePrompt
+                ) {
+                    nextEpisodeCountdown = 10
+                    showNextEpisodePrompt = true
+                    controlsVisible = true
+                }
+            }
+        }
+        player.addListener(listener)
+        onDispose {
+            val duration = runCatching { player.duration }.getOrDefault(0L)
+            val position = runCatching { player.currentPosition }.getOrDefault(0L)
+            if (duration > 0L && !playbackCompleted) {
+                runCatching { onProgress(position, duration) }
+            }
+            runCatching { player.removeListener(listener) }
+            runCatching { playback.release() }
+        }
+    }
+
+    LaunchedEffect(player, item.streamUrl) {
+        while (isActive) {
+            positionMs = player.currentPosition.coerceAtLeast(0L)
+            durationMs = player.duration.takeIf { it > 0L } ?: 0L
+            isPlaying = player.isPlaying
+            delay(400L)
+        }
+    }
+
+    LaunchedEffect(player, item.streamUrl) {
+        while (isActive) {
+            delay(5_000L)
+            if (player.duration > 0L) onProgress(player.currentPosition, player.duration)
+        }
+    }
+
+    LaunchedEffect(showNextEpisodePrompt, item.sourceKey, item.id, nextEpisode?.id) {
+        val upcomingEpisode = nextEpisode
+        if (showNextEpisodePrompt && upcomingEpisode != null) {
+            for (seconds in 10 downTo 1) {
+                if (!showNextEpisodePrompt) break
+                nextEpisodeCountdown = seconds
+                delay(1_000L)
+            }
+            if (showNextEpisodePrompt) {
+                showNextEpisodePrompt = false
+                onPlayNext(upcomingEpisode)
+            }
+        }
+    }
+
+    LaunchedEffect(controlsVisible, isPlaying, controlsLocked) {
+        if (controlsVisible && isPlaying && !controlsLocked) {
+            delay(5_500L)
+            controlsVisible = false
+        }
+    }
+
+    val selectedResizeMode = resizeModeToMedia3(resizeMode)
+    Column(Modifier.fillMaxSize().background(Color.Black)) {
+        Box(Modifier.fillMaxSize()) {
+            AndroidView(
+                factory = { viewContext ->
+                    PlayerView(viewContext).apply {
+                        this.player = playback.player
+                        useController = false
+                        keepScreenOn = true
+                        setResizeMode(selectedResizeMode)
+                        setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+                        isFocusable = true
+                        isFocusableInTouchMode = true
+                        requestFocus()
+                    }
+                },
+                update = { playerView ->
+                    playerView.player = playback.player
+                    playerView.setResizeMode(selectedResizeMode)
+                    playerView.setOnKeyListener { _, keyCode, event ->
+                        if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+                        if (showNextEpisodePrompt) {
+                            when (keyCode) {
+                                KeyEvent.KEYCODE_DPAD_CENTER,
+                                KeyEvent.KEYCODE_ENTER,
+                                KeyEvent.KEYCODE_NUMPAD_ENTER,
+                                KeyEvent.KEYCODE_MEDIA_PLAY,
+                                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                                    val upcomingEpisode = nextEpisode
+                                    if (upcomingEpisode != null) {
+                                        showNextEpisodePrompt = false
+                                        onPlayNext(upcomingEpisode)
+                                    }
+                                    true
+                                }
+                                KeyEvent.KEYCODE_BACK,
+                                KeyEvent.KEYCODE_ESCAPE -> {
+                                    showNextEpisodePrompt = false
+                                    autoPlayCancelled = true
+                                    true
+                                }
+                                else -> true
+                            }
+                        } else if (controlsLocked) {
+                            false
+                        } else when (keyCode) {
+                            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
+                            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                                if (player.isPlaying) player.pause() else player.play()
+                                controlsVisible = true
+                                true
+                            }
+                            KeyEvent.KEYCODE_MEDIA_PLAY -> { player.play(); controlsVisible = true; true }
+                            KeyEvent.KEYCODE_MEDIA_PAUSE -> { player.pause(); controlsVisible = true; true }
+                            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> {
+                                player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L))
+                                controlsVisible = true
+                                true
+                            }
+                            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                                val end = player.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
+                                player.seekTo((player.currentPosition + 10_000L).coerceAtMost(end))
+                                controlsVisible = true
+                                true
+                            }
+                            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
+                                controlsVisible = true
+                                true
+                            }
+                            else -> false
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxSize().pointerInput(controlsLocked) {
+                    detectTapGestures(
+                        onTap = { if (!controlsLocked) controlsVisible = !controlsVisible },
+                        onLongPress = { controlsVisible = true }
+                    )
+                }
+            )
+
+            if (isBuffering && !playbackError) {
+                CircularProgressIndicator(
+                    modifier = Modifier.align(Alignment.Center).size(42.dp),
+                    color = PlayerGold,
+                    strokeWidth = 3.dp
+                )
+            }
+
+            if (controlsVisible && !controlsLocked) {
+                Column(Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .background(Brush.verticalGradient(listOf(Color(0xE6000000), Color.Transparent)))
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.Rounded.ArrowBack, contentDescription = stringResource(R.string.back), tint = Color.White)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(item.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text(item.category, color = Color(0xFFB8BBC3), fontSize = 10.sp, maxLines = 1)
+                        }
+                        if (playback.castEnabled) MediaRouteButton(modifier = Modifier.size(42.dp))
+                        IconButton(onClick = { showTrackDialog(context, player, C.TRACK_TYPE_TEXT, context.getString(R.string.subtitles)) }) {
+                            Icon(Icons.Rounded.Subtitles, contentDescription = stringResource(R.string.subtitles), tint = PlayerGold)
+                        }
+                        IconButton(onClick = { showTrackDialog(context, player, C.TRACK_TYPE_AUDIO, context.getString(R.string.audio_track)) }) {
+                            Icon(Icons.Rounded.GraphicEq, contentDescription = stringResource(R.string.audio_track), tint = PlayerGold)
+                        }
+                        IconButton(onClick = { openSystemCastSettings(context) }) {
+                            Icon(Icons.Rounded.ScreenShare, contentDescription = stringResource(R.string.mirror_screen), tint = PlayerGold)
+                        }
+                    }
+
+                    Spacer(Modifier.weight(1f))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = { player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L)) },
+                            modifier = Modifier.size(58.dp).background(PlayerPanel, CircleShape)
+                        ) {
+                            Icon(Icons.Rounded.FastRewind, contentDescription = stringResource(R.string.rewind_10), tint = Color.White, modifier = Modifier.size(30.dp))
+                        }
+                        Spacer(Modifier.width(34.dp))
+                        IconButton(
+                            onClick = { if (player.isPlaying) player.pause() else player.play() },
+                            modifier = Modifier.size(76.dp).background(Color(0xCC17191F), CircleShape)
+                        ) {
+                            Icon(
+                                if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = stringResource(if (isPlaying) R.string.pause else R.string.play),
+                                tint = PlayerGold,
+                                modifier = Modifier.size(42.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(34.dp))
+                        IconButton(
+                            onClick = { player.seekTo((player.currentPosition + 10_000L).coerceAtMost(durationMs.takeIf { it > 0L } ?: Long.MAX_VALUE)) },
+                            modifier = Modifier.size(58.dp).background(PlayerPanel, CircleShape)
+                        ) {
+                            Icon(Icons.Rounded.FastForward, contentDescription = stringResource(R.string.forward_10), tint = Color.White, modifier = Modifier.size(30.dp))
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier.fillMaxWidth()
+                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE9000000))))
+                            .padding(horizontal = 18.dp, vertical = 8.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(formatTime(positionMs), color = Color.White, fontSize = 10.sp)
+                            Slider(
+                                value = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f,
+                                onValueChange = { fraction ->
+                                    if (durationMs > 0L) {
+                                        val target = (durationMs * fraction).toLong()
+                                        positionMs = target
+                                        player.seekTo(target)
+                                    }
+                                },
+                                modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+                                enabled = durationMs > 0L
+                            )
+                            Text(formatTime(durationMs), color = Color.White, fontSize = 10.sp)
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            IconButton(onClick = {
+                                controlsLocked = !controlsLocked
+                                controlsVisible = !controlsLocked
+                            }) {
+                                Icon(if (controlsLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen, contentDescription = stringResource(R.string.lock_controls), tint = PlayerGold)
+                            }
+                            Box {
+                                IconButton(onClick = { resizeMenuExpanded = true }) {
+                                    Icon(Icons.Rounded.AspectRatio, contentDescription = stringResource(R.string.video_size), tint = PlayerGold)
+                                }
+                                DropdownMenu(expanded = resizeMenuExpanded, onDismissRequest = { resizeMenuExpanded = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.video_fit)) },
+                                        leadingIcon = { RadioButton(selected = resizeMode == "FIT", onClick = null) },
+                                        onClick = { resizeMode = "FIT"; PlayerPreferences.saveResizeMode(context, resizeMode); resizeMenuExpanded = false }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.video_fill)) },
+                                        leadingIcon = { RadioButton(selected = resizeMode == "FILL", onClick = null) },
+                                        onClick = { resizeMode = "FILL"; PlayerPreferences.saveResizeMode(context, resizeMode); resizeMenuExpanded = false }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.video_zoom)) },
+                                        leadingIcon = { RadioButton(selected = resizeMode == "ZOOM", onClick = null) },
+                                        onClick = { resizeMode = "ZOOM"; PlayerPreferences.saveResizeMode(context, resizeMode); resizeMenuExpanded = false }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.video_original)) },
+                                        leadingIcon = { RadioButton(selected = resizeMode == "ORIGINAL", onClick = null) },
+                                        onClick = { resizeMode = "ORIGINAL"; PlayerPreferences.saveResizeMode(context, resizeMode); resizeMenuExpanded = false }
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.weight(1f))
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && activity != null) {
+                                IconButton(onClick = { enterPictureInPicture(activity) }) {
+                                    Icon(Icons.Rounded.PictureInPictureAlt, contentDescription = stringResource(R.string.picture_in_picture), tint = PlayerGold)
+                                }
+                            }
+                            IconButton(onClick = { fullscreen = !fullscreen }) {
+                                Icon(if (fullscreen) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen, contentDescription = stringResource(if (fullscreen) R.string.exit_fullscreen else R.string.fullscreen), tint = PlayerGold)
+                            }
+                        }
+                    }
+                }
+            } else if (controlsLocked) {
+                IconButton(
+                    onClick = { controlsLocked = false; controlsVisible = true },
+                    modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).background(PlayerPanel, CircleShape)
+                ) {
+                    Icon(Icons.Rounded.Lock, contentDescription = stringResource(R.string.controls_locked), tint = PlayerGold)
+                }
+            }
+
+            if (playbackError) {
+                Column(
+                    modifier = Modifier.align(Alignment.Center).background(Color(0xEE14161C), RoundedCornerShape(16.dp)).padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(stringResource(R.string.playback_failed), color = Color.White)
+                    androidx.compose.material3.Button(onClick = {
+                        playbackError = false
+                        player.prepare()
+                        player.playWhenReady = true
+                    }) { Text(stringResource(R.string.retry)) }
+                }
+            }
+
+
+            if (showResumePrompt && !playbackCompleted) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0xCC000000)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth(0.86f)
+                            .widthIn(max = 440.dp),
+                        shape = RoundedCornerShape(22.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = Color(0xF2161921)
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Text(
+                                "أهلاً بعودتك!",
+                                color = PlayerGold,
+                                fontSize = 21.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                item.title,
+                                color = Color.White,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 2
+                            )
+                            Text(
+                                "آخر مشاهدة: ${formatTime(resumePositionMs)}",
+                                color = Color(0xFFB8BBC3),
+                                fontSize = 13.sp
+                            )
+                            Button(
+                                onClick = {
+                                    player.seekTo(resumePositionMs)
+                                    showResumePrompt = false
+                                    player.play()
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = PlayerGold,
+                                    contentColor = Color(0xFF151922)
+                                )
+                            ) {
+                                Text("استئناف المشاهدة")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    onClearProgress(item)
+                                    player.seekTo(0L)
+                                    positionMs = 0L
+                                    showResumePrompt = false
+                                    player.play()
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("ابدأ من البداية", color = Color.White)
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (showNextEpisodePrompt && nextEpisode != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0xB8000000)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth(0.86f)
+                            .widthIn(max = 460.dp),
+                        shape = RoundedCornerShape(24.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xF2161921)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 12.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 22.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                "انتهت الحلقة",
+                                color = PlayerGold,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                "الحلقة التالية",
+                                color = Color.White,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                nextEpisode.title,
+                                color = Color(0xFFD7DAE0),
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 2
+                            )
+                            Text(
+                                "سيتم التشغيل تلقائيًا خلال $nextEpisodeCountdown ثانية",
+                                color = Color(0xFFB8BBC3),
+                                fontSize = 12.sp
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Button(
+                                    onClick = {
+                                        showNextEpisodePrompt = false
+                                        onPlayNext(nextEpisode)
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = PlayerGold,
+                                        contentColor = Color(0xFF151922)
+                                    )
+                                ) {
+                                    Text("تشغيل الآن", fontWeight = FontWeight.Bold)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        showNextEpisodePrompt = false
+                                        autoPlayCancelled = true
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("إلغاء", color = Color.White)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(UnstableApi::class)
+private fun createPlayback(context: Context): PlaybackBundle {
+    return try {
+        val appContext = context.applicationContext
+        val localPlayer = ExoPlayer.Builder(appContext).build()
+        val remotePlayer = try {
+            RemoteCastPlayer.Builder(appContext).build()
+        } catch (error: Exception) {
+            localPlayer.release()
+            throw error
+        }
+        val castPlayer = try {
+            CastPlayer.Builder(appContext).setLocalPlayer(localPlayer).setRemotePlayer(remotePlayer).build()
+        } catch (error: Exception) {
+            remotePlayer.release()
+            localPlayer.release()
+            throw error
+        }
+        PlaybackBundle(
+            player = castPlayer,
+            castEnabled = true,
+            release = {
+                castPlayer.stop()
+                remotePlayer.release()
+                localPlayer.release()
+            }
+        )
+    } catch (_: Exception) {
+        val localPlayer = ExoPlayer.Builder(context.applicationContext).build()
+        PlaybackBundle(player = localPlayer, castEnabled = false, release = { localPlayer.release() })
+    }
+}
+
+private data class PlaybackBundle(
+    val player: Player,
+    val castEnabled: Boolean,
+    val release: () -> Unit
+)
+
+@OptIn(UnstableApi::class)
+private fun showTrackDialog(context: Context, player: Player, trackType: Int, title: String) {
+    runCatching { TrackSelectionDialogBuilder(context, title, player, trackType).build().show() }
+}
+
+private fun resizeModeToMedia3(value: String): Int = when (value) {
+    "FILL" -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+    "ZOOM" -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+    "ORIGINAL" -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+    else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+}
+
+@OptIn(UnstableApi::class)
+private fun mimeTypeFor(extension: String, url: String): String? {
+    val ext = extension.lowercase().ifBlank { url.substringBefore('?').substringAfterLast('.', "").lowercase() }
+    return when (ext) {
+        "m3u8" -> MimeTypes.APPLICATION_M3U8
+        "mpd" -> MimeTypes.APPLICATION_MPD
+        "mp4", "m4v" -> MimeTypes.VIDEO_MP4
+        "m4a" -> MimeTypes.AUDIO_MP4
+        "mov" -> MimeTypes.VIDEO_QUICK_TIME
+        "webm" -> MimeTypes.VIDEO_WEBM
+        "mkv" -> MimeTypes.VIDEO_MATROSKA
+        "avi" -> "video/x-msvideo"
+        "mpeg", "mpg", "vob" -> MimeTypes.VIDEO_MPEG
+        "ts", "m2ts", "mts", "mpegts" -> MimeTypes.VIDEO_MP2T
+        "mp3" -> MimeTypes.AUDIO_MPEG
+        "aac" -> MimeTypes.AUDIO_AAC
+        "ac3" -> MimeTypes.AUDIO_AC3
+        "ec3", "eac3" -> MimeTypes.AUDIO_E_AC3
+        "wav" -> MimeTypes.AUDIO_WAV
+        "flac" -> MimeTypes.AUDIO_FLAC
+        "ogg", "oga", "opus" -> MimeTypes.AUDIO_OGG
+        else -> null
+    }
+}
+
+private fun formatTime(milliseconds: Long): String {
+    if (milliseconds <= 0L) return "00:00"
+    val totalSeconds = milliseconds / 1_000L
+    val seconds = totalSeconds % 60L
+    val minutes = (totalSeconds / 60L) % 60L
+    val hours = totalSeconds / 3_600L
+    return if (hours > 0L) String.format(java.util.Locale.ROOT, "%02d:%02d:%02d", hours, minutes, seconds)
+    else String.format(java.util.Locale.ROOT, "%02d:%02d", minutes, seconds)
+}
+
+private fun openSystemCastSettings(context: Context) {
+    val castIntent = Intent(Settings.ACTION_CAST_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(castIntent) }
+        .recoverCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+}
+
+private fun enterPictureInPicture(activity: Activity) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val params = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build()
+        activity.enterPictureInPictureMode(params)
+    }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is android.content.ContextWrapper -> baseContext.findActivity()
+    else -> null
+}

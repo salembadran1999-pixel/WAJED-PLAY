@@ -1,0 +1,86 @@
+{
+  "project_info": {
+    "project_number": "812946317280",
+    "project_id": "golden-player-10494",
+    "storage_bucket": "golden-player-10494.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:812946317280:android:1953533651615306d89585",
+        "android_client_info": {
+          "package_name": "com.goldeniptv.player"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAQWEZBmlj1pYNjGVFyDiBOmdecAdJVxHs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:812946317280:android:f56ac12379a2c7f5d89585",
+        "android_client_info": {
+          "package_name": "com.goldeniptv.player.debug"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAQWEZBmlj1pYNjGVFyDiBOmdecAdJVxHs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:812946317280:android:7d46df3f082e3220d89585",
+        "android_client_info": {
+          "package_name": "com.wajedplay.player"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAQWEZBmlj1pYNjGVFyDiBOmdecAdJVxHs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:812946317280:android:7135abf42b837ee8d89585",
+        "android_client_info": {
+          "package_name": "com.wajedplay.player.debug"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAQWEZBmlj1pYNjGVFyDiBOmdecAdJVxHs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

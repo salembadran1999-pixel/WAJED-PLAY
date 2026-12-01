@@ -1,0 +1,36 @@
+تحديث استئناف المشاهدة — GOLDEN IPTV
+
+المحتويات:
+- قراءة موضع المشاهدة والمدة معًا من Room.
+- عرض خيار «استئناف» أو «ابدأ من جديد» للأفلام والحلقات فقط.
+- عدم عرض النافذة للمحتوى الجديد أو البث المباشر أو المحتوى المكتمل تقريبًا.
+- اختبارات وحدات لمنطق اختيار عرض النافذة.
+
+طريقة التطبيق في Termux:
+1) خذ نسخة احتياطية من مجلد المشروع.
+2) ضع ملف ZIP في مجلد Downloads.
+3) نفّذ:
+   cd ~/GOLDEN-IPTV
+   unzip -o ~/storage/downloads/GOLDEN-IPTV-resume-patch.zip -d .
+   git diff --check
+   git status --short
+
+4) افحص التغييرات ثم شغّل:
+   ./gradlew :app:testDebugUnitTest :app:assembleDebug
+
+5) إذا نجحت الاختبارات والبناء:
+   git add app/src/main/java/com/goldeniptv/player/data/model/MediaModels.kt \
+     app/src/main/java/com/goldeniptv/player/data/model/WatchProgressPolicy.kt \
+     app/src/main/java/com/goldeniptv/player/data/repository/MediaRepository.kt \
+     app/src/main/java/com/goldeniptv/player/ui/viewmodel/GoldenViewModel.kt \
+     app/src/main/java/com/goldeniptv/player/ui/screens/PlayerScreen.kt \
+     app/src/main/java/com/goldeniptv/player/ui/screens/GoldenApp.kt \
+     app/src/test/java/com/goldeniptv/player/data/model/WatchProgressPolicyTest.kt \
+     UPDATE_NOTES_AR.md
+   git commit -m "Improve resume playback prompt"
+   git push
+
+ملاحظات:
+- لم يتم تعديل أي ملف على GitHub مباشرة.
+- لم يتم تشغيل Gradle في بيئة إعداد التصحيح بسبب تعذر الوصول إلى services.gradle.org لتنزيل Gradle 8.13.
+- يوجد في النسخة الأصلية مرجع BuildConfig.GOLDEN_DEVICE_REGISTER_API داخل GoldenDeviceRegistrar.kt دون تعريف ظاهر له في app/build.gradle.kts؛ يجب حسم عنوان endpoint الصحيح قبل اعتماد build ناجح. لم أخمّن عنوانًا بديلًا حتى لا أعطّل تسجيل الأجهزة والإشعارات.

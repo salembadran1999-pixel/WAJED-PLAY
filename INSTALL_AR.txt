@@ -1,0 +1,29 @@
+GOLDEN IPTV — Professional Login Screen Patch
+=============================================
+
+المحتويات:
+- استبدال شاشة الدخول بتصميم Premium أسود وذهبي.
+- تخطيط أفقي بعمود للهوية وعمود لنموذج الدخول.
+- تخطيط متجاوب للشاشات الأصغر.
+- دعم العربية والإنجليزية عبر موارد strings.
+- رسائل خطأ أوضح وحالات تحميل.
+- إرجاع screenOrientation=landscape في AndroidManifest.
+
+طريقة الدمج في Termux:
+1) ضع الملف ZIP في مجلد Downloads.
+2) نفّذ:
+   cd ~/GOLDEN-IPTV
+   git switch development
+   git status --short
+3) أنشئ نسخة احتياطية:
+   git branch backup/login-ui-before-pro-$(date +%Y%m%d-%H%M%S)
+4) فك محتويات الملف إلى جذر المشروع مع الحفاظ على المسارات:
+   unzip -o ~/storage/downloads/GOLDEN_PRO_LOGIN_SCREEN_LANDSCAPE_PATCH.zip -d ~/GOLDEN-IPTV
+5) افحص:
+   git diff --check
+   git diff --stat
+6) لا تنفذ commit أو push قبل مراجعة diff وتشغيل GitHub Actions.
+
+ملاحظة:
+هذه حزمة مصدر وليست APK. تم فحص XML ومراجع الموارد ساكنًا.
+لم يتم تنفيذ Gradle build في هذه البيئة لعدم توفر Android SDK.

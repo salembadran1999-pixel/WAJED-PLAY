@@ -1,0 +1,890 @@
+package com.goldeniptv.player.ui.viewmodel
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.goldeniptv.player.BuildConfig
+import com.goldeniptv.player.R
+import com.goldeniptv.player.core.security.CredentialVault
+import com.goldeniptv.player.notifications.GoldenDeviceRegistrar
+import com.goldeniptv.player.core.backup.GoldenBackupPayload
+import com.goldeniptv.player.data.model.EpgProgram
+import com.goldeniptv.player.data.model.MediaItem
+import com.goldeniptv.player.data.model.MediaKind
+import com.goldeniptv.player.data.model.SavedSource
+import com.goldeniptv.player.data.model.UserProfile
+import com.goldeniptv.player.data.model.WatchHistoryEntry
+import com.goldeniptv.player.data.model.XtreamCredentials
+import com.goldeniptv.player.data.repository.MediaRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+import java.security.MessageDigest
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+ data class GoldenUiState(
+    val connected: Boolean = false,
+    val isLoading: Boolean = false,
+    val loadingMessage: String? = null,
+    val error: String? = null,
+    val items: List<MediaItem> = emptyList(),
+    val epgPrograms: List<EpgProgram> = emptyList(),
+    val favoriteKeys: Set<String> = emptySet(),
+    val favoriteItems: List<MediaItem> = emptyList(),
+    val selectedItem: MediaItem? = null,
+    val resumePositionMs: Long = 0L,
+    val selectedSeries: MediaItem? = null,
+    val episodes: List<MediaItem> = emptyList(),
+    val isLoadingEpisodes: Boolean = false,
+    val activeTab: String = "HOME",
+    val sourceName: String = "",
+    val subscriptionName: String = "",
+    val subscriptionStartDate: String = "",
+    val subscriptionExpiryDate: String = "",
+    val subscriptionValidityDays: Int = 0,
+    val resolvedHostName: String = "",
+    val resolvedHostRole: String = "",
+    val allowedConnections: Int = 0,
+    val activeConnections: Int? = null,
+    val xtreamUsername: String = "",
+    val xtreamStatus: String = "",
+    val xtreamCreatedAt: String = "",
+    val xtreamIsTrial: Boolean = false,
+    val savedSources: List<SavedSource> = emptyList(),
+    val activeSourceId: String = "",
+    val profiles: List<UserProfile> = emptyList(),
+    val activeProfileId: String = "default",
+    val history: List<WatchHistoryEntry> = emptyList(),
+    val parentalEnabled: Boolean = false,
+    val parentalPinSet: Boolean = false,
+    val parentalUnlocked: Boolean = false,
+    val isTestingConnection: Boolean = false,
+    val testResult: String? = null
+)
+
+class GoldenViewModel(application: Application) : AndroidViewModel(application) {
+    private val repository = MediaRepository(application)
+    private val vault = CredentialVault(application)
+    private var activeXtreamCredentials: XtreamCredentials? = null
+    private var activeEpgUrl: String = ""
+    private var favoritesJob: Job? = null
+    private val favoriteMutationMutex = Mutex()
+    private val favoriteKeyCache = ConcurrentHashMap<String, String>()
+    private val goldenPanelClient = OkHttpClient.Builder()
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .callTimeout(20, TimeUnit.SECONDS)
+        .build()
+
+
+    var uiState = androidx.compose.runtime.mutableStateOf(GoldenUiState())
+        private set
+
+    init {
+        viewModelScope.launch {
+            val profiles = vault.readProfiles()
+            val activeProfile = vault.activeProfileId().takeIf { id -> profiles.any { it.id == id } } ?: "default"
+            vault.setActiveProfile(activeProfile)
+            uiState.value = uiState.value.copy(
+                savedSources = vault.readSources(),
+                activeSourceId = vault.activeSourceId(),
+                profiles = profiles,
+                activeProfileId = activeProfile,
+                parentalEnabled = vault.isParentalEnabled(),
+                parentalPinSet = vault.hasParentalPin()
+            )
+            observeProfile(activeProfile)
+            refreshHistory()
+            // Startup stays local and immediate. Network validation starts only
+            // after the user selects a profile on the profile picker.
+        }
+    }
+
+    fun connectXtream(
+        server: String,
+        username: String,
+        password: String,
+        epgUrl: String = "",
+        rememberAccount: Boolean = true
+    ) {
+        val credentials = XtreamCredentials(server.trim().trimEnd('/'), username.trim(), password)
+        if (credentials.serverUrl.isBlank() || credentials.username.isBlank() || credentials.password.isBlank()) {
+            uiState.value = uiState.value.copy(error = "Enter the server URL, username and password.")
+            return
+        }
+        viewModelScope.launch {
+            uiState.value = uiState.value.copy(isLoading = true, error = null, testResult = null)
+            try {
+                val library = repository.connectXtream(credentials)
+                activeXtreamCredentials = credentials
+                activeEpgUrl = epgUrl.trim()
+                val epg = if (activeEpgUrl.isNotBlank()) {
+                    runCatching { repository.loadEpg(activeEpgUrl) }.getOrDefault(emptyList())
+                } else emptyList()
+                val sourceId = sourceId("XTREAM", credentials.serverUrl, credentials.username)
+                if (rememberAccount) {
+                    vault.saveSource(
+                        SavedSource(
+                            id = sourceId,
+                            name = credentials.serverUrl.removePrefix("https://").removePrefix("http://").substringBefore('/'),
+                            type = "XTREAM",
+                            serverUrl = credentials.serverUrl,
+                            username = credentials.username,
+                            password = credentials.password,
+                            epgUrl = activeEpgUrl
+                        )
+                    )
+                } else {
+                    vault.setActiveSource("")
+                }
+                uiState.value = uiState.value.copy(
+                    connected = true,
+                    isLoading = false,
+                    items = library,
+                    epgPrograms = epg,
+                    sourceName = "Xtream · ${credentials.serverUrl}",
+                    savedSources = vault.readSources(),
+                    activeSourceId = if (rememberAccount) sourceId else "",
+                    activeTab = "HOME",
+                    error = null
+                )
+            } catch (error: Exception) {
+                uiState.value = uiState.value.copy(isLoading = false, error = error.message ?: "Connection failed.")
+            }
+        }
+    }
+
+    /**
+     * GOLDEN sign-in: the app receives no host input. The Host Manager validates
+     * the activation code and Xtream credentials, then resolves the assigned host.
+     * If the selected host fails while loading the catalogue, request the next
+     * assigned host by excluding the failed database host ID.
+     */
+    fun connectGolden(username: String, password: String, activationCode: String) {
+        val cleanUsername = username.trim()
+        val cleanCode = activationCode.trim().uppercase()
+        if (cleanUsername.isBlank() || password.isBlank() || cleanCode.isBlank()) {
+            uiState.value = uiState.value.copy(
+                error = "Enter your Xtream username, password and GOLDEN activation code."
+            )
+            return
+        }
+
+        viewModelScope.launch {
+            uiState.value = uiState.value.copy(
+                isLoading = true,
+                loadingMessage = getApplication<Application>().getString(R.string.golden_loading_validate),
+                error = null,
+                testResult = null
+            )
+            try {
+                val excludedHostIds = linkedSetOf<Int>()
+                var connectedCredentials: XtreamCredentials? = null
+                var lastHostError: Exception? = null
+                var attempts = 0
+                var packageName = ""
+                var packageStartDate = ""
+                var packageExpiryDate = ""
+                var packageValidityDays = 0
+                var selectedHostName = ""
+                var selectedHostRole = ""
+                var maxConnections = 0
+                var activeConnections: Int? = null
+
+                while (attempts < 20 && connectedCredentials == null) {
+                    attempts += 1
+                    uiState.value = uiState.value.copy(
+                        loadingMessage = if (excludedHostIds.isEmpty()) {
+                            getApplication<Application>().getString(R.string.golden_loading_validate)
+                        } else {
+                            getApplication<Application>().getString(R.string.golden_loading_backup)
+                        }
+                    )
+                    val resolvedHost = withContext(Dispatchers.IO) {
+                        val payload = JSONObject()
+                            .put("username", cleanUsername)
+                            .put("password", password)
+                            .put("activation_code", cleanCode)
+                            .put("excluded_host_ids", JSONArray().apply {
+                                excludedHostIds.forEach { put(it) }
+                            })
+                        val requestBody = payload.toString()
+                            .toRequestBody("application/json; charset=utf-8".toMediaType())
+                        val request = Request.Builder()
+                            .url(BuildConfig.GOLDEN_PANEL_API + "?route=resolve")
+                            .post(requestBody)
+                            .header("Accept", "application/json")
+                            .build()
+
+                        goldenPanelClient.newCall(request).execute().use { response ->
+                            val responseText = response.body?.string().orEmpty()
+                            val result = runCatching { JSONObject(responseText) }
+                                .getOrElse {
+                                    throw IllegalStateException("The GOLDEN panel returned an unreadable response.")
+                                }
+
+                            if (!response.isSuccessful || !result.optBoolean("ok")) {
+                                val apiError = result.optString("error", "unknown")
+                                throw IllegalStateException(
+                                    when (apiError) {
+                                        "invalid_activation_code" -> getApplication<Application>().getString(R.string.golden_error_invalid_code)
+                                        "subscription_expired" -> getApplication<Application>().getString(R.string.golden_error_expired)
+                                        "subscription_disabled" -> getApplication<Application>().getString(R.string.golden_error_disabled)
+                                        "no_enabled_hosts" -> getApplication<Application>().getString(R.string.golden_error_no_hosts)
+                                        "no_available_hosts" -> getApplication<Application>().getString(R.string.golden_error_no_available_hosts)
+                                        "xtream_auth_failed_on_assigned_hosts" ->
+                                            getApplication<Application>().getString(R.string.golden_error_xtream_auth)
+                                        "database_unavailable" -> getApplication<Application>().getString(R.string.golden_error_database)
+                                        else -> getApplication<Application>().getString(R.string.golden_error_unknown)
+                                    }
+                                )
+                            }
+
+                            val hostId = result.optInt("host_id", 0)
+                            val hostUrl = result.optString("server_url").trim().trimEnd('/')
+                            val hostName = result.optString("host_name", "GOLDEN")
+                            val packageInfo = result.optJSONObject("package")
+                            packageName = packageInfo?.optString("name").orEmpty()
+                            packageStartDate = packageInfo?.optString("start_date").orEmpty()
+                            packageExpiryDate = packageInfo?.optString("expiry_date").orEmpty()
+                            packageValidityDays = packageInfo?.optInt("validity_days", 0) ?: 0
+                            selectedHostName = hostName
+                            selectedHostRole = result.optString("host_role", "")
+                            maxConnections = result.optInt("max_connections", packageInfo?.optInt("max_connections", 0) ?: 0)
+                            activeConnections = listOf("active_connections", "active_cons", "connections_active", "online_connections")
+                                .firstNotNullOfOrNull { key ->
+                                    if (result.has(key) && !result.isNull(key)) result.optInt(key).takeIf { it >= 0 }
+                                    else if (packageInfo?.has(key) == true && packageInfo.isNull(key).not()) packageInfo.optInt(key).takeIf { it >= 0 }
+                                    else null
+                                }
+                            if (hostId <= 0 || hostUrl.isBlank()) {
+                                throw IllegalStateException("The GOLDEN panel returned incomplete host information.")
+                            }
+                            Triple(hostId, hostUrl, hostName)
+                        }
+                    }
+
+                    val credentials = XtreamCredentials(
+                        serverUrl = resolvedHost.second,
+                        username = cleanUsername,
+                        password = password
+                    )
+                    try {
+                        uiState.value = uiState.value.copy(
+                            loadingMessage = getApplication<Application>().getString(R.string.golden_loading_catalogue)
+                        )
+                        // The resolve endpoint has already authenticated these credentials
+                        // against this exact host. Do not repeat the same authentication call.
+                        val xtreamAccount = repository.testXtream(credentials)
+                        val library = repository.loadXtreamLibraryAfterPanelAuthentication(credentials)
+                        connectedCredentials = credentials
+                        activeXtreamCredentials = credentials
+                        activeEpgUrl = ""
+                        val activeProfile = uiState.value.profiles.firstOrNull {
+                            it.id == uiState.value.activeProfileId
+                        } ?: UserProfile(
+                            id = uiState.value.activeProfileId,
+                            name = "Main Profile",
+                            isDefault = uiState.value.activeProfileId == "default"
+                        )
+                        vault.saveProfile(
+                            activeProfile.copy(
+                                activationCode = cleanCode,
+                                username = cleanUsername,
+                                password = password
+                            )
+                        )
+                        uiState.value = uiState.value.copy(profiles = vault.readProfiles())
+                        vault.setActiveSource("")
+                        uiState.value = uiState.value.copy(
+                            connected = true,
+                            isLoading = false,
+                            loadingMessage = null,
+                            items = library,
+                            epgPrograms = emptyList(),
+                            sourceName = "GOLDEN · ${resolvedHost.third}",
+                            subscriptionName = packageName,
+                            subscriptionStartDate = xtreamAccount.createdAt
+                                .takeIf { it.isNotBlank() && it != "0" && it != "null" }
+                                ?.let(::formatXtreamDate)
+                                ?.takeIf { it.isNotBlank() }
+                                ?: packageStartDate,
+                            subscriptionExpiryDate = (xtreamAccount.expiresAt
+                                .takeIf { it.isNotBlank() && it != "0" && it != "null" }
+                                ?: packageExpiryDate).let(::formatXtreamDate),
+                            subscriptionValidityDays = packageValidityDays,
+                            resolvedHostName = selectedHostName,
+                            resolvedHostRole = selectedHostRole,
+                            allowedConnections = xtreamAccount.maxConnections
+                                .takeIf { it > 0 } ?: maxConnections,
+                            activeConnections = xtreamAccount.activeConnections
+                                ?: activeConnections,
+                            xtreamUsername = xtreamAccount.username,
+                            xtreamStatus = xtreamAccount.status,
+                            xtreamCreatedAt = xtreamAccount.createdAt,
+                            xtreamIsTrial = xtreamAccount.isTrial,
+                            savedSources = vault.readSources(),
+                            activeSourceId = "",
+                            activeTab = "HOME",
+                            error = null
+                        )
+                    } catch (hostError: Exception) {
+                        excludedHostIds.add(resolvedHost.first)
+                        lastHostError = hostError
+                        uiState.value = uiState.value.copy(
+                            loadingMessage = getApplication<Application>().getString(R.string.golden_loading_backup)
+                        )
+                    }
+                }
+
+                if (connectedCredentials == null) {
+                    throw (lastHostError ?: IllegalStateException("No working host is available for this GOLDEN subscription."))
+                }
+                // Register this installation only after GOLDEN activation and
+                // Xtream sign-in have both succeeded. Registration is best-effort
+                // and must never block or fail the user's media sign-in.
+                GoldenDeviceRegistrar.registerWithActivationCode(getApplication<Application>(), cleanCode)
+
+                // Keep the resolved Xtream credentials in memory for playback/series.
+                // They are not saved as a reusable host login; each fresh sign-in must
+                // pass the activation-code check again.
+            } catch (error: Exception) {
+                uiState.value = uiState.value.copy(
+                    isLoading = false,
+                    loadingMessage = null,
+                    error = error.message ?: "Unable to sign in through GOLDEN."
+                )
+            }
+        }
+    }
+
+    fun connectM3u(playlistUrl: String, epgUrl: String, rememberAccount: Boolean = true) {
+        if (playlistUrl.isBlank()) {
+            uiState.value = uiState.value.copy(error = "Enter your M3U playlist URL.")
+            return
+        }
+        viewModelScope.launch {
+            uiState.value = uiState.value.copy(isLoading = true, error = null, testResult = null)
+            try {
+                val normalizedPlaylist = playlistUrl.trim()
+                val library = repository.connectM3u(normalizedPlaylist)
+                activeEpgUrl = epgUrl.trim()
+                val epg = if (activeEpgUrl.isNotBlank()) {
+                    runCatching { repository.loadEpg(activeEpgUrl) }.getOrDefault(emptyList())
+                } else emptyList()
+                val sourceId = sourceId("M3U", normalizedPlaylist, "")
+                if (rememberAccount) {
+                    vault.saveSource(
+                        SavedSource(
+                            id = sourceId,
+                            name = normalizedPlaylist.substringAfterLast('/').ifBlank { "M3U Playlist" },
+                            type = "M3U",
+                            playlistUrl = normalizedPlaylist,
+                            epgUrl = activeEpgUrl
+                        )
+                    )
+                } else {
+                    vault.setActiveSource("")
+                }
+                activeXtreamCredentials = null
+                uiState.value = uiState.value.copy(
+                    connected = true,
+                    isLoading = false,
+                    items = library,
+                    epgPrograms = epg,
+                    sourceName = "M3U Playlist",
+                    savedSources = vault.readSources(),
+                    activeSourceId = if (rememberAccount) sourceId else "",
+                    activeTab = "HOME",
+                    error = null
+                )
+            } catch (error: Exception) {
+                uiState.value = uiState.value.copy(isLoading = false, error = error.message ?: "Playlist could not be loaded.")
+            }
+        }
+    }
+
+    fun testXtream(server: String, username: String, password: String) {
+        val credentials = XtreamCredentials(server.trim().trimEnd('/'), username.trim(), password)
+        if (credentials.serverUrl.isBlank() || credentials.username.isBlank() || credentials.password.isBlank()) {
+            uiState.value = uiState.value.copy(testResult = "Enter server, username and password first.")
+            return
+        }
+        viewModelScope.launch {
+            uiState.value = uiState.value.copy(isTestingConnection = true, testResult = null, error = null)
+            val result = runCatching { repository.testXtream(credentials) }
+            uiState.value = uiState.value.copy(
+                isTestingConnection = false,
+                testResult = result.fold(
+                    onSuccess = { "Connection successful · ${it.status}" },
+                    onFailure = { it.message ?: "Connection test failed." }
+                )
+            )
+        }
+    }
+
+    fun testM3u(playlistUrl: String) {
+        if (playlistUrl.isBlank()) {
+            uiState.value = uiState.value.copy(testResult = "Enter an M3U URL first.")
+            return
+        }
+        viewModelScope.launch {
+            uiState.value = uiState.value.copy(isTestingConnection = true, testResult = null, error = null)
+            val result = runCatching { repository.connectM3u(playlistUrl.trim()) }
+            uiState.value = uiState.value.copy(
+                isTestingConnection = false,
+                testResult = result.fold(
+                    onSuccess = { "Playlist reachable · ${it.size} entries" },
+                    onFailure = { it.message ?: "Playlist test failed." }
+                )
+            )
+        }
+    }
+
+    fun selectSavedSource(id: String) {
+        uiState.value = uiState.value.copy(
+            error = "Direct saved-source login is disabled. Sign in using your GOLDEN activation code."
+        )
+    }
+
+    fun deleteSavedSource(id: String) {
+        vault.deleteSource(id)
+        uiState.value = uiState.value.copy(
+            savedSources = vault.readSources(),
+            activeSourceId = vault.activeSourceId()
+        )
+    }
+
+    fun refreshEpg() {
+        if (activeEpgUrl.isBlank()) {
+            uiState.value = uiState.value.copy(error = "No XMLTV / EPG URL is configured for this source.")
+            return
+        }
+        viewModelScope.launch {
+            uiState.value = uiState.value.copy(isLoading = true, error = null)
+            try {
+                val programs = repository.loadEpg(activeEpgUrl)
+                uiState.value = uiState.value.copy(epgPrograms = programs, isLoading = false)
+            } catch (error: Exception) {
+                uiState.value = uiState.value.copy(isLoading = false, error = error.message ?: "EPG refresh failed.")
+            }
+        }
+    }
+
+    fun setTab(tab: String) {
+        uiState.value = uiState.value.copy(activeTab = tab)
+        if (tab == "HISTORY") refreshHistory()
+    }
+
+    fun play(item: MediaItem) {
+        viewModelScope.launch {
+            val profileId = uiState.value.activeProfileId
+            val savedPosition = repository.getProgress(item, profileId)
+            uiState.value = uiState.value.copy(
+                selectedItem = item,
+                resumePositionMs = savedPosition,
+                error = null
+            )
+        }
+    }
+
+    fun saveProgress(item: MediaItem, positionMs: Long, durationMs: Long) {
+        if (durationMs > 0L && positionMs >= 0L) {
+            val profileId = uiState.value.activeProfileId
+            viewModelScope.launch {
+                repository.saveProgress(item, positionMs, durationMs, profileId)
+                val entry = WatchHistoryEntry(item, positionMs, durationMs, System.currentTimeMillis())
+                val current = uiState.value
+                if (current.activeProfileId != profileId) return@launch
+                val updated = (listOf(entry) + current.history.filterNot {
+                    it.item.id == item.id && it.item.kind == item.kind && it.item.sourceKey == item.sourceKey
+                }).take(100)
+                uiState.value = current.copy(history = updated)
+            }
+        }
+    }
+
+    fun clearProgress(item: MediaItem) {
+        val profileId = uiState.value.activeProfileId
+        viewModelScope.launch {
+            repository.removeHistory(item, profileId)
+            val current = uiState.value
+            if (current.activeProfileId == profileId) {
+                val updated = current.history.filterNot {
+                    it.item.id == item.id &&
+                    it.item.kind == item.kind &&
+                    it.item.sourceKey == item.sourceKey
+                }
+                uiState.value = current.copy(history = updated)
+            }
+        }
+    }
+
+    fun closePlayer() {
+        uiState.value = uiState.value.copy(selectedItem = null, resumePositionMs = 0L)
+    }
+
+    fun openSeries(item: MediaItem) {
+        val credentials = activeXtreamCredentials ?: run {
+            uiState.value = uiState.value.copy(error = "Series details require an Xtream connection.")
+            return
+        }
+        viewModelScope.launch {
+            uiState.value = uiState.value.copy(selectedSeries = item, isLoadingEpisodes = true, episodes = emptyList())
+            try {
+                val episodes = repository.loadSeriesEpisodes(credentials, item.id)
+                uiState.value = uiState.value.copy(episodes = episodes, isLoadingEpisodes = false)
+            } catch (error: Exception) {
+                uiState.value = uiState.value.copy(isLoadingEpisodes = false, error = error.message ?: "Could not load episodes.")
+            }
+        }
+    }
+
+    fun closeSeries() {
+        uiState.value = uiState.value.copy(selectedSeries = null, episodes = emptyList())
+    }
+
+    fun toggleFavorite(item: MediaItem) {
+        val snapshot = uiState.value
+        val profileId = snapshot.activeProfileId
+        val key = favoriteKey(item)
+        val wasFavorite = key in snapshot.favoriteKeys
+        val shouldBeFavorite = !wasFavorite
+
+        // Update the heart immediately; database work never blocks Compose input.
+        uiState.value = snapshot.copy(
+            favoriteKeys = if (shouldBeFavorite) snapshot.favoriteKeys + key else snapshot.favoriteKeys - key,
+            favoriteItems = if (shouldBeFavorite) {
+                (snapshot.favoriteItems.filterNot { favoriteKey(it) == key } + item)
+            } else {
+                snapshot.favoriteItems.filterNot { favoriteKey(it) == key }
+            }
+        )
+
+        viewModelScope.launch {
+            favoriteMutationMutex.withLock {
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        repository.setFavorite(item, profileId, shouldBeFavorite)
+                    }
+                }.onFailure { error ->
+                    val latest = uiState.value
+                    // Roll back only if this request is still the latest visible choice.
+                    if ((key in latest.favoriteKeys) == shouldBeFavorite) {
+                        uiState.value = latest.copy(
+                            favoriteKeys = if (wasFavorite) latest.favoriteKeys + key else latest.favoriteKeys - key,
+                            favoriteItems = if (wasFavorite) {
+                                (latest.favoriteItems.filterNot { favoriteKey(it) == key } + item)
+                            } else {
+                                latest.favoriteItems.filterNot { favoriteKey(it) == key }
+                            },
+                            error = error.message ?: "Could not update favorites. Please try again."
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun favoriteKey(item: MediaItem): String {
+        val profileId = uiState.value.activeProfileId
+        val cacheKey = "$profileId|${item.sourceKey}|${item.kind}|${item.id}"
+        return favoriteKeyCache.getOrPut(cacheKey) {
+            val raw = if (profileId == "default") {
+                "${item.sourceKey}|${item.kind}|${item.id}"
+            } else {
+                "$profileId|${item.sourceKey}|${item.kind}|${item.id}"
+            }
+            MessageDigest.getInstance("SHA-256").digest(raw.toByteArray())
+                .joinToString("") { byte -> "%02x".format(byte) }
+        }
+    }
+
+    fun addProfile(name: String) {
+        val clean = name.trim()
+        if (clean.isBlank()) return
+        val profile = UserProfile(id = UUID.randomUUID().toString(), name = clean)
+        vault.saveProfile(profile)
+        uiState.value = uiState.value.copy(profiles = vault.readProfiles())
+    }
+
+    fun createAndActivateProfile(name: String, avatarId: Int = 0) {
+        val clean = name.trim()
+        if (clean.isBlank()) return
+        require(avatarId in 0..11) { "Invalid avatar ID" }
+        val profile = UserProfile(
+            id = UUID.randomUUID().toString(),
+            name = clean,
+            avatarId = avatarId
+        )
+        vault.saveProfile(profile)
+        vault.setActiveProfile(profile.id)
+        uiState.value = uiState.value.copy(
+            profiles = vault.readProfiles(),
+            activeProfileId = profile.id,
+            connected = false,
+            isLoading = false,
+            error = null,
+            items = emptyList(),
+            favoriteKeys = emptySet(),
+            favoriteItems = emptyList(),
+            history = emptyList(),
+            activeTab = "HOME"
+        )
+        observeProfile(profile.id)
+        refreshHistory()
+    }
+
+    fun updateProfileAvatar(id: String, avatarId: Int) {
+        if (avatarId !in 0..11) return
+        val profile = vault.readProfiles().firstOrNull { it.id == id } ?: return
+        vault.saveProfile(profile.copy(avatarId = avatarId))
+        uiState.value = uiState.value.copy(profiles = vault.readProfiles())
+    }
+
+    fun selectProfile(id: String) {
+        val profile = uiState.value.profiles.firstOrNull { it.id == id } ?: return
+        if (profile.id == uiState.value.activeProfileId && uiState.value.connected) return
+
+        // A profile owns its own GOLDEN activation and Xtream credentials.
+        // Never leave the previous profile's live session attached after switching.
+        activeXtreamCredentials = null
+        activeEpgUrl = ""
+        vault.setActiveProfile(profile.id)
+        uiState.value = uiState.value.copy(
+            connected = false,
+            isLoading = false,
+            loadingMessage = null,
+            error = null,
+            items = emptyList(),
+            epgPrograms = emptyList(),
+            selectedItem = null,
+            selectedSeries = null,
+            episodes = emptyList(),
+            sourceName = "",
+            subscriptionName = "",
+            subscriptionStartDate = "",
+            subscriptionExpiryDate = "",
+            subscriptionValidityDays = 0,
+            resolvedHostName = "",
+            resolvedHostRole = "",
+            allowedConnections = 0,
+            activeConnections = null,
+            activeProfileId = profile.id,
+            favoriteKeys = emptySet(),
+            favoriteItems = emptyList(),
+            history = emptyList(),
+            activeTab = "HOME"
+        )
+        observeProfile(profile.id)
+        refreshHistory()
+
+        if (profile.username.isNotBlank() &&
+            profile.password.isNotBlank() &&
+            profile.activationCode.isNotBlank()
+        ) {
+            connectGolden(profile.username, profile.password, profile.activationCode)
+        }
+    }
+
+    fun deleteProfile(id: String) {
+        vault.deleteProfile(id)
+        val profiles = vault.readProfiles()
+        val active = uiState.value.activeProfileId
+        uiState.value = uiState.value.copy(profiles = profiles)
+        if (profiles.none { it.id == active }) selectProfile("default")
+    }
+
+    fun restoreBackup(payload: GoldenBackupPayload) {
+        activeXtreamCredentials = null
+        activeEpgUrl = ""
+        vault.restoreBackup(payload)
+        val profiles = vault.readProfiles()
+        val activeProfile = vault.activeProfileId().takeIf { id -> profiles.any { it.id == id } } ?: "default"
+        uiState.value = uiState.value.copy(
+            connected = false,
+            isLoading = false,
+            error = null,
+            items = emptyList(),
+            epgPrograms = emptyList(),
+            selectedItem = null,
+            selectedSeries = null,
+            episodes = emptyList(),
+            sourceName = "",
+            savedSources = vault.readSources(),
+            activeSourceId = vault.activeSourceId(),
+            profiles = profiles,
+            activeProfileId = activeProfile,
+            parentalUnlocked = false,
+            favoriteKeys = emptySet(),
+            favoriteItems = emptyList(),
+            history = emptyList(),
+            activeTab = "HOME"
+        )
+        observeProfile(activeProfile)
+        refreshHistory()
+    }
+
+    fun setParentalPin(pin: String): Boolean = try {
+        vault.setParentalPin(pin)
+        uiState.value = uiState.value.copy(parentalPinSet = true, parentalEnabled = true, parentalUnlocked = false)
+        true
+    } catch (_: Exception) {
+        false
+    }
+
+    fun setParentalEnabled(enabled: Boolean, pin: String): Boolean {
+        if (!vault.hasParentalPin()) return false
+        if (!vault.verifyParentalPin(pin)) return false
+        vault.setParentalEnabled(enabled)
+        uiState.value = uiState.value.copy(
+            parentalEnabled = enabled,
+            parentalUnlocked = false
+        )
+        return true
+    }
+
+    fun unlockParental(pin: String): Boolean {
+        val valid = vault.verifyParentalPin(pin)
+        if (valid) uiState.value = uiState.value.copy(parentalUnlocked = true)
+        return valid
+    }
+
+    fun lockParental() {
+        uiState.value = uiState.value.copy(parentalUnlocked = false)
+    }
+
+    fun clearHistory() {
+        viewModelScope.launch {
+            repository.clearHistory(uiState.value.activeProfileId)
+            refreshHistory()
+        }
+    }
+
+    fun removeHistory(item: MediaItem) {
+        viewModelScope.launch {
+            repository.removeHistory(item, uiState.value.activeProfileId)
+            refreshHistory()
+        }
+    }
+
+    fun disconnect() {
+        activeXtreamCredentials = null
+        activeEpgUrl = ""
+        uiState.value = uiState.value.copy(
+            connected = false,
+            isLoading = false,
+            error = null,
+            items = emptyList(),
+            epgPrograms = emptyList(),
+            selectedItem = null,
+            selectedSeries = null,
+            episodes = emptyList(),
+            activeTab = "HOME",
+            sourceName = "",
+            subscriptionName = "",
+            subscriptionStartDate = "",
+            subscriptionExpiryDate = "",
+            subscriptionValidityDays = 0,
+            resolvedHostName = "",
+            resolvedHostRole = "",
+            allowedConnections = 0,
+            activeConnections = null,
+            xtreamUsername = "",
+            xtreamStatus = "",
+            xtreamCreatedAt = "",
+            xtreamIsTrial = false,
+            parentalUnlocked = false
+        )
+    }
+
+    fun visibleItems(): List<MediaItem> {
+        val state = uiState.value
+        val all = when (state.activeTab) {
+            "HOME" -> state.items
+            "LIVE" -> state.items.filter { it.kind == MediaKind.LIVE }
+            "MOVIES" -> state.items.filter { it.kind == MediaKind.MOVIE }
+            "SERIES" -> state.items.filter { it.kind == MediaKind.SERIES }
+            // Favorites are read directly from Room; never hash/scan the full catalogue here.
+            "FAVORITES" -> state.favoriteItems
+            else -> emptyList()
+        }
+        return if (state.parentalEnabled && !state.parentalUnlocked) {
+            all.filterNot { isRestrictedCategory(it.category) || isRestrictedCategory(it.title) }
+        } else all
+    }
+
+    fun visibleHistory(): List<WatchHistoryEntry> {
+        val state = uiState.value
+        return if (state.parentalEnabled && !state.parentalUnlocked) {
+            state.history.filterNot { isRestrictedCategory(it.item.category) || isRestrictedCategory(it.item.title) }
+        } else state.history
+    }
+
+    fun visibleEpgPrograms(): List<EpgProgram> {
+        val state = uiState.value
+        return if (state.parentalEnabled && !state.parentalUnlocked) {
+            state.epgPrograms.filterNot { isRestrictedCategory(it.title) || isRestrictedCategory(it.description) }
+        } else state.epgPrograms
+    }
+
+    fun visibleLiveChannels(): List<MediaItem> {
+        val state = uiState.value
+        val channels = state.items.filter { it.kind == MediaKind.LIVE }
+        return if (state.parentalEnabled && !state.parentalUnlocked) {
+            channels.filterNot { isRestrictedCategory(it.category) || isRestrictedCategory(it.title) }
+        } else channels
+    }
+
+    private fun observeProfile(profileId: String) {
+        favoritesJob?.cancel()
+        favoritesJob = viewModelScope.launch {
+            repository.favoriteItems(profileId).collectLatest { favorites ->
+                uiState.value = uiState.value.copy(
+                    favoriteKeys = favorites.keys,
+                    favoriteItems = favorites.items
+                )
+            }
+        }
+    }
+
+    private fun refreshHistory() {
+        viewModelScope.launch {
+            val history = repository.getHistory(uiState.value.activeProfileId)
+            uiState.value = uiState.value.copy(history = history)
+        }
+    }
+
+    private fun formatXtreamDate(raw: String): String {
+        val epoch = raw.toLongOrNull() ?: return raw
+        if (epoch <= 0L) return ""
+        val millis = if (epoch < 10_000_000_000L) epoch * 1000L else epoch
+        return java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault())
+            .format(java.util.Date(millis))
+    }
+
+    private fun sourceId(type: String, endpoint: String, username: String): String {
+        val raw = "$type|$endpoint|$username"
+        return MessageDigest.getInstance("SHA-256").digest(raw.toByteArray())
+            .joinToString("") { byte -> "%02x".format(byte) }
+            .take(24)
+    }
+
+    private fun isRestrictedCategory(value: String): Boolean {
+        val text = value.lowercase()
+        return listOf("adult", "xxx", "18+", "18 plus", "porn", "hentai", "erotic", "بالغ", "إباحي")
+            .any { text.contains(it) }
+    }
+}

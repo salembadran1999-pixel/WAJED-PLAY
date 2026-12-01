@@ -1,0 +1,143 @@
+plugins {
+    id("com.android.application")
+    id("com.google.gms.google-services")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.kapt")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
+android {
+    namespace = "com.goldeniptv.player"
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = "com.wajedplay.player"
+        minSdk = 24
+        targetSdk = 36
+        versionCode = 11
+        versionName = "0.7.5"
+        buildConfigField(
+            "String",
+            "GOLDEN_PANEL_API",
+            "\"https://goldenrq.xyz/golden-host-manager/api/index.php\""
+        )
+        buildConfigField(
+            "String",
+            "GOLDEN_ADS_API",
+            "\"https://goldenrq.xyz/golden-host-manager/api/ads.php\""
+        )
+        buildConfigField(
+            "String",
+            "GOLDEN_DEVICE_REGISTER_API",
+            "\"https://goldenrq.xyz/golden-host-manager/api/register-device.php\""
+        )
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        vectorDrawables.useSupportLibrary = true
+    }
+
+    signingConfigs {
+        val releaseStoreBase64 = System.getenv("GOLDEN_KEYSTORE_BASE64")
+        if (!releaseStoreBase64.isNullOrBlank() &&
+            !System.getenv("GOLDEN_KEYSTORE_PASSWORD").isNullOrBlank() &&
+            !System.getenv("GOLDEN_KEY_ALIAS").isNullOrBlank() &&
+            !System.getenv("GOLDEN_KEY_PASSWORD").isNullOrBlank()
+        ) {
+            create("release") {
+                storeFile = file("golden-release.jks")
+                storePassword = System.getenv("GOLDEN_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("GOLDEN_KEY_ALIAS")
+                keyPassword = System.getenv("GOLDEN_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            if (!System.getenv("GOLDEN_KEYSTORE_BASE64").isNullOrBlank() &&
+                !System.getenv("GOLDEN_KEYSTORE_PASSWORD").isNullOrBlank() &&
+                !System.getenv("GOLDEN_KEY_ALIAS").isNullOrBlank() &&
+                !System.getenv("GOLDEN_KEY_PASSWORD").isNullOrBlank()
+            ) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+            isMinifyEnabled = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+        freeCompilerArgs += listOf("-opt-in=kotlin.RequiresOptIn")
+    }
+    packaging {
+        resources.excludes += setOf(
+            "/META-INF/{AL2.0,LGPL2.1}",
+            "META-INF/DEPENDENCIES",
+            "META-INF/LICENSE*"
+        )
+    }
+}
+
+kapt {
+    correctErrorTypes = true
+}
+
+dependencies {
+    implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
+    implementation("com.google.firebase:firebase-messaging")
+    val composeBom = platform("androidx.compose:compose-bom:2026.06.01")
+    implementation(composeBom)
+    implementation("androidx.compose.runtime:runtime-saveable")
+    androidTestImplementation(composeBom)
+
+    implementation("androidx.core:core-ktx:1.17.0")
+    implementation("androidx.activity:activity-compose:1.12.4")
+    implementation("androidx.activity:activity-ktx:1.12.4")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.10.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.10.0")
+
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.ui:ui-graphics")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
+    debugImplementation("androidx.compose.ui:ui-tooling")
+
+    implementation("androidx.media3:media3-exoplayer:1.11.1")
+    implementation("androidx.media3:media3-exoplayer-hls:1.11.1")
+    implementation("androidx.media3:media3-exoplayer-dash:1.11.1")
+    implementation("androidx.media3:media3-ui:1.11.1")
+    implementation("androidx.media3:media3-cast:1.11.1")
+
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+
+    implementation("androidx.room:room-runtime:2.8.5")
+    implementation("androidx.room:room-ktx:2.8.5")
+    kapt("androidx.room:room-compiler:2.8.5")
+
+    testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+}

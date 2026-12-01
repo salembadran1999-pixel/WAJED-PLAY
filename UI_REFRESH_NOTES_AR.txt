@@ -1,0 +1,41 @@
+GOLDEN IPTV — UI Refresh
+
+الملفات التي تم تحديثها:
+1) HomeScreen.kt
+   - تصميم جديد لكارت تسجيل الخروج في القائمة الجانبية.
+   - نافذة تأكيد تسجيل الخروج ما زالت تحافظ على نفس سلوك onLogout.
+   - تحديث كروت القنوات المباشرة: رقم القناة، إطار الشعار، مؤشر مباشر، البرنامج الحالي، المفضلة، ومؤشر التشغيل.
+   - إبراز واضح عند التنقل بالريموت (Focus).
+
+2) ProfilePickerScreen.kt
+   - إعادة تصميم بطاقة إضافة ملف شخصي في شاشة اختيار الملف.
+   - الإبقاء على نفس إجراء إنشاء الملف والحوار الحالي.
+   - الحفاظ على خلفية profile_cinematic_backdrop.webp كما هي.
+
+3) LibraryToolsScreens.kt
+   - توحيد بطاقة إضافة ملف شخصي في شاشة إدارة الملفات مع التصميم الجديد.
+   - الإبقاء على نفس منطق الإضافة والحذف والتبديل.
+   - تحسين تمييز البطاقة عند التركيز بالريموت.
+
+لم يتم تغيير قاعدة البيانات أو نماذج الحسابات أو بيانات الدخول أو منطق تشغيل القنوات.
+لم يتم تضمين أي مفاتيح توقيع أو ملفات أسرار.
+
+طريقة التطبيق من Termux:
+1) خذ نسخة احتياطية من ملفاتك الحالية.
+2) ضع GOLDEN_UI_REFRESH_PATCH.tar.gz داخل Downloads.
+3) نفّذ:
+   cd ~/GOLDEN-IPTV
+   tar -xzf ~/storage/downloads/GOLDEN_UI_REFRESH_PATCH.tar.gz -C .
+   git diff --check
+4) بعد مراجعة التغييرات والبناء:
+   git add app/src/main/java/com/goldeniptv/player/ui/screens/HomeScreen.kt \
+     app/src/main/java/com/goldeniptv/player/ui/screens/ProfilePickerScreen.kt \
+     app/src/main/java/com/goldeniptv/player/ui/screens/LibraryToolsScreens.kt
+   git commit -m "Refresh profile, logout and live channel UI"
+   git push origin development
+
+ملاحظة التحقق:
+تم فحص توازن الأقواس وعدم وجود أخطاء whitespace في التعديلات.
+لم يكتمل Gradle build داخل بيئة إعداد الملف لأن Gradle 8.13 غير موجود محلياً
+وتعذر تنزيله بسبب عدم توفر اتصال DNS إلى services.gradle.org.
+لذلك يجب ترك GitHub Actions يؤكد نجاح البناء بعد الرفع.

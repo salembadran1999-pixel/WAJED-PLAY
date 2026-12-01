@@ -1,0 +1,29 @@
+.gradle/
+.kotlin/
+local.properties
+.idea/
+*.iml
+build/
+app/build/
+.DS_Store
+
+*.bak
+
+# Exclude nested GOLDEN repository
+GOLDEN-IPTV/
+
+# Temporary files
+Failed
+Get
+Run
+*.before-resume
+*.before-royal-*
+
+# Temporary snapshots
+*.before-*
+*.tmp
+*.log
+
+# Signing files
+*.jks
+*.keystore

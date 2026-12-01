@@ -189,13 +189,14 @@ fun HomeScreen(
         val isCompact = maxWidth < 600.dp
         val navWidth = if (maxWidth < 900.dp) 86.dp else 176.dp
         val categoryWidth = if (maxWidth < 900.dp) 150.dp else 196.dp
+        val compactNavigation = maxWidth < 900.dp
         val categoryTileVisible = state.activeTab in setOf("LIVE", "MOVIES", "SERIES", "FAVORITES")
 
         Row(Modifier.fillMaxSize()) {
             if (!isCompact) {
                 PrimaryNavigation(
                     width = navWidth,
-                    compact = maxWidth < 900.dp,
+                    compact = compactNavigation,
                     activeTab = state.activeTab,
                     onTab = onTab,
                     onLogout = onLogout
@@ -210,7 +211,7 @@ fun HomeScreen(
                     selectedCategory = selectedCategory,
                     categories = categories,
                     totalCount = visibleItems.size,
-                    compact = maxWidth < 900.dp,
+                    compact = compactNavigation,
                     onSelect = { selectedCategory = it }
                 )
             }

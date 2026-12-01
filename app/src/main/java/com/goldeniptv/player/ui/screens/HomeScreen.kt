@@ -4,6 +4,7 @@ import android.widget.Toast
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -46,6 +47,7 @@ import androidx.compose.material.icons.rounded.ManageAccounts
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -184,21 +186,23 @@ fun HomeScreen(
             .fillMaxSize()
             .background(GoldenBackground)
     ) {
-        val isCompact = maxWidth < 760.dp
-        val navWidth = if (isCompact) 82.dp else 164.dp
-        val categoryWidth = if (isCompact) 142.dp else 190.dp
+        val isCompact = maxWidth < 600.dp
+        val navWidth = if (maxWidth < 900.dp) 86.dp else 176.dp
+        val categoryWidth = if (maxWidth < 900.dp) 150.dp else 196.dp
         val categoryTileVisible = state.activeTab in setOf("LIVE", "MOVIES", "SERIES", "FAVORITES")
 
         Row(Modifier.fillMaxSize()) {
-            PrimaryNavigation(
-                width = navWidth,
-                compact = isCompact,
-                activeTab = state.activeTab,
-                onTab = onTab,
-                onLogout = onLogout
-            )
+            if (!isCompact) {
+                PrimaryNavigation(
+                    width = navWidth,
+                    compact = maxWidth < 900.dp,
+                    activeTab = state.activeTab,
+                    onTab = onTab,
+                    onLogout = onLogout
+                )
+            }
 
-            if (categoryTileVisible) {
+            if (categoryTileVisible && !isCompact) {
                 CategoryNavigation(
                     width = categoryWidth,
                     title = stringResource(R.string.categories),
@@ -206,7 +210,7 @@ fun HomeScreen(
                     selectedCategory = selectedCategory,
                     categories = categories,
                     totalCount = visibleItems.size,
-                    compact = isCompact,
+                    compact = maxWidth < 900.dp,
                     onSelect = { selectedCategory = it }
                 )
             }
@@ -215,7 +219,7 @@ fun HomeScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .padding(horizontal = if (isCompact) 12.dp else 20.dp, vertical = 12.dp)
+                    .padding(horizontal = if (isCompact) 12.dp else 20.dp, vertical = if (isCompact) 8.dp else 12.dp)
             ) {
                 HomeTopBar(
                     title = title,
@@ -235,98 +239,92 @@ fun HomeScreen(
 
                 Spacer(Modifier.height(8.dp))
 
-                if (state.activeTab == "ACCOUNT") {
-                    SubscriptionDetailsScreen(state = state)
-                } else if (state.activeTab == "HOME") {
-                    DashboardContent(
-                        items = visibleItems,
-                        subscriptionState = state,
-                        history = history,
-                        query = search,
-                        favoriteKeys = state.favoriteKeys,
-                        favoriteKey = favoriteKey,
-                        onSelect = onSelect,
-                        onFavorite = onFavorite,
-                        onLogout = onLogout,
-                        currentTimeMs = currentTimeMs
-                    )
-                } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        stringResource(R.string.items_loaded, filtered.size),
-                        color = AccentGold,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(Modifier.weight(1f))
-                    if (state.isLoading) {
-                        Text(
-                            stringResource(R.string.loading),
-                            color = Color(0xFF9BA1AE),
-                            fontSize = 10.sp
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    if (state.activeTab == "ACCOUNT") {
+                        SubscriptionDetailsScreen(state = state)
+                    } else if (state.activeTab == "HOME") {
+                        DashboardContent(
+                            items = visibleItems,
+                            subscriptionState = state,
+                            history = history,
+                            query = search,
+                            favoriteKeys = state.favoriteKeys,
+                            favoriteKey = favoriteKey,
+                            onSelect = onSelect,
+                            onFavorite = onFavorite,
+                            onLogout = onLogout,
+                            currentTimeMs = currentTimeMs
                         )
                     } else {
-                        Text(
-                            "GOLDEN PLAYER",
-                            color = Color(0xFF777D89),
-                            fontSize = 9.sp,
-                            letterSpacing = 1.2.sp
-                        )
+                        Column(Modifier.fillMaxSize()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    stringResource(R.string.items_loaded, filtered.size),
+                                    color = AccentGold,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Spacer(Modifier.weight(1f))
+                                if (state.isLoading) {
+                                    Text(stringResource(R.string.loading), color = Color(0xFF9BA1AE), fontSize = 10.sp)
+                                } else {
+                                    Text("WAJED PLAY", color = Color(0xFF777D89), fontSize = 9.sp, letterSpacing = 1.2.sp)
+                                }
+                            }
+
+                            if (filtered.isEmpty()) {
+                                EmptyLibrary(
+                                    message = if (visibleItems.isEmpty()) stringResource(R.string.no_content)
+                                    else stringResource(R.string.no_category_content)
+                                )
+                            } else if (state.activeTab == "LIVE") {
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(bottom = 18.dp, top = 2.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    itemsIndexed(filtered, key = { _, item -> "${item.sourceKey}:${item.kind}:${item.id}" }) { index, item ->
+                                        val nowPlaying = epgByChannel[item.epgId]?.firstOrNull { program ->
+                                            program.startEpochMs <= currentTime && program.endEpochMs > currentTime
+                                        }?.title
+                                        LiveChannelRow(
+                                            number = index + 1,
+                                            item = item,
+                                            nowPlaying = nowPlaying,
+                                            isFavorite = favoriteKey(item) in state.favoriteKeys,
+                                            onClick = { onSelect(item) },
+                                            onFavorite = { onFavorite(item) }
+                                        )
+                                    }
+                                }
+                            } else {
+                                LazyVerticalGrid(
+                                    columns = GridCells.Adaptive(minSize = if (isCompact) 112.dp else 158.dp),
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(bottom = 18.dp, top = 2.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(if (isCompact) 8.dp else 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(if (isCompact) 8.dp else 12.dp)
+                                ) {
+                                    items(filtered, key = { "${it.sourceKey}:${it.kind}:${it.id}" }) { item ->
+                                        MediaCard(
+                                            item = item,
+                                            isFavorite = favoriteKey(item) in state.favoriteKeys,
+                                            nowPlaying = null,
+                                            onClick = { onSelect(item) },
+                                            onFavorite = { onFavorite(item) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
-                if (filtered.isEmpty()) {
-                    EmptyLibrary(
-                        message = if (visibleItems.isEmpty()) {
-                            stringResource(R.string.no_content)
-                        } else {
-                            stringResource(R.string.no_category_content)
-                        }
-                    )
-                } else if (state.activeTab == "LIVE") {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = 18.dp, top = 2.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        itemsIndexed(filtered, key = { _, item -> "${item.sourceKey}:${item.kind}:${item.id}" }) { index, item ->
-                            val nowPlaying = epgByChannel[item.epgId]?.firstOrNull { program ->
-                                program.startEpochMs <= currentTime && program.endEpochMs > currentTime
-                            }?.title
-                            LiveChannelRow(
-                                number = index + 1,
-                                item = item,
-                                nowPlaying = nowPlaying,
-                                isFavorite = favoriteKey(item) in state.favoriteKeys,
-                                onClick = { onSelect(item) },
-                                onFavorite = { onFavorite(item) }
-                            )
-                        }
-                    }
-                } else {
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 142.dp),
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = 18.dp, top = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(filtered, key = { "${it.sourceKey}:${it.kind}:${it.id}" }) { item ->
-                            MediaCard(
-                                item = item,
-                                isFavorite = favoriteKey(item) in state.favoriteKeys,
-                                nowPlaying = null,
-                                onClick = { onSelect(item) },
-                                onFavorite = { onFavorite(item) }
-                            )
-                        }
-                    }
-                }
+                if (isCompact) {
+                    BottomPrimaryNavigation(activeTab = state.activeTab, onTab = onTab)
                 }
             }
         }
@@ -1016,6 +1014,104 @@ private fun SubscriptionDetailsScreen(state: GoldenUiState) {
 @Composable
 private fun DashboardSectionTitle(title: String) {
     Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+}
+
+@Composable
+private fun BottomPrimaryNavigation(
+    activeTab: String,
+    onTab: (String) -> Unit
+) {
+    var showMore by remember { mutableStateOf(false) }
+    val items = listOf(
+        Triple("HOME", "الرئيسية", Icons.Rounded.Home),
+        Triple("LIVE", "القنوات", Icons.Rounded.LiveTv),
+        Triple("MOVIES", "أفلام", Icons.Rounded.Movie),
+        Triple("SERIES", "مسلسلات", Icons.Rounded.Tv),
+        Triple("FAVORITES", "مفضلتي", Icons.Rounded.FavoriteBorder)
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color(0xFF111018))
+            .border(1.dp, Color(0x553F2455), RoundedCornerShape(18.dp))
+            .padding(horizontal = 3.dp, vertical = 5.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        items.forEach { (tab, label, icon) ->
+            var focused by remember(tab) { mutableStateOf(false) }
+            Card(
+                onClick = { onTab(tab) },
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 54.dp)
+                    .padding(horizontal = 2.dp)
+                    .onFocusChanged { focused = it.isFocused },
+                shape = RoundedCornerShape(13.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (activeTab == tab) Color(0xFF321447) else Color.Transparent
+                ),
+                border = if (focused) BorderStroke(2.dp, Color(0xFFE9B7FF))
+                    else if (activeTab == tab) BorderStroke(1.dp, Color(0xFFB52CFF)) else null
+            ) {
+                Column(
+                    Modifier.fillMaxSize().padding(vertical = 5.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = label,
+                        tint = if (activeTab == tab) Color(0xFFE5A7FF) else Color(0xFFB8B1C2),
+                        modifier = Modifier.size(21.dp)
+                    )
+                    Text(
+                        text = label,
+                        color = if (activeTab == tab) Color.White else Color(0xFFB8B1C2),
+                        fontSize = 9.sp,
+                        maxLines = 1,
+                        fontWeight = if (activeTab == tab) FontWeight.Bold else FontWeight.Medium
+                    )
+                }
+            }
+        }
+        Card(
+            onClick = { showMore = true },
+            modifier = Modifier.weight(1f).heightIn(min = 54.dp).padding(horizontal = 2.dp),
+            shape = RoundedCornerShape(13.dp),
+            colors = CardDefaults.cardColors(containerColor = if (showMore) Color(0xFF321447) else Color.Transparent)
+        ) {
+            Column(Modifier.fillMaxSize().padding(vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Icon(Icons.Rounded.MoreHoriz, contentDescription = "المزيد", tint = Color(0xFFE5A7FF), modifier = Modifier.size(21.dp))
+                Text("المزيد", color = Color.White, fontSize = 9.sp, maxLines = 1)
+            }
+        }
+    }
+    if (showMore) {
+        AlertDialog(
+            onDismissRequest = { showMore = false },
+            containerColor = Color(0xFF17121F),
+            title = { Text("المزيد من WAJED PLAY", color = Color.White, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(
+                        "HISTORY" to "سجل المشاهدة",
+                        "EPG" to "دليل البرامج",
+                        "PROFILES" to "الملفات الشخصية",
+                        "SETTINGS" to "الإعدادات",
+                        "ACCOUNT" to "تفاصيل الاشتراك"
+                    ).forEach { (tab, label) ->
+                        TextButton(onClick = { showMore = false; onTab(tab) }, modifier = Modifier.fillMaxWidth()) {
+                            Text(label, color = Color(0xFFE9B7FF))
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showMore = false }) { Text("إغلاق", color = Color.White) } }
+        )
+    }
 }
 
 @Composable

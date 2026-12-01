@@ -7,7 +7,6 @@ import android.util.Log
 import android.os.Build
 import android.content.pm.PackageManager
 import android.Manifest
-import android.content.pm.ActivityInfo
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
@@ -50,8 +49,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         initializeGoldenNotifications()
-        // WAJED PLAY: Force landscape on all devices.
-        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        // Let Android and Compose adapt the interface to portrait, landscape and TV displays.
         runCatching {
             Cast.getSingletonInstance(applicationContext).initialize(
                 CastParams.Builder()

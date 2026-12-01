@@ -85,6 +85,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -186,10 +187,26 @@ fun HomeScreen(
             .fillMaxSize()
             .background(GoldenBackground)
     ) {
-        val isCompact = maxWidth < 600.dp
-        val navWidth = if (maxWidth < 900.dp) 86.dp else 176.dp
-        val categoryWidth = if (maxWidth < 900.dp) 150.dp else 196.dp
-        val compactNavigation = maxWidth < 900.dp
+        val configuration = LocalConfiguration.current
+        val context = LocalContext.current
+
+        val isTv =
+            context.packageManager.hasSystemFeature(
+                android.content.pm.PackageManager.FEATURE_LEANBACK
+            ) ||
+            (configuration.uiMode and
+                android.content.res.Configuration.UI_MODE_TYPE_MASK) ==
+                android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
+
+        val isPhone = !isTv && configuration.smallestScreenWidthDp < 600
+        val isTablet = !isTv && !isPhone
+
+        // Phones use bottom navigation; tablets and TVs use side navigation.
+        val isCompact = isPhone
+        val compactNavigation = isTablet && maxWidth < 900.dp
+
+        val navWidth = if (compactNavigation) 86.dp else 176.dp
+        val categoryWidth = if (compactNavigation) 150.dp else 196.dp
         val categoryTileVisible = state.activeTab in setOf("LIVE", "MOVIES", "SERIES", "FAVORITES")
 
         Row(Modifier.fillMaxSize()) {

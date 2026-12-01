@@ -97,7 +97,7 @@ import com.goldeniptv.player.data.model.MediaKind
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
-private val PlayerGold = Color(0xFFD7B15A)
+private val PlayerGold = Color(0xFFB52CFF)
 private val PlayerPanel = Color(0xD90B0D12)
 
 @OptIn(UnstableApi::class)

@@ -48,7 +48,7 @@ import coil.compose.AsyncImage
 import com.goldeniptv.player.R
 import com.goldeniptv.player.data.model.MediaItem
 
-private val SeriesGold = Color(0xFFD7B15A)
+private val SeriesGold = Color(0xFFB52CFF)
 
 @Composable
 fun SeriesScreen(
@@ -173,7 +173,7 @@ fun SeriesScreen(
                             .onFocusChanged { episodeFocused = it.isFocused }
                             .border(
                                 width = if (episodeFocused) 2.dp else 0.dp,
-                                color = if (episodeFocused) Color(0xFFFFE7A8) else Color.Transparent,
+                                color = if (episodeFocused) Color(0xFFF2D6FF) else Color.Transparent,
                                 shape = episodeShape
                             ),
                         colors = CardDefaults.cardColors(containerColor = if (episodeFocused) Color(0xFF242638) else Color(0xFF171A21)),

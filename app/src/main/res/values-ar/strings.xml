@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">WAJED PLAY</string>
+    <string name="app_name">واجد بلاي</string>
     <string name="brand_tagline">مشغل وسائط احترافي</string>
     <string name="login_title">مرحباً بك في WAJED PLAY</string>
     <string name="login_subtitle">وصول مميز إلى عالم الترفيه</string>
@@ -28,8 +28,8 @@
     <string name="error_generic">تعذر الاتصال. تحقق من الرابط والحساب والشبكة ثم حاول مرة أخرى.</string>
 
     <string name="change_source">تغيير المصدر</string>
-    <string name="golden_experience">تجربة GOLDEN</string>
-    <string name="home_hero_title">ترفيهك،\nبتنظيم يليق بك.</string>
+    <string name="golden_experience">تجربة WAJED PLAY</string>
+    <string name="home_hero_title">مع واجد،\nكل شيء واجد.</string>
     <string name="home_hero_subtitle">مشغل احترافي لمصادر المحتوى المصرح لك باستخدامها.</string>
     <string name="items_loaded">تم تحميل %1$d عنصر</string>
     <string name="tab_saved">المفضلة</string>
@@ -117,12 +117,12 @@
     <string name="login_quality_fhd">FHD 1080p</string>
     <string name="login_quality_hd">HD</string>
     <string name="login_quality_audio">صوت محيطي</string>
-    <string name="featured_content">اختيارات GOLDEN</string>
+    <string name="featured_content">اختيارات WAJED PLAY</string>
     <string name="new_badge">جديد</string>
     <string name="previous_featured">العنصر المميز السابق</string>
     <string name="next_featured">العنصر المميز التالي</string>
     <string name="latest_additions">أحدث الإضافات</string>
-    <string name="home_tagline">ترفيهك، بتنظيم يليق بك</string>
+    <string name="home_tagline">مع واجد كل شيء واجد</string>
     <string name="notifications_title">الإشعارات</string>
     <string name="notifications_empty">لا توجد إشعارات جديدة داخل التطبيق.</string>
     <string name="video_original">الأبعاد الأصلية</string>
@@ -175,14 +175,14 @@
     <string name="backup_restored">تمت استعادة النسخة. أعد الاتصال بأحد المصادر المستعادة.</string>
     <string name="backup_failed">تعذرت عملية النسخ الاحتياطي.</string>
     <string name="backup_passphrase_short">استخدم كلمة مرور لا تقل عن 10 أحرف.</string>
-    <string name="golden_theme_title">هوية GOLDEN السوداء والذهبية</string>
-    <string name="golden_theme_desc">تعتمد الواجهة المعتمدة الأسود والكحلي مع لمسات ذهبية. يمكن تغيير لغة التطبيق من إعدادات لغة التطبيق في أندرويد.</string>
+    <string name="golden_theme_title">هوية WAJED PLAY البنفسجية والبرتقالية</string>
+    <string name="golden_theme_desc">تعتمد الهوية على الأسود العميق والبنفسجي النيون ولمسات برتقالية. يمكن تغيير لغة التطبيق من إعدادات أندرويد.</string>
     <string name="app_language_settings">إعدادات لغة التطبيق</string>
     <string name="app_information">معلومات التطبيق</string>
     <string name="app_version_label">الإصدار %1$s</string>
     <string name="app_security_note">تُحفظ بيانات الحسابات مشفرة على هذا الجهاز. استخدم مصادر HTTPS متى كانت متاحة من مزود الخدمة.</string>
     <string name="open_android_app_settings">فتح إعدادات التطبيق في أندرويد</string>
-    <string name="golden_login_headline">ترفيهك كله… بحساب GOLDEN واحد</string>
+    <string name="golden_login_headline">كل ترفيهك… في مكان واحد</string>
     <string name="golden_login_subtitle">أدخل بيانات اشتراكك وكود التفعيل للمتابعة.</string>
     <string name="golden_login_username">اسم المستخدم</string>
     <string name="golden_login_password">كلمة المرور</string>
@@ -196,15 +196,15 @@
     <string name="golden_login_username_required">أدخل اسم المستخدم.</string>
     <string name="golden_login_password_required">أدخل كلمة المرور.</string>
     <string name="golden_login_code_required">أدخل كود التفعيل.</string>
-    <string name="golden_login_tagline">ترفيه مميز… باتصال أكثر سلاسة.</string>
+    <string name="golden_login_tagline">مع واجد كل شيء واجد.</string>
     <string name="golden_error_invalid_code">كود التفعيل غير صحيح.</string>
-    <string name="golden_error_expired">انتهى اشتراك GOLDEN الخاص بك.</string>
-    <string name="golden_error_disabled">اشتراك GOLDEN متوقف.</string>
+    <string name="golden_error_expired">انتهت صلاحية اشتراكك.</string>
+    <string name="golden_error_disabled">اشتراكك متوقف.</string>
     <string name="golden_error_no_hosts">لا توجد هوستات مفعّلة مرتبطة بهذه الباقة.</string>
     <string name="golden_error_no_available_hosts">جميع الهوستات المخصصة للاشتراك غير متاحة حاليًا.</string>
     <string name="golden_error_xtream_auth">بيانات الاشتراك غير صحيحة أو أن الاشتراك غير نشط حاليًا.</string>
-    <string name="golden_error_database">تعذر على لوحة GOLDEN الوصول إلى قاعدة البيانات.</string>
-    <string name="golden_error_unknown">تعذر تسجيل الدخول إلى GOLDEN. حاول مرة أخرى.</string>
+    <string name="golden_error_database">تعذر على خدمة WAJED PLAY الوصول إلى قاعدة البيانات.</string>
+    <string name="golden_error_unknown">تعذر تسجيل الدخول. حاول مرة أخرى.</string>
     <string name="golden_loading_validate">جارٍ التحقق من بيانات اشتراكك…</string>
     <string name="golden_loading_catalogue">تم الاتصال. جارٍ تحميل القنوات والأفلام والمسلسلات…</string>
     <string name="golden_loading_backup">السيرفر الحالي غير متاح. جارٍ تجربة السيرفر الاحتياطي…</string>

@@ -5,21 +5,22 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-private val GoldenColors = darkColorScheme(
-    primary = Color(0xFFD7B15A),
-    onPrimary = Color(0xFF17130A),
-    secondary = Color(0xFF9D7938),
-    onSecondary = Color(0xFFFFFFFF),
-    background = Color(0xFF08090D),
-    onBackground = Color(0xFFF4F0E8),
-    surface = Color(0xFF12151B),
-    onSurface = Color(0xFFF4F0E8),
-    surfaceVariant = Color(0xFF20232B),
-    onSurfaceVariant = Color(0xFFB9B4A8),
+private val WajedColors = darkColorScheme(
+    primary = Color(0xFFB52CFF),
+    onPrimary = Color(0xFF08090D),
+    secondary = Color(0xFFFF8A00),
+    onSecondary = Color(0xFF08090D),
+    tertiary = Color(0xFFE9B7FF),
+    background = Color(0xFF050308),
+    onBackground = Color(0xFFF8F3FC),
+    surface = Color(0xFF100A18),
+    onSurface = Color(0xFFF8F3FC),
+    surfaceVariant = Color(0xFF21132F),
+    onSurfaceVariant = Color(0xFFC5B6D1),
     error = Color(0xFFFF6B6B)
 )
 
 @Composable
 fun GoldenTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = GoldenColors, content = content)
+    MaterialTheme(colorScheme = WajedColors, content = content)
 }

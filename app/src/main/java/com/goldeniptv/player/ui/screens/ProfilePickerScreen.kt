@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -35,8 +36,8 @@ import androidx.compose.ui.unit.sp
 import com.goldeniptv.player.R
 import com.goldeniptv.player.data.model.UserProfile
 
-private val ProfileGold = Color(0xFFE4BE68)
-private val ProfileGoldBright = Color(0xFFFFE3A0)
+private val ProfileGold = Color(0xFFB52CFF)
+private val ProfileGoldBright = Color(0xFFE9B7FF)
 private val ProfileCard = Color(0xD9141A25)
 private val ProfileMuted = Color(0xFFB4BAC5)
 
@@ -65,7 +66,7 @@ private fun AvatarGrid(
                     .onFocusChanged { focused = it.isFocused },
                 shape = RoundedCornerShape(14.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = if (selected == index) Color(0xFF39301F) else Color(0xFF202630)
+                    containerColor = if (selected == index) Color(0xFF33203F) else Color(0xFF202630)
                 ),
                 border = BorderStroke(
                     when {
@@ -147,12 +148,18 @@ fun ProfilePickerScreen(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Image(
+                        painter = painterResource(R.drawable.wajed_brand_mark),
+                        contentDescription = "WAJED PLAY",
+                        modifier = Modifier.size(54.dp).clip(RoundedCornerShape(13.dp))
+                    )
+                    Spacer(Modifier.width(12.dp))
                     Column(
                         Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         Text(
-                            "WAJED PLAY",
+                            stringResource(R.string.app_name),
                             color = ProfileGold,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Black,
@@ -295,7 +302,7 @@ fun ProfilePickerScreen(
                                         Box(
                                             Modifier.size(76.dp).clip(CircleShape).background(
                                                 Brush.linearGradient(
-                                                    listOf(Color(0xFF65502D), Color(0xFF25211A), Color(0xFF171B24))
+                                                    listOf(Color(0xFF51286A), Color(0xFF25152E), Color(0xFF171B24))
                                                 )
                                             ),
                                             contentAlignment = Alignment.Center
@@ -328,7 +335,7 @@ fun ProfilePickerScreen(
                                         )
                                         Spacer(Modifier.height(10.dp))
                                         Surface(
-                                            color = if (active) Color(0xFFE4BE68) else Color(0x332B3442),
+                                            color = if (active) Color(0xFFB52CFF) else Color(0x332B3442),
                                             shape = RoundedCornerShape(50)
                                         ) {
                                             Row(
@@ -339,12 +346,12 @@ fun ProfilePickerScreen(
                                                 Icon(
                                                     Icons.Rounded.PlayArrow,
                                                     contentDescription = null,
-                                                    tint = if (active) Color(0xFF1A160E) else ProfileGold,
+                                                    tint = if (active) Color(0xFF08090D) else ProfileGold,
                                                     modifier = Modifier.size(14.dp)
                                                 )
                                                 Text(
                                                     if (active) "الملف الحالي" else "اختيار الملف",
-                                                    color = if (active) Color(0xFF1A160E) else ProfileGold,
+                                                    color = if (active) Color(0xFF08090D) else ProfileGold,
                                                     fontSize = 10.sp,
                                                     fontWeight = FontWeight.Bold
                                                 )
@@ -375,7 +382,7 @@ fun ProfilePickerScreen(
                                     ),
                                 shape = addShape,
                                 colors = CardDefaults.cardColors(
-                                    containerColor = if (addFocused) Color(0xFF302719) else Color(0xE5121822)
+                                    containerColor = if (addFocused) Color(0xFF2A1836) else Color(0xE5121822)
                                 ),
                                 elevation = CardDefaults.cardElevation(defaultElevation = if (addFocused) 10.dp else 3.dp)
                             ) {
@@ -403,7 +410,7 @@ fun ProfilePickerScreen(
                                     ) {
                                         Box(
                                             Modifier.size(76.dp).clip(CircleShape)
-                                                .background(Brush.linearGradient(listOf(Color(0xFF80643A), Color(0xFF34291A))))
+                                                .background(Brush.linearGradient(listOf(Color(0xFF673184), Color(0xFF34291A))))
                                                 .border(1.dp, Color(0x88FFE3A0), CircleShape),
                                             contentAlignment = Alignment.Center
                                         ) {
@@ -432,8 +439,8 @@ fun ProfilePickerScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
-                                            Text("ابدأ الآن", color = if (addFocused) Color(0xFF17130A) else ProfileGold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = if (addFocused) Color(0xFF17130A) else ProfileGold, modifier = Modifier.size(14.dp))
+                                            Text("ابدأ الآن", color = if (addFocused) Color(0xFF08090D) else ProfileGold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = if (addFocused) Color(0xFF08090D) else ProfileGold, modifier = Modifier.size(14.dp))
                                         }
                                     }
                                 }

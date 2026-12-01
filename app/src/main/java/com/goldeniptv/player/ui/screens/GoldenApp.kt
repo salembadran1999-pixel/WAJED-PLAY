@@ -179,15 +179,15 @@ fun GoldenApp(viewModel: GoldenViewModel) {
             onDismissRequest = { showExitDialog = false },
             shape = RoundedCornerShape(22.dp),
             containerColor = Color(0xFF151922),
-            titleContentColor = Color(0xFFE0B55A),
+            titleContentColor = Color(0xFF9E20E8),
             textContentColor = Color(0xFFD7DAE0),
-            title = { Text("WAJED PLAY", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) },
+            title = { Text(stringResource(R.string.app_name), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) },
             text = { Text("هل تريد الخروج من التطبيق؟ ستظل حساباتك وبيانات اشتراكك محفوظة.") },
             confirmButton = {
                 TextButton(onClick = {
                     showExitDialog = false
                     (context as? Activity)?.finish()
-                }) { Text("خروج", color = Color(0xFFE0B55A)) }
+                }) { Text("خروج", color = Color(0xFF9E20E8)) }
             },
             dismissButton = {
                 TextButton(onClick = { showExitDialog = false }) {

@@ -115,8 +115,8 @@ import java.util.Locale
 private val GoldenBackground = Color(0xFF08090D)
 private val GoldenPanel = Color(0xFF11141B)
 private val GoldenPanelRaised = Color(0xFF191D27)
-private val AccentGold = Color(0xFFD7B15A)
-private val BrandGold = Color(0xFFD7B15A)
+private val AccentGold = Color(0xFFB52CFF)
+private val BrandGold = Color(0xFFB52CFF)
 private const val ALL_CATEGORIES = "__GOLDEN_ALL_CATEGORIES__"
 
 @Composable
@@ -393,9 +393,16 @@ private fun HomeTopBar(
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         if (isHome) {
-            Column(Modifier.weight(1f)) {
-                Text("WAJED PLAY", color = Color.White, fontSize = if (compact) 17.sp else 21.sp, fontWeight = FontWeight.Black, letterSpacing = 1.2.sp)
-                Text(stringResource(R.string.home_tagline), color = BrandGold, fontSize = 9.sp, maxLines = 1)
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Image(
+                    painter = painterResource(R.drawable.wajed_brand_mark),
+                    contentDescription = stringResource(R.string.app_name),
+                    modifier = Modifier.size(if (compact) 34.dp else 42.dp).clip(RoundedCornerShape(10.dp))
+                )
+                Column {
+                    Text(stringResource(R.string.app_name), color = Color.White, fontSize = if (compact) 17.sp else 21.sp, fontWeight = FontWeight.Black, letterSpacing = 1.2.sp)
+                    Text(stringResource(R.string.home_tagline), color = BrandGold, fontSize = 9.sp, maxLines = 1)
+                }
             }
         } else {
             Column(Modifier.weight(1f)) {
@@ -453,7 +460,7 @@ private fun LiveChannelRow(
             )
             .border(
                 width = if (focused) 2.dp else 1.dp,
-                color = if (focused) Color(0xFFFFE7A8) else Color(0xFF292F3A),
+                color = if (focused) Color(0xFFF2D6FF) else Color(0xFF292F3A),
                 shape = rowShape
             ),
         shape = rowShape,
@@ -474,7 +481,7 @@ private fun LiveChannelRow(
             ) {
                 Text(
                     String.format(Locale.ROOT, "%03d", number),
-                    color = Color(0xFFFFE3A0),
+                    color = Color(0xFFE9B7FF),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
@@ -551,13 +558,13 @@ private fun LiveChannelRow(
             Box(
                 Modifier.size(37.dp)
                     .clip(CircleShape)
-                    .background(if (focused) Color(0xFFFFE3A0) else Color(0xFF3A3020)),
+                    .background(if (focused) Color(0xFFE9B7FF) else Color(0xFF3A3020)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     Icons.Rounded.PlayArrow,
                     contentDescription = stringResource(R.string.play_now),
-                    tint = if (focused) Color(0xFF17130A) else BrandGold,
+                    tint = if (focused) Color(0xFF08090D) else BrandGold,
                     modifier = Modifier.size(23.dp)
                 )
             }
@@ -736,7 +743,7 @@ private fun DashboardContent(
                         },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 230.dp, max = 310.dp).aspectRatio(2.65f)
                             .onFocusChanged { goldenAdFocused = it.isFocused }
-                            .border(if (goldenAdFocused) 3.dp else 2.dp, Brush.linearGradient(listOf(Color(0xFFFFE9A8), Color(0xFFB78332), Color(0xFFFFD77D), Color(0xFF8C642A))), adShape),
+                            .border(if (goldenAdFocused) 3.dp else 2.dp, Brush.linearGradient(listOf(Color(0xFFE9B7FF), Color(0xFF9E20E8), Color(0xFFFFA52A), Color(0xFF6A3190))), adShape),
                         shape = adShape,
                         colors = CardDefaults.cardColors(containerColor = GoldenPanelRaised)
                     ) {
@@ -756,7 +763,7 @@ private fun DashboardContent(
                             ) {
                                 Text(
                                     "إعلان",
-                                    color = Color(0xFF17130A),
+                                    color = Color(0xFF08090D),
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.clip(RoundedCornerShape(6.dp))
@@ -796,7 +803,7 @@ private fun DashboardContent(
                     onClick = { onSelect(featured) },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 230.dp, max = 310.dp).aspectRatio(2.65f)
                         .onFocusChanged { featuredFocused = it.isFocused }
-                        .border(if (featuredFocused) 3.dp else 0.dp, if (featuredFocused) Color(0xFFFFE7A8) else Color.Transparent, featuredShape),
+                        .border(if (featuredFocused) 3.dp else 0.dp, if (featuredFocused) Color(0xFFF2D6FF) else Color.Transparent, featuredShape),
                     shape = featuredShape,
                     colors = CardDefaults.cardColors(containerColor = GoldenPanelRaised)
                 ) {
@@ -891,7 +898,7 @@ private fun DashboardContent(
                             onClick = { onSelect(entry.item) },
                             modifier = Modifier.width(190.dp).height(128.dp)
                                 .onFocusChanged { historyFocused = it.isFocused }
-                                .border(if (historyFocused) 2.dp else 0.dp, if (historyFocused) Color(0xFFFFE7A8) else Color.Transparent, historyShape),
+                                .border(if (historyFocused) 2.dp else 0.dp, if (historyFocused) Color(0xFFF2D6FF) else Color.Transparent, historyShape),
                             shape = historyShape,
                             colors = CardDefaults.cardColors(containerColor = GoldenPanelRaised)
                         ) {
@@ -952,7 +959,7 @@ private fun SubscriptionDetailsScreen(state: GoldenUiState) {
         calculateSubscriptionDaysRemaining(state.subscriptionExpiryDate)
     }
     val username = state.xtreamUsername.ifBlank { "غير متاح" }
-    val gold = Color(0xFFD8B66D)
+    val gold = Color(0xFFB52CFF)
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     LazyColumn(
@@ -974,7 +981,7 @@ private fun SubscriptionDetailsScreen(state: GoldenUiState) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("اسم المستخدم", color = Color(0xFFB9A77F), fontSize = 11.sp)
+                            Text("اسم المستخدم", color = Color(0xFFBDA6C9), fontSize = 11.sp)
                             Text(username, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         }
                         IconButton(onClick = {
@@ -1037,13 +1044,13 @@ private fun PrimaryNavigation(
             horizontalArrangement = Arrangement.Center
         ) {
             Image(
-                painter = painterResource(R.drawable.ic_golden_crown),
+                painter = painterResource(R.drawable.wajed_brand_mark),
                 contentDescription = stringResource(R.string.app_name),
                 modifier = Modifier.size(42.dp).clip(RoundedCornerShape(13.dp))
             )
             if (!compact) {
                 Column(Modifier.padding(start = 8.dp)) {
-                    Text("GOLDEN", color = Color.White, fontWeight = FontWeight.Black, fontSize = 13.sp)
+                    Text(stringResource(R.string.app_name), color = Color.White, fontWeight = FontWeight.Black, fontSize = 13.sp)
                     Text("PLAYER VIP", color = BrandGold, fontWeight = FontWeight.Bold, fontSize = 10.sp, letterSpacing = 2.sp)
                 }
             }
@@ -1158,7 +1165,7 @@ private fun LogoutNavigationCard(
             .onFocusChanged { focused = it.isFocused }
             .border(
                 width = if (focused) 2.dp else 1.dp,
-                color = if (focused) Color(0xFFFFE7A8) else Color(0xFF9A7040),
+                color = if (focused) Color(0xFFF2D6FF) else Color(0xFF9A7040),
                 shape = shape
             ),
         shape = shape,
@@ -1185,7 +1192,7 @@ private fun LogoutNavigationCard(
                     Modifier.size(39.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF49391F)).border(1.dp, Color(0xFFB88B42), RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Rounded.Logout, contentDescription = null, tint = Color(0xFFFFD77D), modifier = Modifier.size(20.dp))
+                    Icon(Icons.Rounded.Logout, contentDescription = null, tint = Color(0xFFFFA52A), modifier = Modifier.size(20.dp))
                 }
                 Column(Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("تسجيل الخروج", color = Color(0xFFFFD98B), fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -1318,7 +1325,7 @@ private fun CategoryItem(
             .onFocusChanged { focused = it.isFocused }
             .border(
                 width = if (focused) 2.dp else if (selected) 1.dp else 0.dp,
-                color = if (focused) Color(0xFFFFE7A8) else if (selected) Color(0xFFE8C879) else Color.Transparent,
+                color = if (focused) Color(0xFFF2D6FF) else if (selected) Color(0xFFB52CFF) else Color.Transparent,
                 shape = itemShape
             ),
         shape = itemShape,
@@ -1335,12 +1342,12 @@ private fun CategoryItem(
             Icon(
                 imageVector = categoryIcon(label),
                 contentDescription = null,
-                tint = if (selected) Color(0xFF17130A) else Color(0xFF9DA5B2),
+                tint = if (selected) Color(0xFF08090D) else Color(0xFF9DA5B2),
                 modifier = Modifier.size(16.dp)
             )
             Text(
                 label,
-                color = if (selected) Color(0xFF17130A) else Color(0xFFB9BFCA),
+                color = if (selected) Color(0xFF08090D) else Color(0xFFB9BFCA),
                 fontSize = if (compact) 10.sp else 11.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 softWrap = true,
@@ -1350,7 +1357,7 @@ private fun CategoryItem(
             )
             Text(
                 count.toString(),
-                color = if (selected) Color(0xFF17130A) else Color(0xFF777F8D),
+                color = if (selected) Color(0xFF08090D) else Color(0xFF777F8D),
                 fontSize = 9.sp,
                 fontWeight = FontWeight.SemiBold
             )
@@ -1392,7 +1399,7 @@ private fun NavigationItem(
         shape = shape,
         colors = CardDefaults.cardColors(
             containerColor = when {
-                selected -> Color(0xFF302719)
+                selected -> Color(0xFF2A1836)
                 danger -> Color(0xFF24171B)
                 focused -> Color(0xFF24232B)
                 else -> Color(0xFF141821)
@@ -1417,7 +1424,7 @@ private fun NavigationItem(
                     Icon(
                         icon,
                         contentDescription = label,
-                        tint = if (selected) Color(0xFF17130A) else gold,
+                        tint = if (selected) Color(0xFF08090D) else gold,
                         modifier = Modifier.size(19.dp)
                     )
                 }
@@ -1445,15 +1452,15 @@ private fun NavigationItem(
                     Icon(
                         icon,
                         contentDescription = label,
-                        tint = if (selected) Color(0xFF17130A) else gold,
+                        tint = if (selected) Color(0xFF08090D) else gold,
                         modifier = Modifier.size(20.dp)
                     )
                 }
                 Text(
                     label,
-                    color = if (selected) Color(0xFFFFE3A0)
+                    color = if (selected) Color(0xFFE9B7FF)
                         else if (danger) Color(0xFFFF9A91)
-                        else Color(0xFFE0D2AF),
+                        else Color(0xFFE8D8F5),
                     fontSize = 12.sp,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     maxLines = 1,
@@ -1543,7 +1550,7 @@ private fun MediaCard(
                             .fillMaxSize()
                             .background(
                                 Brush.linearGradient(
-                                    listOf(Color(0xFF37301E), Color(0xFF1C2029))
+                                    listOf(Color(0xFF33203F), Color(0xFF1C2029))
                                 )
                             ),
                         contentAlignment = Alignment.Center
@@ -1580,7 +1587,7 @@ private fun MediaCard(
                     Icon(
                         if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                         contentDescription = "Favorite",
-                        tint = if (isFavorite) Color(0xFFE0B55A) else Color.White,
+                        tint = if (isFavorite) Color(0xFF9E20E8) else Color.White,
                         modifier = Modifier.size(17.dp)
                     )
                 }

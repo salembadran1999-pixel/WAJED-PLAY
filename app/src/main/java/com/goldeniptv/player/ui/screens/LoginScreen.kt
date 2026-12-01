@@ -69,9 +69,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.goldeniptv.player.R
 
-private val LoginGold = Color(0xFFE6C477)
-private val LoginGoldDeep = Color(0xFFB98A36)
-private val LoginButtonGold = Color(0xFFD4AF37)
+private val LoginGold = Color(0xFFC04BFF)
+private val LoginGoldDeep = Color(0xFFFF8A00)
+private val LoginButtonGold = Color(0xFFFF8A00)
 private val LoginBackground = Color(0xFF080A0F)
 private val LoginSurface = Color(0xF0141720)
 private val LoginField = Color(0xD90A0D13)
@@ -165,7 +165,7 @@ fun LoginScreen(
                     .border(
                         width = 1.dp,
                         brush = Brush.linearGradient(
-                            listOf(LoginGold.copy(alpha = 0.92f), Color(0xFF66502D), Color(0xFF292B32))
+                            listOf(LoginGold.copy(alpha = 0.92f), Color(0xFF4A285E), Color(0xFF292B32))
                         ),
                         shape = RoundedCornerShape(28.dp)
                     )
@@ -179,7 +179,7 @@ fun LoginScreen(
             )
         ) {
             if (landscapeLayout) {
-                // The supplied backdrop places the GOLDEN logo on the physical left
+                // The supplied backdrop places the WAJED PLAY logo on the physical left
                 // and the empty gold frame on the physical right. Keep the outer row
                 // LTR so the form always lands inside that frame, regardless of the
                 // Arabic app layout direction; restore RTL inside the Arabic form.
@@ -271,26 +271,22 @@ private fun BrandPanel(
     val panelContent: @Composable ColumnScope.() -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 11.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .size(if (compact) 30.dp else 38.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(Brush.linearGradient(listOf(LoginGold, LoginGoldDeep))),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color(0xFF17130A))
-                }
+                Image(
+                    painter = painterResource(R.drawable.wajed_brand_mark),
+                    contentDescription = "WAJED PLAY",
+                    modifier = Modifier.size(if (compact) 42.dp else 54.dp).clip(RoundedCornerShape(12.dp))
+                )
                 Spacer(Modifier.width(11.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text(
-                        "GOLDEN",
+                        stringResource(R.string.app_name),
                         color = LoginGold,
                         fontSize = if (compact) 19.sp else 25.sp,
                         fontWeight = FontWeight.Black,
                         letterSpacing = 2.2.sp
                     )
                     Text(
-                        "PREMIUM EXPERIENCE",
+                        "مع واجد كل شيء واجد",
                         color = LoginMuted,
                         fontSize = 8.sp,
                         fontWeight = FontWeight.Bold,
@@ -330,7 +326,7 @@ private fun BrandPanel(
     ) {
         panelContent()
 
-        // Fill the previously empty brand area with a restrained GOLDEN signature.
+        // Fill the previously empty brand area with a restrained WAJED PLAY signature.
         // Kept out of compact/portrait layouts so the login form remains uncluttered.
         if (!horizontal && !compact) {
             Spacer(Modifier.weight(0.55f))
@@ -349,13 +345,13 @@ private fun BrandPanel(
                         .clip(RoundedCornerShape(30.dp))
                         .background(
                             Brush.linearGradient(
-                                listOf(Color(0xFF292317), Color(0xFF171A22), Color(0xFF10131B))
+                                listOf(Color(0xFF2A1836), Color(0xFF171A22), Color(0xFF10131B))
                             )
                         )
                         .border(
                             1.dp,
                             Brush.linearGradient(
-                                listOf(LoginGold.copy(alpha = 0.72f), Color(0xFF5A482A), Color(0xFF252A34))
+                                listOf(LoginGold.copy(alpha = 0.72f), Color(0xFF4A285E), Color(0xFF252A34))
                             ),
                             RoundedCornerShape(30.dp)
                         )
@@ -372,7 +368,7 @@ private fun BrandPanel(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                "GOLDEN  •  VIP",
+                                stringResource(R.string.app_name),
                                 color = LoginGold.copy(alpha = 0.94f),
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Black,
@@ -398,20 +394,11 @@ private fun BrandPanel(
                                     .border(1.dp, LoginGold.copy(alpha = 0.58f), CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Box(
-                                    Modifier
-                                        .size(82.dp)
-                                        .clip(CircleShape)
-                                        .background(Brush.linearGradient(listOf(LoginGold, LoginGoldDeep))),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.PlayArrow,
-                                        contentDescription = "GOLDEN",
-                                        tint = Color(0xFF17130A),
-                                        modifier = Modifier.size(50.dp)
-                                    )
-                                }
+                                Image(
+                                    painter = painterResource(R.drawable.wajed_brand_mark),
+                                    contentDescription = "WAJED PLAY",
+                                    modifier = Modifier.size(82.dp).clip(CircleShape)
+                                )
                             }
                         }
                         Column(
@@ -419,7 +406,7 @@ private fun BrandPanel(
                             verticalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
                             Text(
-                                "YOUR ENTERTAINMENT, REFINED",
+                                "LIVE TV  •  MOVIES  •  SERIES",
                                 color = LoginGold.copy(alpha = 0.96f),
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
@@ -427,7 +414,7 @@ private fun BrandPanel(
                                 textAlign = TextAlign.Center
                             )
                             Text(
-                                "ترفيهك كله… بحساب GOLDEN واحد",
+                                "كل ترفيهك… في مكان واحد",
                                 color = Color.White.copy(alpha = 0.94f),
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -599,17 +586,17 @@ private fun LoginFormPanel(
             enabled = !isLoading,
             modifier = Modifier.fillMaxWidth().height(if (compact) 47.dp else 54.dp)
                 .onFocusChanged { submitFocused = it.isFocused }
-                .border(if (submitFocused) 3.dp else 0.dp, if (submitFocused) Color(0xFFFFE7A8) else Color.Transparent, RoundedCornerShape(14.dp)),
+                .border(if (submitFocused) 3.dp else 0.dp, if (submitFocused) Color(0xFFF2D6FF) else Color.Transparent, RoundedCornerShape(14.dp)),
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = LoginButtonGold,
-                contentColor = Color(0xFF17130A),
+                contentColor = Color(0xFF08090D),
                 disabledContainerColor = LoginButtonGold.copy(alpha = 0.52f)
             ),
             elevation = ButtonDefaults.buttonElevation(defaultElevation = 5.dp, pressedElevation = 1.dp)
         ) {
             if (isLoading) {
-                CircularProgressIndicator(Modifier.size(19.dp), color = Color(0xFF17130A), strokeWidth = 2.dp)
+                CircularProgressIndicator(Modifier.size(19.dp), color = Color(0xFF08090D), strokeWidth = 2.dp)
                 Spacer(Modifier.width(10.dp))
                 Text(stringResource(R.string.golden_login_connecting), fontWeight = FontWeight.Bold, fontSize = 12.sp)
             } else {

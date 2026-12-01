@@ -87,7 +87,7 @@ import java.util.Locale
 
 private val ToolsBackground = Color(0xFF08090D)
 private val ToolsPanel = Color(0xFF151820)
-private val ToolsGold = Color(0xFFD7B15A)
+private val ToolsGold = Color(0xFFB52CFF)
 
 @Composable
 fun EpgScreen(
@@ -341,7 +341,7 @@ fun ProfilesScreen(
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(
-                            "WAJED PLAY",
+                            stringResource(R.string.app_name),
                             color = ToolsGold,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Black,
@@ -381,7 +381,7 @@ fun ProfilesScreen(
                         shape = RoundedCornerShape(14.dp),
                         colors = androidx.compose.material3.ButtonDefaults.buttonColors(
                             containerColor = ToolsGold,
-                            contentColor = Color(0xFF17130A)
+                            contentColor = Color(0xFF08090D)
                         )
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -466,7 +466,7 @@ fun ProfilesScreen(
                                         Box(
                                             Modifier.size(66.dp).clip(CircleShape).background(
                                                 Brush.linearGradient(
-                                                    listOf(Color(0xFF65502D), Color(0xFF25211A), Color(0xFF171B24))
+                                                    listOf(Color(0xFF51286A), Color(0xFF25152E), Color(0xFF171B24))
                                                 )
                                             ),
                                             contentAlignment = Alignment.Center
@@ -505,7 +505,7 @@ fun ProfilesScreen(
                                             Text(
                                                 if (active) "الملف الحالي" else "تبديل إلى هذا الملف",
                                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                                color = if (active) Color(0xFF17130A) else ToolsGold,
+                                                color = if (active) Color(0xFF08090D) else ToolsGold,
                                                 fontSize = 10.sp,
                                                 fontWeight = FontWeight.Bold
                                             )
@@ -527,12 +527,12 @@ fun ProfilesScreen(
                                     .onFocusChanged { addFocused = it.isFocused }
                                     .border(
                                         if (addFocused) 2.dp else 1.dp,
-                                        if (addFocused) Color(0xFFFFE3A0) else Color(0x997D6339),
+                                        if (addFocused) Color(0xFFE9B7FF) else Color(0x997D6339),
                                         addShape
                                     ),
                                 shape = addShape,
                                 colors = CardDefaults.cardColors(
-                                    containerColor = if (addFocused) Color(0xFF302719) else Color(0xE5121822)
+                                    containerColor = if (addFocused) Color(0xFF2A1836) else Color(0xE5121822)
                                 ),
                                 elevation = CardDefaults.cardElevation(defaultElevation = if (addFocused) 9.dp else 2.dp)
                             ) {
@@ -558,11 +558,11 @@ fun ProfilesScreen(
                                     ) {
                                         Box(
                                             Modifier.size(68.dp).clip(CircleShape)
-                                                .background(Brush.linearGradient(listOf(Color(0xFF80643A), Color(0xFF34291A))))
+                                                .background(Brush.linearGradient(listOf(Color(0xFF673184), Color(0xFF34291A))))
                                                 .border(1.dp, Color(0x88FFE3A0), CircleShape),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            Icon(Icons.Rounded.Add, contentDescription = null, tint = Color(0xFFFFE3A0), modifier = Modifier.size(34.dp))
+                                            Icon(Icons.Rounded.Add, contentDescription = null, tint = Color(0xFFE9B7FF), modifier = Modifier.size(34.dp))
                                         }
                                         Spacer(Modifier.height(10.dp))
                                         Text("إضافة ملف شخصي", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
@@ -571,13 +571,13 @@ fun ProfilesScreen(
                                         Spacer(Modifier.height(11.dp))
                                         Row(
                                             Modifier.clip(RoundedCornerShape(50))
-                                                .background(if (addFocused) Color(0xFFFFE3A0) else Color(0xFF3B3020))
+                                                .background(if (addFocused) Color(0xFFE9B7FF) else Color(0xFF3B3020))
                                                 .padding(horizontal = 14.dp, vertical = 6.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                                         ) {
-                                            Text("إضافة الآن", color = if (addFocused) Color(0xFF17130A) else ToolsGold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                            Icon(Icons.Rounded.Add, contentDescription = null, tint = if (addFocused) Color(0xFF17130A) else ToolsGold, modifier = Modifier.size(13.dp))
+                                            Text("إضافة الآن", color = if (addFocused) Color(0xFF08090D) else ToolsGold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                            Icon(Icons.Rounded.Add, contentDescription = null, tint = if (addFocused) Color(0xFF08090D) else ToolsGold, modifier = Modifier.size(13.dp))
                                         }
                                     }
                                 }

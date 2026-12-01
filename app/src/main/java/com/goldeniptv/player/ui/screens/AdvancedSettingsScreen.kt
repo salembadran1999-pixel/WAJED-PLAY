@@ -79,7 +79,7 @@ import com.goldeniptv.player.data.model.UserProfile
 
 private val SettingsBackground = Color(0xFF08090D)
 private val SettingsPanel = Color(0xFF151922)
-private val SettingsGold = Color(0xFFD7B15A)
+private val SettingsGold = Color(0xFFB52CFF)
 
 private data class SettingsTile(
     val key: String,
@@ -137,7 +137,7 @@ fun SettingsScreen(
                     fontSize = 10.sp
                 )
             }
-            Text("GOLDEN", color = SettingsGold, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.4.sp)
+            Text(stringResource(R.string.app_name), color = SettingsGold, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.4.sp)
         }
         Spacer(Modifier.height(12.dp))
 
@@ -157,7 +157,7 @@ fun SettingsScreen(
                         colors = CardDefaults.cardColors(containerColor = SettingsPanel)
                     ) {
                         Column(Modifier.fillMaxSize().padding(15.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                            Box(Modifier.size(38.dp).background(Color(0xFF302719), RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(38.dp).background(Color(0xFF2A1836), RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
                                 Icon(tile.icon, contentDescription = null, tint = SettingsGold, modifier = Modifier.size(22.dp))
                             }
                             Column {

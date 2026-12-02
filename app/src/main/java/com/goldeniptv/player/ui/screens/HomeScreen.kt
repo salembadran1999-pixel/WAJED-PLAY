@@ -187,23 +187,12 @@ fun HomeScreen(
             .fillMaxSize()
             .background(GoldenBackground)
     ) {
-        val configuration = LocalConfiguration.current
-        val context = LocalContext.current
-
-        val isTv =
-            context.packageManager.hasSystemFeature(
-                android.content.pm.PackageManager.FEATURE_LEANBACK
-            ) ||
-            (configuration.uiMode and
-                android.content.res.Configuration.UI_MODE_TYPE_MASK) ==
-                android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
-
-        val isPhone = !isTv && configuration.smallestScreenWidthDp < 600
-        val isTablet = !isTv && !isPhone
-
-        // Phones use bottom navigation; tablets and TVs use side navigation.
-        val isCompact = isPhone
-        val compactNavigation = isTablet && maxWidth < 900.dp
+        // Adapt navigation to the available window width, not the device class.
+        // This gives phones a compact bottom bar in portrait and the classic
+        // horizontal side navigation when there is enough width (landscape).
+        // Tablets and Android TV use the same responsive side-navigation layout.
+        val isCompact = maxWidth < 760.dp
+        val compactNavigation = maxWidth < 900.dp
 
         val navWidth = if (compactNavigation) 86.dp else 176.dp
         val categoryWidth = if (compactNavigation) 150.dp else 196.dp
@@ -237,7 +226,7 @@ fun HomeScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .padding(horizontal = if (isCompact) 12.dp else 20.dp, vertical = if (isCompact) 8.dp else 12.dp)
+                    .padding(horizontal = if (compactNavigation) 12.dp else 20.dp, vertical = if (isCompact) 8.dp else 12.dp)
             ) {
                 HomeTopBar(
                     title = title,

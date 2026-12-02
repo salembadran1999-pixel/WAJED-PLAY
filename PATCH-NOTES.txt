@@ -1,0 +1,27 @@
+WAJED PLAY - Login screen UI update
+
+Patch contents:
+app/src/main/java/com/goldeniptv/player/ui/screens/LoginScreen.kt
+
+What changed:
+- Refined landscape login form panel with a subtle dark glass surface and purple gradient border.
+- Improved horizontal space allocation so the form sits more comfortably in the right-side area.
+- Increased form field and button dimensions and softened corner radii.
+- Made compact layout activate earlier on short landscape screens to reduce vertical crowding.
+- Kept the existing credential validation, password visibility, loading, error, and connection callbacks unchanged.
+
+Apply in Termux after downloading this ZIP to ~/storage/downloads:
+cd ~/projects/WAJED-PLAY
+unzip -o ~/storage/downloads/WAJED-PLAY-LOGIN-PAGE-UPDATE.zip -d .
+git diff -- app/src/main/java/com/goldeniptv/player/ui/screens/LoginScreen.kt
+
+Build:
+./gradlew --no-daemon assembleDebug
+
+Then commit/push only after reviewing and testing:
+git add app/src/main/java/com/goldeniptv/player/ui/screens/LoginScreen.kt
+git commit -m "Polish landscape login screen"
+git push origin HEAD
+
+Build verification note:
+I attempted :app:compileDebugKotlin, but this environment could not resolve services.gradle.org to download the project's pinned Gradle 8.13 distribution. Therefore this patch has not been compiled here.

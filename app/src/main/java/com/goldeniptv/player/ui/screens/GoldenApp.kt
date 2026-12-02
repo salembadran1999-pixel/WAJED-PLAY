@@ -115,6 +115,9 @@ fun GoldenApp(viewModel: GoldenViewModel) {
             onToggleParental = viewModel::setParentalEnabled,
             onRestoreBackup = viewModel::restoreBackup
         )
+        !state.connected && state.isLoading -> WajedLoadingScreen(
+            message = state.loadingMessage
+        )
         state.connected -> HomeScreen(
             state = state,
             epgPrograms = viewModel.visibleEpgPrograms(),

@@ -287,7 +287,9 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
                         )
                         // The resolve endpoint has already authenticated these credentials
                         // against this exact host. Do not repeat the same authentication call.
-                        val xtreamAccount = repository.testXtream(credentials)
+                        // Host Manager's resolve endpoint has already validated the
+                        // activation code and these Xtream credentials on this host.
+                        // Avoid a duplicate player_api.php authentication round-trip.
                         val library = repository.loadXtreamLibraryAfterPanelAuthentication(credentials)
                         connectedCredentials = credentials
                         activeXtreamCredentials = credentials
@@ -316,25 +318,17 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
                             epgPrograms = emptyList(),
                             sourceName = "GOLDEN · ${resolvedHost.third}",
                             subscriptionName = packageName,
-                            subscriptionStartDate = xtreamAccount.createdAt
-                                .takeIf { it.isNotBlank() && it != "0" && it != "null" }
-                                ?.let(::formatXtreamDate)
-                                ?.takeIf { it.isNotBlank() }
-                                ?: packageStartDate,
-                            subscriptionExpiryDate = (xtreamAccount.expiresAt
-                                .takeIf { it.isNotBlank() && it != "0" && it != "null" }
-                                ?: packageExpiryDate).let(::formatXtreamDate),
+                            subscriptionStartDate = packageStartDate.let(::formatXtreamDate),
+                            subscriptionExpiryDate = packageExpiryDate.let(::formatXtreamDate),
                             subscriptionValidityDays = packageValidityDays,
                             resolvedHostName = selectedHostName,
                             resolvedHostRole = selectedHostRole,
-                            allowedConnections = xtreamAccount.maxConnections
-                                .takeIf { it > 0 } ?: maxConnections,
-                            activeConnections = xtreamAccount.activeConnections
-                                ?: activeConnections,
-                            xtreamUsername = xtreamAccount.username,
-                            xtreamStatus = xtreamAccount.status,
-                            xtreamCreatedAt = xtreamAccount.createdAt,
-                            xtreamIsTrial = xtreamAccount.isTrial,
+                            allowedConnections = maxConnections,
+                            activeConnections = activeConnections,
+                            xtreamUsername = cleanUsername,
+                            xtreamStatus = "Active",
+                            xtreamCreatedAt = packageStartDate,
+                            xtreamIsTrial = false,
                             savedSources = vault.readSources(),
                             activeSourceId = "",
                             activeTab = "HOME",

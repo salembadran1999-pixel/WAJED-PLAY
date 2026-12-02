@@ -2,13 +2,11 @@ package com.goldeniptv.player.ui.screens
 
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -28,118 +26,131 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.Dns
-import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Movie
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.Image
 import com.goldeniptv.player.R
 
+private val WajedBackground = Color(0xFF08040D)
 private val WajedPurple = Color(0xFFB52CFF)
 private val WajedPink = Color(0xFFE45BFF)
-private val WajedOrange = Color(0xFFFF8A00)
-private val WajedSurface = Color(0xFF100B18)
+private val WajedMuted = Color(0xFFB8ACBF)
 
 @Composable
 fun WajedLoadingScreen(message: String?) {
     val validateMessage = stringResource(R.string.golden_loading_validate)
-    val catalogueMessage = stringResource(R.string.golden_loading_catalogue)
     val backupMessage = stringResource(R.string.golden_loading_backup)
+
     val isValidating = message == validateMessage
     val isTryingBackup = message == backupMessage
     val stage = if (isValidating || isTryingBackup) 0 else 1
-    // Progress represents completed workflow stages, never estimated download bytes.
-    val progressTarget = if (stage == 0) 0.28f else 0.68f
+    val progressTarget = if (stage == 0) 0.30f else 0.70f
     val progress by animateFloatAsState(
         targetValue = progressTarget,
-        animationSpec = tween(650, easing = FastOutSlowInEasing),
-        label = "setup-progress"
+        animationSpec = tween(700, easing = FastOutSlowInEasing),
+        label = "wajed-loading-progress"
     )
 
-    val ambient = rememberInfiniteTransition(label = "wajed-ambient")
+    val ambient = rememberInfiniteTransition(label = "wajed-loading-glow")
     val glowAlpha by ambient.animateFloat(
-        initialValue = 0.10f,
-        targetValue = 0.24f,
+        initialValue = 0.12f,
+        targetValue = 0.30f,
         animationSpec = infiniteRepeatable(
-            animation = tween(2600, easing = FastOutSlowInEasing),
+            animation = tween(2200, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "ambient-glow-alpha"
+        label = "wajed-loading-glow-alpha"
+    )
+    val rotation by ambient.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(9000, easing = FastOutSlowInEasing)
+        ),
+        label = "wajed-loading-ring-rotation"
     )
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val wide = maxWidth >= 700.dp
-        val backgroundRes = when {
-            maxWidth >= 900.dp -> R.drawable.login_vip_backdrop_wide
-            wide -> R.drawable.login_vip_backdrop
-            else -> R.drawable.login_cinematic_bg
-        }
-        // Reuse the exact login/profile artwork already shipped with the app.
-        Image(
-            painter = painterResource(backgroundRes),
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop
-        )
+    val statusTitle = when {
+        isTryingBackup -> "جارٍ تأمين اتصال بديل"
+        isValidating -> "فحص الاتصال والتحقق من الاشتراك"
+        else -> "جارٍ تحميل مكتبتك"
+    }
+    val statusDescription = when {
+        isTryingBackup -> "نبحث عن سيرفر متاح لإكمال الاتصال"
+        isValidating -> "نتحقق من بيانات الاشتراك والاتصال"
+        else -> "نجهّز القنوات والأفلام والمسلسلات"
+    }
+    val stageLabel = if (stage == 0) "المرحلة 1 من 3" else "المرحلة 2 من 3"
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(WajedBackground)
+    ) {
+        val wide = maxWidth >= 700.dp && maxWidth > maxHeight
+
+        // Soft purple ambient lighting; no decorative content competes with the status.
         Box(
-            Modifier.fillMaxSize().background(
-                Brush.linearGradient(
-                    listOf(
-                        Color(0xE605020B),
-                        Color(0xA90B0314),
-                        Color(0xD905020B)
-                    )
-                )
-            )
-        )
-        Box(
-            Modifier
+            modifier = Modifier
                 .align(Alignment.TopEnd)
-                .size(360.dp)
+                .size(if (wide) 460.dp else 300.dp)
+                .alpha(glowAlpha)
                 .background(
                     Brush.radialGradient(
-                        listOf(WajedPurple.copy(alpha = glowAlpha), Color.Transparent)
+                        colors = listOf(WajedPurple, Color.Transparent)
                     )
                 )
         )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .size(if (wide) 380.dp else 240.dp)
+                .alpha(glowAlpha * 0.55f)
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(WajedPink, Color.Transparent)
+                    )
+                )
+        )
+
         if (wide) {
             Row(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 22.dp),
-                horizontalArrangement = Arrangement.spacedBy(28.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 32.dp, vertical = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(36.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                LoadingBrandPanel(
-                    modifier = Modifier.weight(1.15f).fillMaxHeight(),
+                LoadingStatusPanel(
+                    modifier = Modifier.weight(1.08f),
+                    title = statusTitle,
+                    description = statusDescription,
+                    stageLabel = stageLabel,
                     progress = progress,
-                    stage = stage,
-                    message = message,
                     isTryingBackup = isTryingBackup
                 )
-                LoadingSteps(
-                    modifier = Modifier.weight(0.85f),
-                    stage = stage,
-                    isTryingBackup = isTryingBackup
+                LoadingBrand(
+                    modifier = Modifier
+                        .weight(0.92f)
+                        .fillMaxHeight(),
+                    glowAlpha = glowAlpha,
+                    rotation = rotation
                 )
             }
         } else {
@@ -147,21 +158,22 @@ fun WajedLoadingScreen(message: String?) {
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 22.dp, vertical = 24.dp),
+                    .padding(horizontal = 22.dp, vertical = 26.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                LoadingBrandPanel(
+                LoadingBrand(
                     modifier = Modifier.fillMaxWidth(),
-                    progress = progress,
-                    stage = stage,
-                    message = message,
-                    isTryingBackup = isTryingBackup
+                    glowAlpha = glowAlpha,
+                    rotation = rotation
                 )
-                Spacer(Modifier.height(26.dp))
-                LoadingSteps(
+                Spacer(Modifier.height(28.dp))
+                LoadingStatusPanel(
                     modifier = Modifier.fillMaxWidth(),
-                    stage = stage,
+                    title = statusTitle,
+                    description = statusDescription,
+                    stageLabel = stageLabel,
+                    progress = progress,
                     isTryingBackup = isTryingBackup
                 )
             }
@@ -170,171 +182,187 @@ fun WajedLoadingScreen(message: String?) {
 }
 
 @Composable
-private fun LoadingBrandPanel(
+private fun LoadingBrand(
     modifier: Modifier,
-    progress: Float,
-    stage: Int,
-    message: String?,
-    isTryingBackup: Boolean
+    glowAlpha: Float,
+    rotation: Float
 ) {
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Image(
-            painter = painterResource(R.drawable.wajed_brand_mark),
-            contentDescription = stringResource(R.string.app_name),
-            modifier = Modifier.size(104.dp)
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = "واجد بلاي",
-            color = Color.White,
-            fontSize = 34.sp,
-            fontWeight = FontWeight.Black
-        )
-        Text(
-            text = "مع واجد كل شيء واجد",
-            color = WajedPink,
-            fontSize = 13.sp,
-            letterSpacing = 1.sp
-        )
-        Spacer(Modifier.height(26.dp))
         Box(
-            modifier = Modifier
-                .size(116.dp)
-                .clip(CircleShape)
-                .background(Brush.radialGradient(listOf(Color(0xFF542078), Color(0xFF160B24), Color.Transparent)))
-                .border(1.dp, WajedPurple.copy(alpha = 0.75f), CircleShape),
+            modifier = Modifier.size(116.dp),
             contentAlignment = Alignment.Center
         ) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(82.dp),
-                color = WajedPink,
-                trackColor = Color(0xFF392044),
-                strokeWidth = 5.dp
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .alpha(glowAlpha + 0.35f)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(WajedPurple, Color.Transparent)
+                        ),
+                        CircleShape
+                    )
+            )
+            Box(
+                modifier = Modifier
+                    .size(108.dp)
+                    .rotate(rotation)
+                    .border(
+                        width = 1.5.dp,
+                        brush = Brush.sweepGradient(
+                            listOf(
+                                WajedPink,
+                                Color.Transparent,
+                                WajedPurple,
+                                Color.Transparent,
+                                WajedPink
+                            )
+                        ),
+                        shape = CircleShape
+                    )
             )
             Image(
                 painter = painterResource(R.drawable.wajed_brand_mark),
-                contentDescription = null,
-                modifier = Modifier.size(50.dp)
+                contentDescription = stringResource(R.string.app_name),
+                modifier = Modifier
+                    .size(88.dp)
+                    .clip(CircleShape)
             )
         }
-        Spacer(Modifier.height(20.dp))
+
+        Spacer(Modifier.height(18.dp))
         Text(
-            text = if (isTryingBackup) "جارٍ اختيار أفضل سيرفر بديل" else "جاري تجهيز مكتبتك...",
+            text = "واجد بلاي",
+            color = Color.White,
+            fontSize = 36.sp,
+            fontWeight = FontWeight.ExtraBold,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(5.dp))
+        Text(
+            text = "مع واجد كل شيء واجد",
+            color = WajedPink,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun LoadingStatusPanel(
+    modifier: Modifier,
+    title: String,
+    description: String,
+    stageLabel: String,
+    progress: Float,
+    isTryingBackup: Boolean
+) {
+    val panelShape = RoundedCornerShape(25.dp)
+
+    Column(
+        modifier = modifier
+            .clip(panelShape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color(0xE9160D1D),
+                        Color(0xE90D0913)
+                    )
+                )
+            )
+            .border(
+                width = 1.dp,
+                color = WajedPurple.copy(alpha = 0.58f),
+                shape = panelShape
+            )
+            .padding(horizontal = 22.dp, vertical = 22.dp),
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text(
+            text = "حالة الاتصال",
             color = Color.White,
             fontSize = 23.sp,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center
+            fontWeight = FontWeight.Bold
         )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = message.orEmpty().ifBlank { "نجهّز القنوات والأفلام والمسلسلات لتبدأ المشاهدة" },
-            color = Color(0xFFBDB4C7),
-            fontSize = 12.sp,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(22.dp))
+
+        Spacer(Modifier.height(20.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(Color(0xFF281432))
+                .border(
+                    width = 1.dp,
+                    color = WajedPink.copy(alpha = 0.85f),
+                    shape = RoundedCornerShape(18.dp)
+                )
+                .padding(horizontal = 16.dp, vertical = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(25.dp),
+                color = WajedPink,
+                trackColor = Color(0xFF55305F),
+                strokeWidth = 3.dp
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.End
+            ) {
+                Text(
+                    text = title,
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.End
+                )
+                Spacer(Modifier.height(5.dp))
+                Text(
+                    text = description,
+                    color = WajedMuted,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.End
+                )
+            }
+        }
+
+        Spacer(Modifier.height(20.dp))
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier.weight(1f).height(9.dp).clip(CircleShape),
-                color = WajedPurple,
-                trackColor = Color(0xFF382044)
-            )
-            Spacer(Modifier.width(12.dp))
             Text(
-                text = if (stage == 0) "1 / 3" else "2 / 3",
-                color = Color.White,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold
+                text = stageLabel,
+                color = WajedPink,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = if (isTryingBackup) "إعادة الاتصال" else "يرجى الانتظار",
+                color = WajedMuted,
+                fontSize = 11.sp
             )
         }
-        Spacer(Modifier.height(18.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            FeatureTag(Icons.Rounded.CloudDownload, "تحميل متوازي")
-            FeatureTag(Icons.Rounded.Tune, "تهيئة ذكية")
-            FeatureTag(Icons.Rounded.Movie, "مكتبتك")
-        }
-        Spacer(Modifier.height(18.dp))
-        Row(
+
+        Spacer(Modifier.height(10.dp))
+        LinearProgressIndicator(
+            progress = { progress },
             modifier = Modifier
-                .clip(RoundedCornerShape(30.dp))
-                .background(Color(0xFF171020))
-                .border(1.dp, WajedPurple.copy(alpha = 0.7f), RoundedCornerShape(30.dp))
-                .padding(horizontal = 18.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("سيتم الدخول تلقائيًا بعد اكتمال التجهيز", color = Color.White, fontSize = 11.sp)
-            Spacer(Modifier.width(8.dp))
-            Box(Modifier.size(8.dp).clip(CircleShape).background(Color(0xFF19D66B)))
-        }
-    }
-}
-
-@Composable
-private fun FeatureTag(icon: ImageVector, label: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        androidx.compose.material3.Icon(icon, contentDescription = null, tint = WajedPink, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.height(4.dp))
-        Text(label, color = Color(0xFFD6C9DF), fontSize = 9.sp)
-    }
-}
-
-@Composable
-private fun LoadingSteps(modifier: Modifier, stage: Int, isTryingBackup: Boolean) {
-    val steps = listOf(
-        Triple(Icons.Rounded.Dns, "فحص الهوست والتحقق من الاشتراك", 0),
-        Triple(Icons.Rounded.CloudDownload, "تحميل التصنيفات والقنوات والأفلام والمسلسلات بالتوازي", 1),
-        Triple(Icons.Rounded.CheckCircle, "الدخول التلقائي إلى واجد بلاي", 2)
-    )
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(24.dp))
-            .background(WajedSurface.copy(alpha = 0.76f))
-            .border(1.2.dp, WajedPink.copy(alpha = 0.62f), RoundedCornerShape(24.dp))
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Text("حالة الاتصال", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        steps.forEach { (icon, label, index) ->
-            val completed = if (isTryingBackup) index == 0 else index < stage
-            val active = index == stage && !isTryingBackup
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(15.dp))
-                    .background(if (active) Color(0xCC35164B) else Color(0x9917131D))
-                    .border(1.dp, if (active) WajedPink.copy(alpha = 0.95f) else Color(0x6633263D), RoundedCornerShape(15.dp))
-                    .padding(horizontal = 12.dp, vertical = 13.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (completed) {
-                    androidx.compose.material3.Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Color(0xFF18D66B), modifier = Modifier.size(22.dp))
-                } else if (active) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), color = WajedPink, strokeWidth = 2.dp)
-                } else {
-                    androidx.compose.material3.Icon(icon, contentDescription = null, tint = Color(0xFF9C6CB2), modifier = Modifier.size(22.dp))
-                }
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    label,
-                    color = if (completed || active) Color.White else Color(0xFF93899B),
-                    fontSize = 12.sp,
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
-                )
-            }
-        }
-        Text(
-            if (isTryingBackup) "يتم التحويل تلقائيًا إلى سيرفر آخر دون إدخال البيانات مرة أخرى" else "يتم تحميل بيانات المكتبة بالتوازي، ثم فتح الصفحة الرئيسية تلقائيًا",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 10.sp,
-            lineHeight = 16.sp
+                .fillMaxWidth()
+                .height(7.dp)
+                .clip(CircleShape),
+            color = WajedPink,
+            trackColor = Color(0xFF382441)
         )
     }
 }

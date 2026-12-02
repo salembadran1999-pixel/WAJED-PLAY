@@ -1,9 +1,13 @@
 package com.goldeniptv.player.ui.screens
 
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,16 +76,52 @@ fun WajedLoadingScreen(message: String?) {
         label = "setup-progress"
     )
 
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
+    val ambient = rememberInfiniteTransition(label = "wajed-ambient")
+    val glowAlpha by ambient.animateFloat(
+        initialValue = 0.10f,
+        targetValue = 0.24f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2600, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "ambient-glow-alpha"
+    )
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val wide = maxWidth >= 700.dp
+        val backgroundRes = when {
+            maxWidth >= 900.dp -> R.drawable.login_vip_backdrop_wide
+            wide -> R.drawable.login_vip_backdrop
+            else -> R.drawable.login_cinematic_bg
+        }
+        // Reuse the exact login/profile artwork already shipped with the app.
+        Image(
+            painter = painterResource(backgroundRes),
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop
+        )
+        Box(
+            Modifier.fillMaxSize().background(
                 Brush.linearGradient(
-                    listOf(Color(0xFF050308), Color(0xFF100519), Color(0xFF050308))
+                    listOf(
+                        Color(0xE605020B),
+                        Color(0xA90B0314),
+                        Color(0xD905020B)
+                    )
                 )
             )
-    ) {
-        val wide = maxWidth >= 700.dp
+        )
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .size(360.dp)
+                .background(
+                    Brush.radialGradient(
+                        listOf(WajedPurple.copy(alpha = glowAlpha), Color.Transparent)
+                    )
+                )
+        )
         if (wide) {
             Row(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 22.dp),
@@ -254,8 +295,8 @@ private fun LoadingSteps(modifier: Modifier, stage: Int, isTryingBackup: Boolean
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(24.dp))
-            .background(WajedSurface.copy(alpha = 0.92f))
-            .border(1.dp, WajedPurple.copy(alpha = 0.45f), RoundedCornerShape(24.dp))
+            .background(WajedSurface.copy(alpha = 0.76f))
+            .border(1.2.dp, WajedPink.copy(alpha = 0.62f), RoundedCornerShape(24.dp))
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -267,8 +308,8 @@ private fun LoadingSteps(modifier: Modifier, stage: Int, isTryingBackup: Boolean
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(15.dp))
-                    .background(if (active) Color(0xFF261333) else Color(0xFF17131D))
-                    .border(1.dp, if (active) WajedPink.copy(alpha = 0.8f) else Color(0xFF33263D), RoundedCornerShape(15.dp))
+                    .background(if (active) Color(0xCC35164B) else Color(0x9917131D))
+                    .border(1.dp, if (active) WajedPink.copy(alpha = 0.95f) else Color(0x6633263D), RoundedCornerShape(15.dp))
                     .padding(horizontal = 12.dp, vertical = 13.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {

@@ -107,8 +107,22 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
             )
             observeProfile(activeProfile)
             refreshHistory()
-            // Startup stays local and immediate. Network validation starts only
-            // after the user selects a profile on the profile picker.
+
+            // If the active profile already has a complete saved GOLDEN login,
+            // validate it immediately. GoldenApp displays the loading screen
+            // while this runs and moves to Home only after the catalogue is ready.
+            val savedProfile = profiles.firstOrNull { it.id == activeProfile }
+            if (savedProfile != null &&
+                savedProfile.username.isNotBlank() &&
+                savedProfile.password.isNotBlank() &&
+                savedProfile.activationCode.isNotBlank()
+            ) {
+                connectGolden(
+                    savedProfile.username,
+                    savedProfile.password,
+                    savedProfile.activationCode
+                )
+            }
         }
     }
 

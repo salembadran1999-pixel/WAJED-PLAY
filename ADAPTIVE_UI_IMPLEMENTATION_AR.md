@@ -17,3 +17,12 @@
 
 ## Validation note
 Source-level changes were reviewed. A Gradle build could not be completed in this environment because the Gradle distribution host was unreachable. Run `./gradlew testDebugUnitTest assembleDebug` in Termux or GitHub Actions to verify compilation and tests. Android TV remote behavior still requires testing on an emulator or physical TV device.
+
+
+## WAJED PLAY 0.8.1 – Startup and orientation correction
+
+- Kept the manifest-level landscape orientation so the app opens in the requested horizontal presentation. The existing adaptive Compose layout still adjusts navigation and content sizing for wide phones, tablets and Android TV.
+- On startup, the active profile is checked for a complete saved GOLDEN username, password, and activation code. If all are present, the app starts the existing `connectGolden` flow automatically; the existing loading screen is shown while host validation and catalogue loading run. If credentials are missing, the normal profile/login flow remains available.
+- Bumped version to 0.8.1 (versionCode 13).
+
+Validation: source changes and patch whitespace were reviewed. A successful Android build and real-device login/orientation test still need to be run by GitHub Actions and on the target device.

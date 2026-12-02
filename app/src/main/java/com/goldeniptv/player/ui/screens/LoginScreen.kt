@@ -115,7 +115,7 @@ fun LoginScreen(
         contentAlignment = Alignment.Center
     ) {
         val landscapeLayout = maxWidth >= 680.dp && maxWidth > maxHeight * 1.12f
-        val compact = maxHeight < 430.dp
+        val compact = maxHeight < 500.dp
 
         // The wide landscape asset preserves the complete logo and gold frame on
         // extra-wide tablets. Standard landscape screens keep the original 16:9 art.
@@ -186,11 +186,12 @@ fun LoginScreen(
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Row(Modifier.fillMaxSize()) {
                         // Shift the complete login group slightly right to center it within the gold frame.
-                        Spacer(Modifier.weight(0.495f).fillMaxHeight())
+                        Spacer(Modifier.weight(0.47f).fillMaxHeight())
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                             LoginFormPanel(
-                                modifier = Modifier.weight(0.398f).fillMaxHeight(),
+                                modifier = Modifier.weight(0.43f).fillMaxHeight(),
                                 compact = compact,
+                                landscape = true,
                                 onBack = onBack,
                                 username = username,
                                 onUsernameChange = { username = it; localError = null },
@@ -217,7 +218,7 @@ fun LoginScreen(
                                 }
                             )
                         }
-                        Spacer(Modifier.weight(0.107f).fillMaxHeight())
+                        Spacer(Modifier.weight(0.10f).fillMaxHeight())
                     }
                 }
             } else {
@@ -445,6 +446,7 @@ private fun BrandPanel(
 private fun LoginFormPanel(
     modifier: Modifier,
     compact: Boolean,
+    landscape: Boolean = false,
     onBack: (() -> Unit)?,
     username: String,
     onUsernameChange: (String) -> Unit,
@@ -462,10 +464,40 @@ private fun LoginFormPanel(
     var passwordVisibilityFocused by rememberSaveable { mutableStateOf(false) }
     var submitFocused by rememberSaveable { mutableStateOf(false) }
 
+    val panelShape = RoundedCornerShape(26.dp)
     Column(
         modifier = modifier
+            .then(
+                if (landscape) {
+                    Modifier
+                        .clip(panelShape)
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    Color(0xB51A1422),
+                                    Color(0xA80D111A),
+                                    Color(0xB51A1020)
+                                )
+                            )
+                        )
+                        .border(
+                            1.dp,
+                            Brush.linearGradient(
+                                listOf(
+                                    LoginGold.copy(alpha = 0.68f),
+                                    Color(0x665A376D),
+                                    Color(0x33FFFFFF)
+                                )
+                            ),
+                            panelShape
+                        )
+                } else Modifier
+            )
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = if (compact) 18.dp else 34.dp, vertical = if (compact) 12.dp else 22.dp),
+            .padding(
+                horizontal = if (compact) 18.dp else if (landscape) 26.dp else 34.dp,
+                vertical = if (compact) 10.dp else if (landscape) 16.dp else 22.dp
+            ),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -500,8 +532,8 @@ private fun LoginFormPanel(
         Text(
             stringResource(R.string.golden_login_welcome),
             color = Color.White,
-            fontSize = if (compact) 19.sp else 25.sp,
-            fontWeight = FontWeight.Bold
+            fontSize = if (compact) 20.sp else 26.sp,
+            fontWeight = FontWeight.ExtraBold
         )
         Spacer(Modifier.height(5.dp))
         Text(
@@ -510,26 +542,26 @@ private fun LoginFormPanel(
             fontSize = if (compact) 10.sp else 12.sp,
             textAlign = TextAlign.Center
         )
-        Spacer(Modifier.height(if (compact) 12.dp else 22.dp))
+        Spacer(Modifier.height(if (compact) 10.dp else 16.dp))
 
         OutlinedTextField(
             value = username,
             onValueChange = onUsernameChange,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().height(if (compact) 58.dp else 68.dp),
             placeholder = { Text(stringResource(R.string.golden_login_username), color = LoginMuted) },
             leadingIcon = { Icon(Icons.Rounded.Person, null, tint = LoginGold) },
             singleLine = true,
             enabled = !isLoading,
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(17.dp),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Next),
             colors = fieldColors
         )
-        Spacer(Modifier.height(if (compact) 7.dp else 11.dp))
+        Spacer(Modifier.height(if (compact) 7.dp else 10.dp))
 
         OutlinedTextField(
             value = password,
             onValueChange = onPasswordChange,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().height(if (compact) 58.dp else 68.dp),
             placeholder = { Text(stringResource(R.string.golden_login_password), color = LoginMuted) },
             leadingIcon = { Icon(Icons.Rounded.Lock, null, tint = LoginGold) },
             trailingIcon = {
@@ -550,22 +582,22 @@ private fun LoginFormPanel(
             },
             singleLine = true,
             enabled = !isLoading,
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(17.dp),
             visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
             colors = fieldColors
         )
-        Spacer(Modifier.height(if (compact) 7.dp else 11.dp))
+        Spacer(Modifier.height(if (compact) 7.dp else 10.dp))
 
         OutlinedTextField(
             value = activationCode,
             onValueChange = onActivationCodeChange,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().height(if (compact) 58.dp else 68.dp),
             placeholder = { Text(stringResource(R.string.golden_login_activation), color = LoginMuted) },
             leadingIcon = { Icon(Icons.Rounded.Key, null, tint = LoginGold) },
             singleLine = true,
             enabled = !isLoading,
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(17.dp),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
             colors = fieldColors
         )
@@ -580,14 +612,14 @@ private fun LoginFormPanel(
             }
         }
 
-        Spacer(Modifier.height(if (compact) 12.dp else 18.dp))
+        Spacer(Modifier.height(if (compact) 10.dp else 15.dp))
         Button(
             onClick = onSubmit,
             enabled = !isLoading,
-            modifier = Modifier.fillMaxWidth().height(if (compact) 47.dp else 54.dp)
+            modifier = Modifier.fillMaxWidth().height(if (compact) 50.dp else 58.dp)
                 .onFocusChanged { submitFocused = it.isFocused }
-                .border(if (submitFocused) 3.dp else 0.dp, if (submitFocused) Color(0xFFF2D6FF) else Color.Transparent, RoundedCornerShape(14.dp)),
-            shape = RoundedCornerShape(14.dp),
+                .border(if (submitFocused) 3.dp else 0.dp, if (submitFocused) Color(0xFFF2D6FF) else Color.Transparent, RoundedCornerShape(17.dp)),
+            shape = RoundedCornerShape(17.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = LoginButtonGold,
                 contentColor = Color(0xFF08090D),

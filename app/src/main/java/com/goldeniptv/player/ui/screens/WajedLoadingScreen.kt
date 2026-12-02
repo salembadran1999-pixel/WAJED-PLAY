@@ -90,6 +90,7 @@ fun WajedLoadingScreen(message: String?) {
                 LoadingBrandPanel(
                     modifier = Modifier.weight(1.15f).fillMaxHeight(),
                     progress = progress,
+                    stage = stage,
                     message = message,
                     isTryingBackup = isTryingBackup
                 )
@@ -111,6 +112,7 @@ fun WajedLoadingScreen(message: String?) {
                 LoadingBrandPanel(
                     modifier = Modifier.fillMaxWidth(),
                     progress = progress,
+                    stage = stage,
                     message = message,
                     isTryingBackup = isTryingBackup
                 )
@@ -129,6 +131,7 @@ fun WajedLoadingScreen(message: String?) {
 private fun LoadingBrandPanel(
     modifier: Modifier,
     progress: Float,
+    stage: Int,
     message: String?,
     isTryingBackup: Boolean
 ) {

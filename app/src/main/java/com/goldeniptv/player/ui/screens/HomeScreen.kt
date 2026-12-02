@@ -812,7 +812,7 @@ private fun DashboardContent(
                 }
             }
         }
-        if (goldenAds.isEmpty() && featured != null) {
+        if (featured != null) {
             item(key = "featured-carousel") {
                 var featuredFocused by remember(featured.sourceKey, featured.id) { mutableStateOf(false) }
                 val featuredShape = RoundedCornerShape(18.dp)

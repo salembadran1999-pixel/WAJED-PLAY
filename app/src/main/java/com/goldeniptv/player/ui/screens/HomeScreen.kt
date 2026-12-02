@@ -187,12 +187,24 @@ fun HomeScreen(
             .fillMaxSize()
             .background(GoldenBackground)
     ) {
-        // Adapt navigation to the available window width, not the device class.
-        // This gives phones a compact bottom bar in portrait and the classic
-        // horizontal side navigation when there is enough width (landscape).
-        // Tablets and Android TV use the same responsive side-navigation layout.
-        val isCompact = maxWidth < 760.dp
-        val compactNavigation = maxWidth < 900.dp
+        val configuration = LocalConfiguration.current
+        val context = LocalContext.current
+
+        val isTv =
+            context.packageManager.hasSystemFeature(
+                android.content.pm.PackageManager.FEATURE_LEANBACK
+            ) ||
+            (configuration.uiMode and
+                android.content.res.Configuration.UI_MODE_TYPE_MASK) ==
+                android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
+
+        // Decide from the CURRENT window bounds, not smallestScreenWidthDp.
+        // smallestScreenWidthDp remains the portrait width after rotation and was
+        // incorrectly forcing landscape phones into the compact/bottom-nav layout.
+        val isLandscapeWindow = maxWidth > maxHeight * 1.10f
+        val isWideWindow = maxWidth >= 600.dp || isLandscapeWindow
+        val isCompact = !isTv && !isWideWindow
+        val compactNavigation = !isTv && isWideWindow && maxWidth < 900.dp
 
         val navWidth = if (compactNavigation) 86.dp else 176.dp
         val categoryWidth = if (compactNavigation) 150.dp else 196.dp
@@ -226,7 +238,7 @@ fun HomeScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .padding(horizontal = if (compactNavigation) 12.dp else 20.dp, vertical = if (isCompact) 8.dp else 12.dp)
+                    .padding(horizontal = if (isCompact) 12.dp else 20.dp, vertical = if (isCompact) 8.dp else 12.dp)
             ) {
                 HomeTopBar(
                     title = title,

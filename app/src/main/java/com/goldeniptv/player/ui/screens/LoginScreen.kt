@@ -3,6 +3,7 @@ package com.goldeniptv.player.ui.screens
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -25,6 +26,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Chat
+import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
@@ -186,7 +189,14 @@ fun LoginScreen(
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Row(Modifier.fillMaxSize()) {
                         // Shift the complete login group slightly right to center it within the gold frame.
-                        Spacer(Modifier.weight(0.47f).fillMaxHeight())
+                        Box(
+                            Modifier.weight(0.47f).fillMaxHeight(),
+                            contentAlignment = Alignment.BottomStart
+                        ) {
+                            SocialContactIcons(
+                                Modifier.padding(start = 24.dp, bottom = 24.dp)
+                            )
+                        }
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                             LoginFormPanel(
                                 modifier = Modifier.weight(0.43f).fillMaxHeight(),
@@ -263,6 +273,69 @@ fun LoginScreen(
     }
 }
 
+
+@Composable
+private fun SocialContactIcons(modifier: Modifier = Modifier) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+
+    fun open(url: String) {
+        runCatching {
+            context.startActivity(
+                android.content.Intent(
+                    android.content.Intent.ACTION_VIEW,
+                    android.net.Uri.parse(url)
+                )
+            )
+        }
+    }
+
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier.size(44.dp)
+                .clip(CircleShape)
+                .background(Color(0x2225D366))
+                .border(1.5.dp, Color(0xFF25D366), CircleShape)
+                .clickable { open("https://wa.me/96598565457") },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Rounded.Chat, null, tint = Color(0xFF25D366),
+                modifier = Modifier.size(23.dp))
+        }
+
+        Box(
+            Modifier.size(44.dp)
+                .clip(CircleShape)
+                .background(Color(0x22E1306C))
+                .border(1.5.dp, Color(0xFFE1306C), CircleShape)
+                .clickable {
+                    open("https://www.instagram.com/wajedplay?knvt=ZHNubTlsb3J3bGFp")
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Rounded.CameraAlt, null, tint = Color(0xFFFF69A6),
+                modifier = Modifier.size(23.dp))
+        }
+
+        Box(
+            Modifier.size(44.dp)
+                .clip(CircleShape)
+                .background(Color(0x222D88FF))
+                .border(1.5.dp, Color(0xFF3985FF), CircleShape)
+                .clickable {
+                    open("https://www.facebook.com/share/1T5diGT6Ze/")
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Text("f", color = Color(0xFF5B9BFF),
+                fontSize = 27.sp, fontWeight = FontWeight.Black)
+        }
+    }
+}
+
 @Composable
 private fun BrandPanel(
     modifier: Modifier = Modifier,
@@ -295,6 +368,7 @@ private fun BrandPanel(
                     )
                 }
             }
+            SocialContactIcons(Modifier.padding(top = 12.dp))
             Text(
                 stringResource(R.string.golden_login_headline),
                 color = Color.White,

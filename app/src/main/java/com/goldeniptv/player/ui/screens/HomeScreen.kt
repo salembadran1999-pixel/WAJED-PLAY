@@ -462,7 +462,6 @@ private fun WajedWideDashboard(
         } else {
             (maxHeight * 0.34f).coerceIn(150.dp, 300.dp)
         }
-        val navigationHeight = if (compactLayout) (maxHeight * 0.12f).coerceIn(30.dp, 42.dp) else 48.dp
         val categoryCardsHeight = if (compactLayout) {
             (maxHeight * 0.27f).coerceIn(70.dp, 120.dp)
         } else {
@@ -522,6 +521,12 @@ private fun WajedWideDashboard(
                 IconButton(onClick = onNotificationsClick, modifier = Modifier.size(if (compactLayout) 30.dp else 46.dp).clip(CircleShape).background(panel)) {
                     Icon(Icons.Rounded.NotificationsNone, contentDescription = "الإشعارات", tint = Color.White, modifier = Modifier.size(if (compactLayout) 15.dp else 24.dp))
                 }
+                IconButton(
+                    onClick = { onTab("SETTINGS") },
+                    modifier = Modifier.size(if (compactLayout) 30.dp else 44.dp).clip(CircleShape).background(panel)
+                ) {
+                    Icon(Icons.Rounded.Settings, contentDescription = "الإعدادات", tint = Color.White, modifier = Modifier.size(if (compactLayout) 16.dp else 23.dp))
+                }
                 Box(Modifier.size(if (compactLayout) 30.dp else 44.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF9C5BC6), Color(0xFF30203E)))).border(1.dp, Color(0xFFB77AE8), CircleShape), contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.ManageAccounts, contentDescription = "الملف الشخصي", tint = Color.White, modifier = Modifier.size(if (compactLayout) 17.dp else 25.dp))
                 }
@@ -567,18 +572,17 @@ private fun WajedWideDashboard(
                 }
             }
 
-            // Horizontal navigation replaces the former left sidebar.
-            WajedNavigationRow("HOME", onTab, height = navigationHeight, compact = compactLayout)
-
-            // Fixed responsive height prevents the category cards collapsing on short
-            // landscape phone displays (the previous weight-based row could shrink to 0).
+            // The dashboard uses one clear set of large category cards. The duplicate
+            // navigation pills were removed so each destination appears only once.
+            // Four equal cards keep Favorites visually consistent with Movies and Series.
             Row(
                 Modifier.fillMaxWidth().height(categoryCardsHeight),
-                horizontalArrangement = Arrangement.spacedBy(if (compactLayout) 7.dp else 14.dp)
+                horizontalArrangement = Arrangement.spacedBy(if (compactLayout) 6.dp else 14.dp)
             ) {
                 WajedCategoryCard("القنوات المباشرة", "${liveCount} قناة", Icons.Rounded.Tv, listOf(Color(0xFF30001F), Color(0xFFE000B8)), Color(0xFFFF3C72), Modifier.weight(1f), compactLayout) { onTab("LIVE") }
                 WajedCategoryCard("الأفلام", "${movieCount} فيلم", Icons.Rounded.Movie, listOf(Color(0xFF001D3D), Color(0xFF008BD8)), Color(0xFF20C7FF), Modifier.weight(1f), compactLayout) { onTab("MOVIES") }
                 WajedCategoryCard("المسلسلات", "${seriesCount} مسلسل", Icons.Rounded.VideoLibrary, listOf(Color(0xFF26004D), Color(0xFF8B16E8)), Color(0xFFC46AFF), Modifier.weight(1f), compactLayout) { onTab("SERIES") }
+                WajedCategoryCard("المفضلة", "${state.favoriteItems.size} عنصر", Icons.Rounded.Favorite, listOf(Color(0xFF392507), Color(0xFFB87908)), Color(0xFFFFC247), Modifier.weight(1f), compactLayout) { onTab("FAVORITES") }
             }
 
             // Account and subscription strip.

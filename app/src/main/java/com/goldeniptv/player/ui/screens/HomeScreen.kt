@@ -210,8 +210,18 @@ fun HomeScreen(
         val categoryWidth = if (compactNavigation) 150.dp else 196.dp
         val categoryTileVisible = state.activeTab in setOf("LIVE", "MOVIES", "SERIES", "FAVORITES")
 
+        if (state.activeTab == "HOME" && isWideWindow) {
+            WajedWideDashboard(
+                state = state,
+                items = visibleItems,
+                search = search,
+                onSearchChange = { search = it },
+                onTab = onTab,
+                onNotificationsClick = { showNotifications = true }
+            )
+        } else {
         Row(Modifier.fillMaxSize()) {
-            if (!isCompact) {
+            if (!isCompact && !isWideWindow) {
                 PrimaryNavigation(
                     width = navWidth,
                     compact = compactNavigation,
@@ -221,7 +231,7 @@ fun HomeScreen(
                 )
             }
 
-            if (categoryTileVisible && !isCompact) {
+            if (categoryTileVisible && !isCompact && !isWideWindow) {
                 CategoryNavigation(
                     width = categoryWidth,
                     title = stringResource(R.string.categories),
@@ -256,7 +266,12 @@ fun HomeScreen(
                     onNotificationsClick = { showNotifications = true }
                 )
 
-                Spacer(Modifier.height(8.dp))
+                if (isWideWindow) {
+                    WajedNavigationRow(state.activeTab, onTab)
+                    Spacer(Modifier.height(8.dp))
+                } else {
+                    Spacer(Modifier.height(8.dp))
+                }
 
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (state.activeTab == "ACCOUNT") {
@@ -347,6 +362,7 @@ fun HomeScreen(
                 }
             }
         }
+        }
     }
     if (showNotifications) {
         AlertDialog(
@@ -387,6 +403,236 @@ fun HomeScreen(
             },
             dismissButton = { TextButton(onClick = { showPinDialog = false; parentalPin = "" }) { Text(stringResource(R.string.cancel)) } }
         )
+    }
+}
+
+@Composable
+private fun WajedWideDashboard(
+    state: GoldenUiState,
+    items: List<MediaItem>,
+    search: String,
+    onSearchChange: (String) -> Unit,
+    onTab: (String) -> Unit,
+    onNotificationsClick: () -> Unit
+) {
+    val context = LocalContext.current
+    var ads by remember { mutableStateOf<List<GoldenAd>>(emptyList()) }
+    var adIndex by remember { mutableStateOf(0) }
+    var adFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            ads = GoldenAdsFeed.load()
+            if (ads.isNotEmpty()) adIndex %= ads.size
+            delay(15 * 60 * 1000L)
+        }
+    }
+    LaunchedEffect(ads, adIndex, adFocused) {
+        if (ads.size > 1 && !adFocused) {
+            delay((ads.getOrNull(adIndex)?.durationSeconds ?: 6).coerceAtLeast(3) * 1000L)
+            adIndex = (adIndex + 1) % ads.size
+        }
+    }
+
+    val liveCount = items.count { it.kind == MediaKind.LIVE }
+    val movieCount = items.count { it.kind == MediaKind.MOVIE }
+    val seriesCount = items.count { it.kind == MediaKind.SERIES }
+    val userName = state.xtreamUsername.ifBlank { state.subscriptionName.ifBlank { "مستخدم WAJED" } }
+    val activeCount = state.activeConnections?.toString() ?: "—"
+    val maxConnections = state.allowedConnections.takeIf { it > 0 }?.toString() ?: "—"
+    val expiry = state.subscriptionExpiryDate.ifBlank { "غير محدد" }
+    val pageBg = Color(0xFF07050D)
+    val panel = Color(0xFF171021)
+    val purple = Color(0xFFB620FF)
+    val pink = Color(0xFFFF28D7)
+    val orange = Color(0xFFFF9D16)
+
+    BoxWithConstraints(Modifier.fillMaxSize().background(pageBg)) {
+        val bannerHeight = (maxHeight * 0.36f).coerceIn(112.dp, 300.dp)
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Branded header: logo, Arabic search, premium, notifications and profile.
+            Row(
+                Modifier.fillMaxWidth().height(54.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.wajed_brand_mark),
+                    contentDescription = "WAJED PLAY",
+                    modifier = Modifier.width(180.dp).height(48.dp),
+                    contentScale = ContentScale.Fit
+                )
+                Box(
+                    Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(28.dp))
+                        .background(Color(0xFF171321)).border(1.dp, Color(0xFF3A2450), RoundedCornerShape(28.dp)).padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Search, contentDescription = null, tint = Color(0xFFD9CDE5), modifier = Modifier.size(23.dp))
+                        Spacer(Modifier.width(10.dp))
+                        BasicTextField(
+                            value = search,
+                            onValueChange = onSearchChange,
+                            singleLine = true,
+                            textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 15.sp),
+                            modifier = Modifier.weight(1f),
+                            decorationBox = { inner ->
+                                Box {
+                                    if (search.isBlank()) Text("ابحث عن القنوات أو الأفلام أو المسلسلات ...", color = Color(0xFF9B91A8), fontSize = 14.sp)
+                                    inner()
+                                }
+                            }
+                        )
+                    }
+                }
+                Row(
+                    Modifier.clip(RoundedCornerShape(28.dp)).background(Brush.horizontalGradient(listOf(Color(0xFF4B2A08), Color(0xFF17101A))))
+                        .border(1.5.dp, orange, RoundedCornerShape(28.dp)).padding(horizontal = 17.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.Star, contentDescription = null, tint = orange, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text("بريميوم", color = Color(0xFFFFD35C), fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                }
+                IconButton(onClick = onNotificationsClick, modifier = Modifier.size(46.dp).clip(CircleShape).background(panel)) {
+                    Icon(Icons.Rounded.NotificationsNone, contentDescription = "الإشعارات", tint = Color.White, modifier = Modifier.size(24.dp))
+                }
+                Box(Modifier.size(44.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF9C5BC6), Color(0xFF30203E)))).border(1.dp, Color(0xFFB77AE8), CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.ManageAccounts, contentDescription = "الملف الشخصي", tint = Color.White, modifier = Modifier.size(25.dp))
+                }
+            }
+
+            // Large top advertising placement. The ad itself is loaded from the configured campaign feed.
+            val currentAd = ads.getOrNull(adIndex)
+            val bannerShape = RoundedCornerShape(28.dp)
+            Card(
+                onClick = {
+                    currentAd?.targetUrl?.takeIf { it.isNotBlank() }?.let { url ->
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                            .onFailure { Toast.makeText(context, "تعذر فتح رابط الإعلان", Toast.LENGTH_SHORT).show() }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().height(bannerHeight).onFocusChanged { adFocused = it.isFocused }
+                    .border(2.dp, Brush.linearGradient(listOf(pink, purple, orange, pink)), bannerShape),
+                shape = bannerShape,
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF1B0928))
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    if (!currentAd?.imageUrl.isNullOrBlank()) {
+                        AsyncImage(model = currentAd?.imageUrl, contentDescription = currentAd?.title ?: "إعلان", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    } else {
+                        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xFF180B2B), Color(0xFF39005D), Color(0xFF100A1D)))))
+                        Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().fillMaxWidth(0.42f).background(Brush.radialGradient(listOf(Color(0xFF9E20E8), Color.Transparent))))
+                        Image(painter = painterResource(R.drawable.wajed_brand_mark), contentDescription = null, modifier = Modifier.align(Alignment.CenterStart).fillMaxHeight(0.82f).fillMaxWidth(0.38f).padding(12.dp), contentScale = ContentScale.Fit)
+                    }
+                    Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xD9070410), Color(0x77090416), Color.Transparent))))
+                    Column(Modifier.align(Alignment.CenterEnd).padding(horizontal = 28.dp).fillMaxWidth(0.56f), horizontalAlignment = Alignment.End) {
+                        Text("إعلان", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(Brush.horizontalGradient(listOf(pink, purple))).padding(horizontal = 18.dp, vertical = 6.dp))
+                        Spacer(Modifier.height(8.dp))
+                        Text(currentAd?.title?.takeIf { it.isNotBlank() } ?: "مساحتك الإعلانية هنا", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(currentAd?.description?.takeIf { it.isNotBlank() } ?: "اعرض منتجك أو خدمتك لآلاف المشاهدين", color = Color(0xFFF0E7F7), fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.height(8.dp))
+                        Text(if (currentAd == null) "مساحة مخصصة للإعلانات" else "اضغط لمعرفة المزيد", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clip(RoundedCornerShape(24.dp)).background(Brush.horizontalGradient(listOf(pink, Color(0xFF8D13E8)))).padding(horizontal = 20.dp, vertical = 8.dp))
+                    }
+                    if (ads.size > 1) Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ads.forEachIndexed { index, _ -> Box(Modifier.size(if (index == adIndex) 18.dp else 6.dp, 6.dp).clip(CircleShape).background(if (index == adIndex) Color.White else Color(0x99FFFFFF))) }
+                    }
+                }
+            }
+
+            // Horizontal navigation replaces the former left sidebar.
+            WajedNavigationRow("HOME", onTab)
+
+            // Three main destinations, sized to fill the available screen just like the reference.
+            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                WajedCategoryCard("القنوات المباشرة", "${liveCount} قناة", Icons.Rounded.Tv, listOf(Color(0xFF30001F), Color(0xFFE000B8)), Color(0xFFFF3C72), Modifier.weight(1f)) { onTab("LIVE") }
+                WajedCategoryCard("الأفلام", "${movieCount} فيلم", Icons.Rounded.Movie, listOf(Color(0xFF001D3D), Color(0xFF008BD8)), Color(0xFF20C7FF), Modifier.weight(1f)) { onTab("MOVIES") }
+                WajedCategoryCard("المسلسلات", "${seriesCount} مسلسل", Icons.Rounded.VideoLibrary, listOf(Color(0xFF26004D), Color(0xFF8B16E8)), Color(0xFFC46AFF), Modifier.weight(1f)) { onTab("SERIES") }
+            }
+
+            // Account and subscription strip.
+            Row(
+                Modifier.fillMaxWidth().height(66.dp).clip(RoundedCornerShape(28.dp))
+                    .background(Brush.horizontalGradient(listOf(Color(0xFF1B0D2B), Color(0xFF100B19), Color(0xFF1C0D2D))))
+                    .border(1.dp, Color(0xFF48245F), RoundedCornerShape(28.dp)).padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column {
+                    Text("مرحباً بك", color = Color(0xFFD6B9E8), fontSize = 11.sp)
+                    Text(userName, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                }
+                WajedFooterMetric("الأجهزة المتصلة", "$activeCount / $maxConnections", Icons.Rounded.Tv)
+                WajedFooterMetric("حالة الاشتراك", if (state.xtreamStatus.isBlank() || state.xtreamStatus.equals("active", true)) "نشط" else state.xtreamStatus, Icons.Rounded.Star, Color(0xFF00D98B))
+                WajedFooterMetric("تاريخ الانتهاء", expiry, Icons.Rounded.Schedule)
+            }
+        }
+    }
+}
+
+@Composable
+private fun WajedNavigationRow(activeTab: String, onTab: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth().height(48.dp), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+        WajedNavPill("الرئيسية", Icons.Rounded.Home, activeTab == "HOME", Modifier.weight(1f)) { onTab("HOME") }
+        WajedNavPill("القنوات المباشرة", Icons.Rounded.Tv, activeTab == "LIVE", Modifier.weight(1.25f)) { onTab("LIVE") }
+        WajedNavPill("الأفلام", Icons.Rounded.Movie, activeTab == "MOVIES", Modifier.weight(0.9f)) { onTab("MOVIES") }
+        WajedNavPill("المسلسلات", Icons.Rounded.VideoLibrary, activeTab == "SERIES", Modifier.weight(1.05f)) { onTab("SERIES") }
+        WajedNavPill("المفضلة", Icons.Rounded.Favorite, activeTab == "FAVORITES", Modifier.weight(0.95f)) { onTab("FAVORITES") }
+        WajedNavPill("الإعدادات", Icons.Rounded.Settings, activeTab == "SETTINGS", Modifier.weight(0.95f)) { onTab("SETTINGS") }
+    }
+}
+
+@Composable
+private fun WajedNavPill(label: String, icon: ImageVector, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        modifier = modifier.fillMaxHeight().border(if (selected) 2.dp else 1.dp, if (selected) Color(0xFFFF36E4) else Color(0xFF30223F), RoundedCornerShape(28.dp)),
+        shape = RoundedCornerShape(28.dp),
+        colors = CardDefaults.cardColors(containerColor = if (selected) Color(0xFF8E00B8) else Color(0xFF171321))
+    ) {
+        Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(7.dp))
+            Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun WajedCategoryCard(title: String, count: String, icon: ImageVector, colors: List<Color>, glow: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(25.dp)
+    Card(
+        onClick = onClick,
+        modifier = modifier.fillMaxHeight().border(1.5.dp, Brush.linearGradient(listOf(glow, Color(0xFF54206C), glow)), shape),
+        shape = shape,
+        colors = CardDefaults.cardColors(containerColor = colors.first())
+    ) {
+        Box(Modifier.fillMaxSize().background(Brush.linearGradient(colors))) {
+            Box(Modifier.align(Alignment.TopCenter).padding(top = 14.dp).size(112.dp).clip(CircleShape).background(Brush.radialGradient(listOf(glow.copy(alpha = 0.45f), Color.Transparent))))
+            Column(Modifier.align(Alignment.Center).padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(68.dp))
+                Text(title, color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Black, maxLines = 1)
+                Text(count, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clip(RoundedCornerShape(24.dp)).background(Color(0x55000000)).border(1.dp, glow, RoundedCornerShape(24.dp)).padding(horizontal = 18.dp, vertical = 7.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun WajedFooterMetric(label: String, value: String, icon: ImageVector, valueColor: Color = Color.White) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0x66000000)), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(21.dp))
+        }
+        Column {
+            Text(label, color = Color(0xFFCFC2D9), fontSize = 11.sp)
+            Text(value, color = valueColor, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
     }
 }
 

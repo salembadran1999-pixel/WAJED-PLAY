@@ -233,7 +233,7 @@ fun HomeScreen(
                 )
             }
 
-            if (categoryTileVisible && !isCompact && !isWideWindow) {
+            if (categoryTileVisible && !isCompact) {
                 CategoryNavigation(
                     width = categoryWidth,
                     title = stringResource(R.string.categories),

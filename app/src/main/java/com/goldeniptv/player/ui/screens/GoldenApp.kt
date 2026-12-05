@@ -78,6 +78,14 @@ fun GoldenApp(viewModel: GoldenViewModel) {
             onBack = viewModel::closeSeries,
             onPlay = viewModel::play
         )
+        state.connected && state.activeTab == "REQUESTS" -> AddContentRequestScreen(
+            items = viewModel.visibleItems(),
+            onBack = { viewModel.setTab("HOME") },
+            onPlayExisting = { item ->
+                if (item.kind == MediaKind.SERIES && item.streamUrl.isBlank()) viewModel.openSeries(item)
+                else viewModel.play(item)
+            }
+        )
         state.connected && state.activeTab == "EPG" -> EpgScreen(
             channels = viewModel.visibleLiveChannels(),
             programs = viewModel.visibleEpgPrograms(),

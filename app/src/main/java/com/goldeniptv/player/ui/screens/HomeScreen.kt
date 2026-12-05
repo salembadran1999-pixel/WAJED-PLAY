@@ -7,6 +7,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -41,6 +42,9 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.NotificationsNone
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.ManageAccounts
@@ -144,6 +148,7 @@ fun HomeScreen(
     var pinError by remember { mutableStateOf(false) }
     var selectedCategory by remember(state.activeTab) { mutableStateOf(ALL_CATEGORIES) }
     var showNotifications by remember { mutableStateOf(false) }
+    var showNavigationDrawer by remember { mutableStateOf(false) }
     var currentTimeMs by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -206,34 +211,7 @@ fun HomeScreen(
         val isCompact = !isTv && !isWideWindow
         val compactNavigation = !isTv && isWideWindow && maxWidth < 900.dp
 
-        val navWidth = if (compactNavigation) 86.dp else 176.dp
-        val categoryWidth = if (compactNavigation) 150.dp else 196.dp
-        val categoryTileVisible = state.activeTab in setOf("LIVE", "MOVIES", "SERIES", "FAVORITES")
-
-        Row(Modifier.fillMaxSize()) {
-            if (!isCompact) {
-                PrimaryNavigation(
-                    width = navWidth,
-                    compact = compactNavigation,
-                    activeTab = state.activeTab,
-                    onTab = onTab,
-                    onLogout = onLogout
-                )
-            }
-
-            if (categoryTileVisible && !isCompact) {
-                CategoryNavigation(
-                    width = categoryWidth,
-                    title = stringResource(R.string.categories),
-                    allLabel = stringResource(R.string.all_categories),
-                    selectedCategory = selectedCategory,
-                    categories = categories,
-                    totalCount = visibleItems.size,
-                    compact = compactNavigation,
-                    onSelect = { selectedCategory = it }
-                )
-            }
-
+        Column(Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -253,7 +231,9 @@ fun HomeScreen(
                     onParentalClick = {
                         if (parentalUnlocked) onLockParental() else showPinDialog = true
                     },
-                    onNotificationsClick = { showNotifications = true }
+                    onNotificationsClick = { showNotifications = true },
+                    onMenuClick = { showNavigationDrawer = !showNavigationDrawer },
+                    onAccountClick = { onTab("ACCOUNT") }
                 )
 
                 Spacer(Modifier.height(8.dp))
@@ -343,9 +323,46 @@ fun HomeScreen(
                     }
                 }
 
-                if (isCompact) {
-                    BottomPrimaryNavigation(activeTab = state.activeTab, onTab = onTab)
+            }
+        }
+        if (showNavigationDrawer) {
+            Box(
+                Modifier.fillMaxSize().background(Color(0x99000000))
+            ) {
+                Column(
+                    Modifier.align(Alignment.CenterStart).fillMaxHeight().width(250.dp)
+                        .background(Color(0xFF10131B)).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("WAJED PLAY", color = Color.White, fontWeight = FontWeight.Black, fontSize = 18.sp, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { showNavigationDrawer = false }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "إغلاق القائمة", tint = Color.White)
+                        }
+                    }
+                    listOf(
+                        "HOME" to "الرئيسية", "LIVE" to "القنوات المباشرة",
+                        "MOVIES" to "الأفلام", "SERIES" to "المسلسلات",
+                        "FAVORITES" to "المفضلة", "REQUESTS" to "طلبات الإضافة",
+                        "HISTORY" to "سجل المشاهدة", "EPG" to "دليل البرامج",
+                        "PROFILES" to "الملفات الشخصية", "SETTINGS" to "الإعدادات",
+                        "ACCOUNT" to "تفاصيل الاشتراك"
+                    ).forEach { (tab, label) ->
+                        TextButton(onClick = { showNavigationDrawer = false; onTab(tab) }, modifier = Modifier.fillMaxWidth()) {
+                            Text(label, color = if (state.activeTab == tab) Color(0xFFD65BFF) else Color.White)
+                        }
+                    }
+                    if (parentalEnabled) {
+                        TextButton(onClick = { showNavigationDrawer = false; onParentalClick() }, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (parentalUnlocked) "قفل التصنيفات" else "الرقابة الأبوية", color = Color.White)
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = { showNavigationDrawer = false; onLogout() }, modifier = Modifier.fillMaxWidth()) {
+                        Text("تسجيل الخروج", color = Color(0xFFFF9A91))
+                    }
                 }
+                Box(Modifier.fillMaxSize().padding(start = 250.dp).clickable { showNavigationDrawer = false })
             }
         }
     }
@@ -403,13 +420,18 @@ private fun HomeTopBar(
     parentalEnabled: Boolean,
     parentalUnlocked: Boolean,
     onParentalClick: () -> Unit,
-    onNotificationsClick: () -> Unit
+    onNotificationsClick: () -> Unit,
+    onMenuClick: () -> Unit,
+    onAccountClick: () -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().height(62.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        IconButton(onClick = onMenuClick, modifier = Modifier.size(44.dp)) {
+            Icon(Icons.Rounded.Menu, contentDescription = "القائمة", tint = Color.White, modifier = Modifier.size(30.dp))
+        }
         if (isHome) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Image(
@@ -431,7 +453,7 @@ private fun HomeTopBar(
         OutlinedTextField(
             value = search,
             onValueChange = onSearchChange,
-            modifier = Modifier.width(if (compact) 150.dp else 230.dp).height(52.dp)
+            modifier = Modifier.width(if (compact) 190.dp else 330.dp).height(54.dp)
                 .clip(RoundedCornerShape(18.dp)).background(Color(0xFF15101F)),
             singleLine = true,
             placeholder = { Text(stringResource(R.string.search), maxLines = 1, fontSize = 10.sp) },
@@ -447,15 +469,13 @@ private fun HomeTopBar(
         ) {
             Icon(Icons.Rounded.NotificationsNone, contentDescription = stringResource(R.string.notifications_title), tint = Color.White)
         }
-        if (parentalEnabled) {
-            IconButton(
-                onClick = onParentalClick,
-                modifier = Modifier.size(42.dp).clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(Color(0xFF3A1854), Color(0xFF17111F))))
-                    .border(1.dp, Color(0xFF8C3EB8), CircleShape)
-            ) {
-                Icon(Icons.Rounded.Lock, contentDescription = stringResource(if (parentalUnlocked) R.string.lock_categories else R.string.unlock_categories), tint = Color.White)
-            }
+        IconButton(
+            onClick = onAccountClick,
+            modifier = Modifier.size(44.dp).clip(CircleShape)
+                .background(Brush.linearGradient(listOf(Color(0xFF3A1854), Color(0xFF17111F))))
+                .border(1.dp, Color(0xFF8C3EB8), CircleShape)
+        ) {
+            Icon(Icons.Rounded.Person, contentDescription = "تفاصيل الاشتراك", tint = Color.White, modifier = Modifier.size(23.dp))
         }
         Column(horizontalAlignment = Alignment.End) {
             Text(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(currentTimeMs)), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -771,7 +791,7 @@ private fun DashboardContent(
                                 }
                             }
                         },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 230.dp, max = 310.dp).aspectRatio(2.65f)
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 280.dp, max = 360.dp).aspectRatio(2.25f)
                             .onFocusChanged { goldenAdFocused = it.isFocused }
                             .border(if (goldenAdFocused) 3.dp else 2.dp, Brush.linearGradient(listOf(Color(0xFFE9B7FF), Color(0xFF9E20E8), Color(0xFFFFA52A), Color(0xFF6A3190))), adShape),
                         shape = adShape,
@@ -1011,7 +1031,7 @@ private fun CategoryDashboardTiles(
         DashboardTileData("SERIES", "المسلسلات", "$seriesCount مسلسل", Icons.Rounded.Tv,
             listOf(Color(0xFF25004B), Color(0xFF9815E8)), Color(0xFFD66BFF), R.drawable.ic_category_series),
         DashboardTileData("FAVORITES", "المفضلة", "$favoriteCount عنصر", Icons.Rounded.Favorite,
-            listOf(Color(0xFF392000), Color(0xFFFFA900)), Color(0xFFFFC342), null)
+            listOf(Color(0xFF392000), Color(0xFFFFA900)), Color(0xFFFFC342), R.drawable.ic_category_favorites)
     )
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val spacing = if (maxWidth < 600.dp) 9.dp else 12.dp
@@ -1216,6 +1236,7 @@ private fun SubscriptionDetailsScreen(state: GoldenUiState) {
         calculateSubscriptionDaysRemaining(state.subscriptionExpiryDate)
     }
     val username = state.xtreamUsername.ifBlank { "غير متاح" }
+    val password = state.profiles.firstOrNull { it.id == state.activeProfileId }?.password.orEmpty()
     val gold = Color(0xFFB52CFF)
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
@@ -1248,6 +1269,20 @@ private fun SubscriptionDetailsScreen(state: GoldenUiState) {
                             }
                         }, enabled = username != "غير متاح") {
                             Icon(Icons.Rounded.ContentCopy, contentDescription = "نسخ اسم المستخدم", tint = gold)
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("كلمة المرور", color = Color(0xFFBDA6C9), fontSize = 11.sp)
+                            Text(if (password.isBlank()) "غير متاحة" else "••••••••", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        }
+                        IconButton(onClick = {
+                            if (password.isNotBlank()) {
+                                clipboard.setText(AnnotatedString(password))
+                                Toast.makeText(context, "تم نسخ كلمة المرور", Toast.LENGTH_SHORT).show()
+                            }
+                        }, enabled = password.isNotBlank()) {
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = "نسخ كلمة المرور", tint = gold)
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

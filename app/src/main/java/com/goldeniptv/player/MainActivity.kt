@@ -32,14 +32,22 @@ class MainActivity : ComponentActivity() {
                 Manifest.permission.POST_NOTIFICATIONS
             ) != PackageManager.PERMISSION_GRANTED
         ) {
-            notificationPermissionLauncher.launch(
-                Manifest.permission.POST_NOTIFICATIONS
-            )
+            runCatching {
+                notificationPermissionLauncher.launch(
+                    Manifest.permission.POST_NOTIFICATIONS
+                )
+            }.onFailure { error ->
+                Log.w("WAJED_STARTUP", "Notification permission request could not be started", error)
+            }
         }
 
-        // If this installation already has an activated GOLDEN profile, retry
-        // device registration on app start. The registrar never logs the token.
-        GoldenDeviceRegistrar.registerForActiveProfile(this)
+        // Notifications are optional. A Firebase/FCM setup problem must never
+        // prevent the player UI from opening.
+        runCatching {
+            GoldenDeviceRegistrar.registerForActiveProfile(this)
+        }.onFailure { error ->
+            Log.w("WAJED_STARTUP", "FCM registration initialization failed; app startup will continue", error)
+        }
     }
 
     private val viewModel: GoldenViewModel by viewModels()
@@ -48,7 +56,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        initializeGoldenNotifications()
         // Let Android and Compose adapt the interface to portrait, landscape and TV displays.
         runCatching {
             Cast.getSingletonInstance(applicationContext).initialize(
@@ -62,6 +69,11 @@ class MainActivity : ComponentActivity() {
             GoldenTheme {
                 GoldenApp(viewModel)
             }
+        }
+
+        // Run optional permission/FCM setup after the first UI frame is queued.
+        window.decorView.post {
+            if (!isFinishing && !isDestroyed) initializeGoldenNotifications()
         }
     }
 

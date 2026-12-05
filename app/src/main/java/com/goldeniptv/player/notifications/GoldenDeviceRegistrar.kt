@@ -41,7 +41,12 @@ object GoldenDeviceRegistrar {
             return
         }
 
-        FirebaseMessaging.getInstance().token
+        val tokenTask = runCatching { FirebaseMessaging.getInstance().token }
+            .getOrElse { error ->
+                Log.w(TAG, "Firebase Messaging is not available; registration will retry later", error)
+                return
+            }
+        tokenTask
             .addOnSuccessListener { token ->
                 if (token.isNotBlank()) {
                     registerToken(appContext, activationCode, token)
@@ -57,7 +62,12 @@ object GoldenDeviceRegistrar {
         val appContext = context.applicationContext
         if (activationCode.isBlank()) return
 
-        FirebaseMessaging.getInstance().token
+        val tokenTask = runCatching { FirebaseMessaging.getInstance().token }
+            .getOrElse { error ->
+                Log.w(TAG, "Firebase Messaging is not available; registration will retry later", error)
+                return
+            }
+        tokenTask
             .addOnSuccessListener { token ->
                 if (token.isNotBlank()) {
                     registerToken(appContext, activationCode, token)

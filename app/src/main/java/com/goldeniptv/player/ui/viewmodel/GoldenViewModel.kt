@@ -1,6 +1,7 @@
 package com.goldeniptv.player.ui.viewmodel
 
 import android.app.Application
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.goldeniptv.player.BuildConfig
@@ -16,6 +17,7 @@ import com.goldeniptv.player.data.model.UserProfile
 import com.goldeniptv.player.data.model.WatchHistoryEntry
 import com.goldeniptv.player.data.model.XtreamCredentials
 import com.goldeniptv.player.data.repository.MediaRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
@@ -94,33 +96,43 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
 
     init {
         viewModelScope.launch {
-            val profiles = vault.readProfiles()
-            val activeProfile = vault.activeProfileId().takeIf { id -> profiles.any { it.id == id } } ?: "default"
-            vault.setActiveProfile(activeProfile)
-            uiState.value = uiState.value.copy(
-                savedSources = vault.readSources(),
-                activeSourceId = vault.activeSourceId(),
-                profiles = profiles,
-                activeProfileId = activeProfile,
-                parentalEnabled = vault.isParentalEnabled(),
-                parentalPinSet = vault.hasParentalPin()
-            )
-            observeProfile(activeProfile)
-            refreshHistory()
+            try {
+                val profiles = vault.readProfiles()
+                val activeProfile = vault.activeProfileId().takeIf { id -> profiles.any { it.id == id } } ?: "default"
+                vault.setActiveProfile(activeProfile)
+                uiState.value = uiState.value.copy(
+                    savedSources = vault.readSources(),
+                    activeSourceId = vault.activeSourceId(),
+                    profiles = profiles,
+                    activeProfileId = activeProfile,
+                    parentalEnabled = vault.isParentalEnabled(),
+                    parentalPinSet = vault.hasParentalPin()
+                )
+                observeProfile(activeProfile)
+                refreshHistory()
 
-            // If the active profile already has a complete saved GOLDEN login,
-            // validate it immediately. GoldenApp displays the loading screen
-            // while this runs and moves to Home only after the catalogue is ready.
-            val savedProfile = profiles.firstOrNull { it.id == activeProfile }
-            if (savedProfile != null &&
-                savedProfile.username.isNotBlank() &&
-                savedProfile.password.isNotBlank() &&
-                savedProfile.activationCode.isNotBlank()
-            ) {
-                connectGolden(
-                    savedProfile.username,
-                    savedProfile.password,
-                    savedProfile.activationCode
+                // If the active profile already has a complete saved login,
+                // validate it after local state has been initialized.
+                val savedProfile = profiles.firstOrNull { it.id == activeProfile }
+                if (savedProfile != null &&
+                    savedProfile.username.isNotBlank() &&
+                    savedProfile.password.isNotBlank() &&
+                    savedProfile.activationCode.isNotBlank()
+                ) {
+                    connectGolden(
+                        savedProfile.username,
+                        savedProfile.password,
+                        savedProfile.activationCode
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.e("WAJED_STARTUP", "Local application initialization failed", error)
+                uiState.value = uiState.value.copy(
+                    isLoading = false,
+                    loadingMessage = null,
+                    error = "تعذر تهيئة بيانات التطبيق المحلية. يمكنك المحاولة مجدداً."
                 )
             }
         }
@@ -859,10 +871,21 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
     private fun observeProfile(profileId: String) {
         favoritesJob?.cancel()
         favoritesJob = viewModelScope.launch {
-            repository.favoriteItems(profileId).collectLatest { favorites ->
+            try {
+                repository.favoriteItems(profileId).collectLatest { favorites ->
+                    uiState.value = uiState.value.copy(
+                        favoriteKeys = favorites.keys,
+                        favoriteItems = favorites.items
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.e("WAJED_DATABASE", "Could not observe favorites for profile $profileId", error)
                 uiState.value = uiState.value.copy(
-                    favoriteKeys = favorites.keys,
-                    favoriteItems = favorites.items
+                    favoriteKeys = emptySet(),
+                    favoriteItems = emptyList(),
+                    error = "تعذر تحميل المفضلة. بقية التطبيق ستظل متاحة."
                 )
             }
         }
@@ -870,8 +893,15 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun refreshHistory() {
         viewModelScope.launch {
-            val history = repository.getHistory(uiState.value.activeProfileId)
-            uiState.value = uiState.value.copy(history = history)
+            try {
+                val history = repository.getHistory(uiState.value.activeProfileId)
+                uiState.value = uiState.value.copy(history = history)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.e("WAJED_DATABASE", "Could not load watch history", error)
+                uiState.value = uiState.value.copy(history = emptyList())
+            }
         }
     }
 

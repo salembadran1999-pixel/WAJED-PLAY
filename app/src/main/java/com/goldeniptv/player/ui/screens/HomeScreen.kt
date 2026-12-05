@@ -764,11 +764,6 @@ private fun DashboardContent(
     val latest = MediaRecency.newestFirst(
         filteredItems.filter { it.kind == MediaKind.MOVIE || it.kind == MediaKind.SERIES }
     ).take(12)
-    val featuredItems = latest.filter { it.posterUrl.isNotBlank() }.take(6).ifEmpty { latest.take(6) }
-    var featuredIndex by remember(featuredItems) { mutableStateOf(0) }
-    // Keep the featured banner stable while the user navigates with a remote.
-    // The existing previous/next controls remain available for manual selection.
-    val featured = featuredItems.getOrNull(featuredIndex)
     val live = filteredItems.filter { it.kind == MediaKind.LIVE }.take(12)
 
     LazyColumn(
@@ -854,87 +849,6 @@ private fun DashboardContent(
         }
         item(key = "wajed-subscription-strip") {
             SubscriptionStatusStrip(state = subscriptionState)
-        }
-        if (featured != null) {
-            item(key = "featured-carousel") {
-                var featuredFocused by remember(featured.sourceKey, featured.id) { mutableStateOf(false) }
-                val featuredShape = RoundedCornerShape(18.dp)
-                Card(
-                    onClick = { onSelect(featured) },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 230.dp, max = 310.dp).aspectRatio(2.65f)
-                        .onFocusChanged { featuredFocused = it.isFocused }
-                        .border(if (featuredFocused) 3.dp else 0.dp, if (featuredFocused) Color(0xFFF2D6FF) else Color.Transparent, featuredShape),
-                    shape = featuredShape,
-                    colors = CardDefaults.cardColors(containerColor = GoldenPanelRaised)
-                ) {
-                    Box(Modifier.fillMaxSize()) {
-                        if (featured.posterUrl.isNotBlank()) {
-                            AsyncImage(
-                                model = featured.posterUrl,
-                                contentDescription = featured.title,
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Crop
-                            )
-                        } else {
-                            Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF2D261B), GoldenPanelRaised))))
-                        }
-                        Box(
-                            Modifier.fillMaxSize().background(
-                                Brush.horizontalGradient(listOf(Color(0xF008090D), Color(0xA608090D), Color.Transparent))
-                            )
-                        )
-                        Column(Modifier.align(Alignment.CenterStart).padding(start = 22.dp, end = 100.dp, top = 14.dp, bottom = 14.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(stringResource(R.string.featured_content), color = BrandGold, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-                                if (featured.catalogueTimestampMs > 0L && currentTimeMs - featured.catalogueTimestampMs in 0L..(30L * 24L * 60L * 60L * 1000L)) {
-                                    Text(
-                                        stringResource(R.string.new_badge),
-                                        color = Color.White,
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(start = 9.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFFB21F2D)).padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.height(6.dp))
-                            Text(featured.title, color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(featured.category, color = Color(0xFFD0D2D8), fontSize = 10.sp, maxLines = 1)
-                            Spacer(Modifier.height(9.dp))
-                            Button(onClick = { onSelect(featured) }) {
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                                Spacer(Modifier.width(5.dp))
-                                Text(stringResource(R.string.play_now))
-                            }
-                        }
-                        if (featuredItems.size > 1) {
-                            IconButton(
-                                onClick = { featuredIndex = (featuredIndex - 1 + featuredItems.size) % featuredItems.size },
-                                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).background(Color(0x9908090D), CircleShape)
-                            ) {
-                                Icon(Icons.Rounded.ChevronRight, contentDescription = stringResource(R.string.previous_featured), tint = Color.White)
-                            }
-                            IconButton(
-                                onClick = { featuredIndex = (featuredIndex + 1) % featuredItems.size },
-                                modifier = Modifier.align(Alignment.CenterStart).padding(start = 8.dp).background(Color(0x9908090D), CircleShape)
-                            ) {
-                                Icon(Icons.Rounded.ChevronLeft, contentDescription = stringResource(R.string.next_featured), tint = Color.White)
-                            }
-                            Row(
-                                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 9.dp),
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                featuredItems.forEachIndexed { index, _ ->
-                                    Box(
-                                        Modifier.size(width = if (index == featuredIndex) 18.dp else 5.dp, height = 5.dp)
-                                            .clip(CircleShape)
-                                            .background(if (index == featuredIndex) BrandGold else Color(0x99FFFFFF))
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
         }
         if (latest.isNotEmpty()) {
             item { DashboardSectionTitle(stringResource(R.string.latest_additions)) }
@@ -1069,83 +983,90 @@ private fun DashboardCategoryTile(
     modifier: Modifier = Modifier,
     onTab: (String) -> Unit
 ) {
-    var focused by remember(tile.tab) { mutableStateOf(false) }
-    val shape = RoundedCornerShape(20.dp)
+    var focused by remember(tile.tab) {
+        mutableStateOf(false)
+    }
+
+    val shape = RoundedCornerShape(18.dp)
 
     Card(
         onClick = { onTab(tile.tab) },
         modifier = modifier
-            .heightIn(min = 132.dp, max = 164.dp)
+            .height(154.dp)
             .onFocusChanged { focused = it.isFocused }
             .shadow(
-                elevation = if (focused) 15.dp else 7.dp,
+                elevation = if (focused) 9.dp else 3.dp,
                 shape = shape,
-                ambientColor = tile.glow.copy(alpha = 0.30f),
-                spotColor = tile.glow.copy(alpha = 0.38f)
+                ambientColor = tile.glow.copy(alpha = 0.18f),
+                spotColor = tile.glow.copy(alpha = 0.22f)
             )
             .border(
-                width = if (focused) 3.dp else 1.dp,
+                width = if (focused) 2.dp else 1.dp,
                 brush = Brush.linearGradient(
                     if (focused) {
                         listOf(Color.White, tile.glow, Color.White)
                     } else {
-                        listOf(tile.glow.copy(alpha = 0.85f), tile.glow.copy(alpha = 0.25f))
+                        listOf(
+                            tile.glow.copy(alpha = 0.55f),
+                            Color(0xFF343846)
+                        )
                     }
                 ),
                 shape = shape
             ),
         shape = shape,
         colors = CardDefaults.cardColors(
-            containerColor = tile.colors.first()
+            containerColor = Color(0xFF151923)
         )
     ) {
         Box(
             Modifier
                 .fillMaxSize()
-                .background(Brush.linearGradient(tile.colors))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            tile.colors.first().copy(alpha = 0.48f),
+                            Color(0xFF151923),
+                            Color(0xFF10131B)
+                        )
+                    )
+                )
         ) {
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 5.dp)
+                    .size(100.dp)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(
+                                tile.glow.copy(alpha = 0.20f),
+                                Color.Transparent
+                            )
+                        )
+                    )
+            )
+
             if (tile.artworkRes != null) {
                 Image(
                     painter = painterResource(tile.artworkRes),
                     contentDescription = tile.title,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                    alpha = 1f
-                )
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                0f to Color.Transparent,
-                                0.38f to Color(0x22000000),
-                                1f to Color(0xE8000000)
-                            )
-                        )
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 12.dp)
+                        .size(76.dp),
+                    contentScale = ContentScale.Fit
                 )
             } else {
                 Icon(
                     imageVector = tile.icon,
-                    contentDescription = null,
+                    contentDescription = tile.title,
                     modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(100.dp),
-                    tint = Color.White.copy(alpha = 0.12f)
-                )
-                Box(
-                    Modifier.fillMaxSize().background(
-                        Brush.verticalGradient(
-                            listOf(Color.Transparent, Color(0xDD000000))
-                        )
-                    )
-                )
-            }
-
-            if (focused) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(Color.White.copy(alpha = 0.055f))
+                        .align(Alignment.TopCenter)
+                        .padding(top = 22.dp)
+                        .size(58.dp),
+                    tint = tile.glow
                 )
             }
 
@@ -1153,33 +1074,41 @@ private fun DashboardCategoryTile(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 9.dp),
+                    .padding(horizontal = 8.dp, vertical = 11.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Text(
                     text = tile.title,
                     color = Color.White,
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
 
                 Text(
                     text = tile.count,
-                    color = Color.White,
+                    color = Color(0xFFE0E3EB),
                     fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(Color.Black.copy(alpha = 0.42f))
+                        .background(tile.glow.copy(alpha = 0.13f))
                         .border(
                             1.dp,
-                            tile.glow.copy(alpha = 0.75f),
+                            tile.glow.copy(alpha = 0.38f),
                             RoundedCornerShape(50)
                         )
                         .padding(horizontal = 11.dp, vertical = 4.dp)
+                )
+            }
+
+            if (focused) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color.White.copy(alpha = 0.035f))
                 )
             }
         }

@@ -353,7 +353,7 @@ fun HomeScreen(
                         }
                     }
                     if (parentalEnabled) {
-                        TextButton(onClick = { showNavigationDrawer = false; onParentalClick() }, modifier = Modifier.fillMaxWidth()) {
+                        TextButton(onClick = { showNavigationDrawer = false; if (parentalUnlocked) onLockParental() else showPinDialog = true }, modifier = Modifier.fillMaxWidth()) {
                             Text(if (parentalUnlocked) "قفل التصنيفات" else "الرقابة الأبوية", color = Color.White)
                         }
                     }

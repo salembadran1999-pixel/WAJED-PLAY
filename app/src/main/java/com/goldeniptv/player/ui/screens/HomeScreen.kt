@@ -653,7 +653,7 @@ private object GoldenAdsFeed {
     suspend fun load(): List<GoldenAd> = withContext(Dispatchers.IO) {
         runCatching {
             val request = Request.Builder()
-                .url(com.goldeniptv.player.BuildConfig.GOLDEN_ADS_API)
+                .url(com.goldeniptv.player.BuildConfig.WAJED_ADS_API)
                 .header("Accept", "application/json")
                 .get()
                 .build()

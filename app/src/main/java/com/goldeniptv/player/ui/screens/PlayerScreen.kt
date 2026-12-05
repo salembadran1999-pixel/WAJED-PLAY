@@ -94,6 +94,7 @@ import com.goldeniptv.player.R
 import com.goldeniptv.player.core.settings.PlayerPreferences
 import com.goldeniptv.player.data.model.MediaItem
 import com.goldeniptv.player.data.model.MediaKind
+import com.goldeniptv.player.data.model.shouldOfferResume
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
@@ -130,7 +131,10 @@ fun PlayerScreen(
     var positionMs by remember { mutableStateOf(0L) }
     var durationMs by remember { mutableStateOf(0L) }
     var showResumePrompt by remember(item.sourceKey, item.id, item.streamUrl) {
-        mutableStateOf(resumePositionMs > 5_000L)
+        mutableStateOf(false)
+    }
+    var resumeDecisionMade by remember(item.sourceKey, item.id, item.streamUrl) {
+        mutableStateOf(false)
     }
     var playbackCompleted by remember(item.sourceKey, item.id, item.streamUrl) {
         mutableStateOf(false)
@@ -195,8 +199,9 @@ fun PlayerScreen(
             .setPreferredTextLanguage(preferences.subtitleLanguage.ifBlank { null })
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !preferences.subtitlesEnabled)
             .build()
-        if (resumePositionMs > 5_000L) player.seekTo(resumePositionMs)
-        player.playWhenReady = !showResumePrompt
+        // Hold playback only when there is a meaningful saved position.
+        // The actual resume decision is made after Media3 reports the duration.
+        player.playWhenReady = resumePositionMs < 10_000L
         player.prepare()
     }
 
@@ -215,6 +220,21 @@ fun PlayerScreen(
                 if (playbackState == Player.STATE_READY) {
                     playbackError = false
                     autoPlayCancelled = false
+                    if (!resumeDecisionMade) {
+                        resumeDecisionMade = true
+                        val offerResume = shouldOfferResume(
+                            kind = item.kind,
+                            positionMs = resumePositionMs,
+                            durationMs = player.duration
+                        )
+                        showResumePrompt = offerResume
+                        if (offerResume) {
+                            player.pause()
+                        } else {
+                            player.seekTo(0L)
+                            player.playWhenReady = true
+                        }
+                    }
                 }
                 if (playbackState == Player.STATE_ENDED) {
                     playbackCompleted = true

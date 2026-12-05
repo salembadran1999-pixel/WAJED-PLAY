@@ -87,7 +87,7 @@ object GoldenDeviceRegistrar {
     }
 
     private fun registerToken(context: Context, activationCode: String, token: String) {
-        if (BuildConfig.GOLDEN_DEVICE_REGISTER_API.isBlank()) return
+        if (BuildConfig.WAJED_DEVICE_REGISTER_API.isBlank()) return
 
         ioScope.launch {
             try {
@@ -101,7 +101,7 @@ object GoldenDeviceRegistrar {
                     .put("app_version", BuildConfig.VERSION_NAME)
 
                 val request = Request.Builder()
-                    .url(BuildConfig.GOLDEN_DEVICE_REGISTER_API)
+                    .url(BuildConfig.WAJED_DEVICE_REGISTER_API)
                     .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
                     .header("Accept", "application/json")
                     .build()

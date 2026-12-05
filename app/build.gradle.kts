@@ -9,6 +9,7 @@ plugins {
 android {
     namespace = "com.goldeniptv.player"
     compileSdk = 36
+    buildToolsVersion = "36.0.0"
 
     defaultConfig {
         applicationId = "com.wajedplay.player"
@@ -18,17 +19,17 @@ android {
         versionName = "0.8.1"
         buildConfigField(
             "String",
-            "GOLDEN_PANEL_API",
+            "WAJED_BACKEND_API",
             "\"https://goldenrq.xyz/golden-host-manager/api/index.php\""
         )
         buildConfigField(
             "String",
-            "GOLDEN_ADS_API",
+            "WAJED_ADS_API",
             "\"https://goldenrq.xyz/golden-host-manager/api/ads.php\""
         )
         buildConfigField(
             "String",
-            "GOLDEN_DEVICE_REGISTER_API",
+            "WAJED_DEVICE_REGISTER_API",
             "\"https://goldenrq.xyz/golden-host-manager/api/register-device.php\""
         )
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

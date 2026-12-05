@@ -46,4 +46,20 @@ class WatchProgressPolicyTest {
         assertFalse(shouldOfferResume(MediaKind.MOVIE, 96000L, 100000L))
         assertFalse(shouldOfferResume(MediaKind.MOVIE, 70000L, 100000L))
     }
+    @Test
+    fun rejectsWhenThirtySecondsOrLessRemain() {
+        assertFalse(shouldOfferResume(MediaKind.MOVIE, 70_000L, 100_000L))
+    }
+
+    @Test
+    fun rejectsAtNinetyFivePercentCompletion() {
+        assertFalse(shouldOfferResume(MediaKind.EPISODE, 95_000L, 100_000L))
+    }
+
+    @Test
+    fun acceptsWhenMoreThanThirtySecondsRemainAndBelowNinetyFivePercent() {
+        assertTrue(shouldOfferResume(MediaKind.MOVIE, 69_999L, 100_000L))
+        assertTrue(shouldOfferResume(MediaKind.EPISODE, 94_999L, 1_000_000L))
+    }
+
 }

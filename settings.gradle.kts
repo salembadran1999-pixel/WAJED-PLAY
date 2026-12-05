@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "GOLDEN PLAYER VIP"
+rootProject.name = "WAJED PLAY"
 include(":app")

@@ -21,4 +21,4 @@ The GitHub Actions workflow builds and uploads the debug APK when pushed to `mai
 
 ## Important integration note
 
-The Android application ID is `com.wajedplay.player`. The existing API integration still points to the current GOLDEN Host Manager endpoints configured in `app/build.gradle.kts`; keep these endpoints unchanged unless the WAJED PLAY backend has been migrated and verified.
+The Android application ID is `com.wajedplay.player`; the internal Kotlin namespace remains `com.goldeniptv.player` for compatibility in this development line. WAJED PLAY intentionally shares the existing GOLDEN Host Manager backend and subscription records. Its app ID, user-facing branding, build identity, and app-specific configuration remain WAJED-specific. The shared backend URLs are intentionally unchanged.

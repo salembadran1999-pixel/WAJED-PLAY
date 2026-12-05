@@ -1005,11 +1005,11 @@ private fun CategoryDashboardTiles(
     // Compose follows the Arabic RTL layout direction: the first tile appears on the right.
     val tiles = listOf(
         DashboardTileData("LIVE", "القنوات المباشرة", "$liveCount قناة", Icons.Rounded.LiveTv,
-            listOf(Color(0xFF3A0030), Color(0xFFE000A8)), Color(0xFFFF54C8), R.drawable.tile_live_tv),
+            listOf(Color(0xFF3A0030), Color(0xFFE000A8)), Color(0xFFFF54C8), R.drawable.ic_category_live_tv),
         DashboardTileData("MOVIES", "الأفلام", "$movieCount فيلم", Icons.Rounded.Movie,
-            listOf(Color(0xFF00243D), Color(0xFF009FE3)), Color(0xFF39D3FF), R.drawable.tile_movies),
+            listOf(Color(0xFF00243D), Color(0xFF009FE3)), Color(0xFF39D3FF), R.drawable.ic_category_movies),
         DashboardTileData("SERIES", "المسلسلات", "$seriesCount مسلسل", Icons.Rounded.Tv,
-            listOf(Color(0xFF25004B), Color(0xFF9815E8)), Color(0xFFD66BFF), R.drawable.tile_series),
+            listOf(Color(0xFF25004B), Color(0xFF9815E8)), Color(0xFFD66BFF), R.drawable.ic_category_series),
         DashboardTileData("FAVORITES", "المفضلة", "$favoriteCount عنصر", Icons.Rounded.Favorite,
             listOf(Color(0xFF392000), Color(0xFFFFA900)), Color(0xFFFFC342), null)
     )
@@ -1049,57 +1049,117 @@ private fun DashboardCategoryTile(
     modifier: Modifier = Modifier,
     onTab: (String) -> Unit
 ) {
-    val shape = RoundedCornerShape(22.dp)
+    var focused by remember(tile.tab) { mutableStateOf(false) }
+    val shape = RoundedCornerShape(20.dp)
+
     Card(
         onClick = { onTab(tile.tab) },
         modifier = modifier
-            .heightIn(min = 142.dp)
-            .shadow(10.dp, shape, ambientColor = tile.glow.copy(alpha = 0.28f), spotColor = tile.glow.copy(alpha = 0.38f))
-            .border(1.5.dp, Brush.linearGradient(listOf(tile.glow, tile.glow.copy(alpha = 0.35f))), shape),
+            .heightIn(min = 132.dp, max = 164.dp)
+            .onFocusChanged { focused = it.isFocused }
+            .shadow(
+                elevation = if (focused) 15.dp else 7.dp,
+                shape = shape,
+                ambientColor = tile.glow.copy(alpha = 0.30f),
+                spotColor = tile.glow.copy(alpha = 0.38f)
+            )
+            .border(
+                width = if (focused) 3.dp else 1.dp,
+                brush = Brush.linearGradient(
+                    if (focused) {
+                        listOf(Color.White, tile.glow, Color.White)
+                    } else {
+                        listOf(tile.glow.copy(alpha = 0.85f), tile.glow.copy(alpha = 0.25f))
+                    }
+                ),
+                shape = shape
+            ),
         shape = shape,
-        colors = CardDefaults.cardColors(containerColor = tile.colors.first())
+        colors = CardDefaults.cardColors(
+            containerColor = tile.colors.first()
+        )
     ) {
-        Box(Modifier.fillMaxSize().background(Brush.linearGradient(tile.colors))) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Brush.linearGradient(tile.colors))
+        ) {
             if (tile.artworkRes != null) {
                 Image(
                     painter = painterResource(tile.artworkRes),
-                    contentDescription = null,
+                    contentDescription = tile.title,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
-                    alpha = 0.22f
+                    alpha = 1f
+                )
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                0.38f to Color(0x22000000),
+                                1f to Color(0xE8000000)
+                            )
+                        )
                 )
             } else {
                 Icon(
                     imageVector = tile.icon,
                     contentDescription = null,
-                    modifier = Modifier.align(Alignment.CenterStart).padding(start = 8.dp).size(104.dp),
-                    tint = Color.White.copy(alpha = 0.075f)
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(100.dp),
+                    tint = Color.White.copy(alpha = 0.12f)
+                )
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Color(0xDD000000))
+                        )
+                    )
                 )
             }
-            Box(
-                Modifier.align(Alignment.Center).size(58.dp)
-                    .shadow(12.dp, CircleShape, ambientColor = tile.glow.copy(alpha = 0.65f), spotColor = tile.glow.copy(alpha = 0.7f))
-                    .clip(CircleShape)
-                    .background(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.22f), Color.Black.copy(alpha = 0.12f))))
-                    .border(1.dp, Color.White.copy(alpha = 0.26f), CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(tile.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp))
+
+            if (focused) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color.White.copy(alpha = 0.055f))
+                )
             }
+
             Column(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 5.dp, vertical = 11.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 9.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(5.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text(tile.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    tile.count,
+                    text = tile.title,
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Text(
+                    text = tile.count,
                     color = Color.White,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.24f))
-                        .border(1.dp, tile.glow.copy(alpha = 0.8f), RoundedCornerShape(50))
-                        .padding(horizontal = 11.dp, vertical = 5.dp)
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.42f))
+                        .border(
+                            1.dp,
+                            tile.glow.copy(alpha = 0.75f),
+                            RoundedCornerShape(50)
+                        )
+                        .padding(horizontal = 11.dp, vertical = 4.dp)
                 )
             }
         }

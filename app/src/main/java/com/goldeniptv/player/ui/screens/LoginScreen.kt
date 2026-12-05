@@ -366,7 +366,12 @@ private fun LoginGlassCard(
             .padding(horizontal = if (compact) 17.dp else 28.dp, vertical = if (compact) 12.dp else 20.dp)
     ) {
         Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (compact) Modifier.verticalScroll(rememberScrollState())
+                    else Modifier
+                ),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {

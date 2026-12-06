@@ -612,6 +612,7 @@ fun HomeScreen(
                 }
             }
         }
+    }
     if (showNotifications) {
         AlertDialog(
             onDismissRequest = { showNotifications = false },

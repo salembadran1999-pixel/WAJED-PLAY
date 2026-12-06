@@ -325,47 +325,293 @@ fun HomeScreen(
 
             }
         }
+
         if (showNavigationDrawer) {
             Box(
-                Modifier.fillMaxSize().background(Color(0x99000000))
+                Modifier.fillMaxSize()
+                    .background(Color(0xCC05040A))
+                    .clickable { showNavigationDrawer = false }
             ) {
                 Column(
-                    Modifier.align(Alignment.CenterStart).fillMaxHeight().width(250.dp)
-                        .background(Color(0xFF10131B)).padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                    Modifier.align(Alignment.CenterStart)
+                        .fillMaxHeight()
+                        .width(290.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color(0xFF21102F),
+                                    Color(0xFF11121B),
+                                    Color(0xFF090A10)
+                                )
+                            )
+                        )
+                        .border(
+                            1.dp,
+                            Color(0xFF7133A0),
+                            RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp)
+                        )
+                        .padding(horizontal = 15.dp, vertical = 17.dp)
+                        .clickable(enabled = false) {},
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("WAJED PLAY", color = Color.White, fontWeight = FontWeight.Black, fontSize = 18.sp, modifier = Modifier.weight(1f))
-                        IconButton(onClick = { showNavigationDrawer = false }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "إغلاق القائمة", tint = Color.White)
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = { showNavigationDrawer = false }
+                        ) {
+                            Icon(
+                                Icons.Rounded.Close,
+                                contentDescription = "إغلاق",
+                                tint = Color.White
+                            )
+                        }
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            "WAJED PLAY",
+                            color = Color.White,
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 1.sp
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Image(
+                            painter = painterResource(R.drawable.wajed_brand_mark),
+                            contentDescription = null,
+                            modifier = Modifier.size(38.dp)
+                        )
+                    }
+
+                    val profileName = state.xtreamUsername.ifBlank {
+                        state.profiles.firstOrNull {
+                            it.id == state.activeProfileId
+                        }?.name?.takeIf { it.isNotBlank() } ?: "مستخدم"
+                    }
+
+                    Card(
+                        onClick = {
+                            showNavigationDrawer = false
+                            onTab("ACCOUNT")
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(17.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = Color(0xFF21152D)
+                        ),
+                        border = BorderStroke(1.dp, Color(0xFF713A91))
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(13.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                Modifier.size(43.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF512078)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Person,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(25.dp)
+                                )
+                            }
+
+                            Spacer(Modifier.width(11.dp))
+
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    profileName,
+                                    color = Color.White,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    "حسابي وتفاصيل الاشتراك",
+                                    color = Color(0xFFB58CCB),
+                                    fontSize = 10.sp
+                                )
+                            }
+
+                            val active = state.xtreamStatus.equals("Active", true) ||
+                                state.xtreamStatus.equals("نشط", true)
+
+                            Text(
+                                if (active) "نشط" else "الحساب",
+                                color = if (active) Color(0xFF27D69B)
+                                    else Color(0xFFD1B7E0),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
+
+                    Text(
+                        "القائمة الرئيسية",
+                        color = Color(0xFFB58CCB),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(top = 7.dp, bottom = 2.dp)
+                    )
+
+                    val drawerItems = listOf(
+                        Triple("HOME", "الرئيسية", Icons.Rounded.Home),
+                        Triple("LIVE", "القنوات المباشرة", Icons.Rounded.LiveTv),
+                        Triple("MOVIES", "الأفلام", Icons.Rounded.Movie),
+                        Triple("SERIES", "المسلسلات", Icons.Rounded.Tv),
+                        Triple("FAVORITES", "المفضلة", Icons.Rounded.Favorite),
+                        Triple("REQUESTS", "طلبات الإضافة", Icons.Rounded.ContentCopy),
+                        Triple("HISTORY", "سجل المشاهدة", Icons.Rounded.History),
+                        Triple("EPG", "دليل البرامج", Icons.Rounded.Schedule),
+                        Triple("PROFILES", "الملفات الشخصية", Icons.Rounded.Person)
+                    )
+
+                    drawerItems.forEach { (tab, label, icon) ->
+                        val selected = state.activeTab == tab
+
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .height(47.dp)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(
+                                    if (selected) Color(0xFF54217A)
+                                    else Color(0xFF171721)
+                                )
+                                .border(
+                                    if (selected) 1.dp else 0.5.dp,
+                                    if (selected) Color(0xFFBD55FF)
+                                    else Color(0xFF292431),
+                                    RoundedCornerShape(13.dp)
+                                )
+                                .clickable {
+                                    showNavigationDrawer = false
+                                    onTab(tab)
+                                }
+                                .padding(horizontal = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                icon,
+                                contentDescription = null,
+                                tint = if (selected) Color(0xFFE5A8FF)
+                                    else Color(0xFFBB70E6),
+                                modifier = Modifier.size(21.dp)
+                            )
+
+                            Spacer(Modifier.width(13.dp))
+
+                            Text(
+                                label,
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = if (selected) FontWeight.Bold
+                                    else FontWeight.Medium,
+                                modifier = Modifier.weight(1f)
+                            )
+
+                            if (selected) {
+                                Box(
+                                    Modifier.size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFFE6A4FF))
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(3.dp))
+
+                    Divider(color = Color(0xFF493153))
+
+                    Text(
+                        "التطبيق والحساب",
+                        color = Color(0xFFB58CCB),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+
                     listOf(
-                        "HOME" to "الرئيسية", "LIVE" to "القنوات المباشرة",
-                        "MOVIES" to "الأفلام", "SERIES" to "المسلسلات",
-                        "FAVORITES" to "المفضلة", "REQUESTS" to "طلبات الإضافة",
-                        "HISTORY" to "سجل المشاهدة", "EPG" to "دليل البرامج",
-                        "PROFILES" to "الملفات الشخصية", "SETTINGS" to "الإعدادات",
-                        "ACCOUNT" to "تفاصيل الاشتراك"
-                    ).forEach { (tab, label) ->
-                        TextButton(onClick = { showNavigationDrawer = false; onTab(tab) }, modifier = Modifier.fillMaxWidth()) {
-                            Text(label, color = if (state.activeTab == tab) Color(0xFFD65BFF) else Color.White)
+                        Triple("SETTINGS", "الإعدادات", Icons.Rounded.Settings),
+                        Triple("ACCOUNT", "تفاصيل الاشتراك", Icons.Rounded.ManageAccounts)
+                    ).forEach { (tab, label, icon) ->
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFF171721))
+                                .clickable {
+                                    showNavigationDrawer = false
+                                    onTab(tab)
+                                }
+                                .padding(horizontal = 13.dp, vertical = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                icon,
+                                contentDescription = null,
+                                tint = Color(0xFFCA83EF),
+                                modifier = Modifier.size(21.dp)
+                            )
+                            Spacer(Modifier.width(13.dp))
+                            Text(
+                                label,
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                Icons.Rounded.ChevronLeft,
+                                contentDescription = null,
+                                tint = Color(0xFF777080),
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
+
                     if (parentalEnabled) {
-                        TextButton(onClick = { showNavigationDrawer = false; if (parentalUnlocked) onLockParental() else showPinDialog = true }, modifier = Modifier.fillMaxWidth()) {
-                            Text(if (parentalUnlocked) "قفل التصنيفات" else "الرقابة الأبوية", color = Color.White)
+                        TextButton(
+                            onClick = {
+                                showNavigationDrawer = false
+                                if (parentalUnlocked) onLockParental()
+                                else showPinDialog = true
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(
+                                Icons.Rounded.Lock,
+                                contentDescription = null,
+                                tint = Color(0xFFCA83EF)
+                            )
+                            Spacer(Modifier.width(9.dp))
+                            Text(
+                                if (parentalUnlocked) "قفل التصنيفات"
+                                else "الرقابة الأبوية",
+                                color = Color.White
+                            )
                         }
                     }
+
                     Spacer(Modifier.weight(1f))
-                    TextButton(onClick = { showNavigationDrawer = false; onLogout() }, modifier = Modifier.fillMaxWidth()) {
-                        Text("تسجيل الخروج", color = Color(0xFFFF9A91))
+
+                    TextButton(
+                        onClick = {
+                            showNavigationDrawer = false
+                            onLogout()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            Icons.Rounded.Logout,
+                            contentDescription = null,
+                            tint = Color(0xFFFF7777)
+                        )
+                        Spacer(Modifier.width(9.dp))
+                        Text("تسجيل الخروج", color = Color(0xFFFF7777))
                     }
                 }
-                Box(Modifier.fillMaxSize().padding(start = 250.dp).clickable { showNavigationDrawer = false })
             }
         }
-    }
     if (showNotifications) {
         AlertDialog(
             onDismissRequest = { showNotifications = false },

@@ -448,6 +448,13 @@ fun HomeScreen(
                         }
                     }
 
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                     Text(
                         "القائمة الرئيسية",
                         color = Color(0xFFB58CCB),
@@ -592,7 +599,8 @@ fun HomeScreen(
                         }
                     }
 
-                    Spacer(Modifier.weight(1f))
+                    }
+
 
                     TextButton(
                         onClick = {

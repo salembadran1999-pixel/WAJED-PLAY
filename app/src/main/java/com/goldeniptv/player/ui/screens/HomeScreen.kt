@@ -671,52 +671,90 @@ private fun HomeTopBar(
     onMenuClick: () -> Unit,
     onAccountClick: () -> Unit
 ) {
+    var searchExpanded by remember {
+        mutableStateOf(search.isNotBlank())
+    }
+
+    LaunchedEffect(search) {
+        if (search.isNotBlank()) searchExpanded = true
+    }
+
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(52.dp),
+            modifier = Modifier.fillMaxWidth().height(50.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
+            // Search: first item appears at the right in RTL.
+            IconButton(
+                onClick = {
+                    if (searchExpanded) {
+                        searchExpanded = false
+                        onSearchChange("")
+                    } else {
+                        searchExpanded = true
+                    }
+                },
+                modifier = Modifier.size(39.dp)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.linearGradient(
+                            listOf(Color(0xFF7133A0), Color(0xFF32184B))
+                        )
+                    )
+                    .border(1.dp, Color(0xFFB65BE8), CircleShape)
+            ) {
+                Icon(
+                    if (searchExpanded) Icons.Rounded.Close
+                    else Icons.Rounded.Search,
+                    contentDescription = "بحث",
+                    tint = Color.White,
+                    modifier = Modifier.size(21.dp)
+                )
+            }
+
             IconButton(
                 onClick = onMenuClick,
-                modifier = Modifier.size(40.dp)
+                modifier = Modifier.size(39.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF191D27))
+                    .border(1.dp, Color(0xFF514064), CircleShape)
             ) {
                 Icon(
                     Icons.Rounded.Menu,
                     contentDescription = "القائمة",
                     tint = Color.White,
-                    modifier = Modifier.size(25.dp)
+                    modifier = Modifier.size(23.dp)
                 )
             }
 
             Row(
                 Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 if (isHome) {
                     Image(
                         painter = painterResource(R.drawable.wajed_brand_mark),
                         contentDescription = stringResource(R.string.app_name),
-                        modifier = Modifier.size(35.dp)
+                        modifier = Modifier.size(if (compact) 32.dp else 37.dp)
                             .clip(RoundedCornerShape(10.dp))
                     )
                     Column {
                         Text(
                             stringResource(R.string.app_name),
                             color = Color.White,
-                            fontSize = 16.sp,
+                            fontSize = if (compact) 14.sp else 17.sp,
                             fontWeight = FontWeight.Black,
-                            letterSpacing = 0.7.sp,
                             maxLines = 1
                         )
                         Text(
                             stringResource(R.string.home_tagline),
                             color = BrandGold,
-                            fontSize = 9.sp,
+                            fontSize = 8.sp,
                             maxLines = 1
                         )
                     }
@@ -725,14 +763,15 @@ private fun HomeTopBar(
                         Text(
                             title,
                             color = Color.White,
-                            fontSize = 17.sp,
+                            fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             sourceName,
                             color = Color(0xFF9297A2),
-                            fontSize = 9.sp,
+                            fontSize = 8.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -742,80 +781,84 @@ private fun HomeTopBar(
 
             IconButton(
                 onClick = onNotificationsClick,
-                modifier = Modifier.size(38.dp)
+                modifier = Modifier.size(37.dp)
                     .clip(CircleShape)
                     .background(Color(0xFF191D27))
-                    .border(1.dp, Color(0xFF34303F), CircleShape)
+                    .border(1.dp, Color(0xFF514064), CircleShape)
             ) {
                 Icon(
                     Icons.Rounded.NotificationsNone,
                     contentDescription = stringResource(R.string.notifications_title),
                     tint = Color.White,
-                    modifier = Modifier.size(21.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
 
             IconButton(
                 onClick = onAccountClick,
-                modifier = Modifier.size(38.dp)
+                modifier = Modifier.size(37.dp)
                     .clip(CircleShape)
                     .background(Color(0xFF191D27))
-                    .border(1.dp, Color(0xFF34303F), CircleShape)
+                    .border(1.dp, Color(0xFF514064), CircleShape)
             ) {
                 Icon(
                     Icons.Rounded.Person,
                     contentDescription = "تفاصيل الاشتراك",
                     tint = Color.White,
-                    modifier = Modifier.size(21.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
 
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    SimpleDateFormat("HH:mm", Locale.getDefault())
-                        .format(Date(currentTimeMs)),
-                    color = Color.White,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    SimpleDateFormat("dd MMM", Locale.getDefault())
-                        .format(Date(currentTimeMs)),
-                    color = Color(0xFF9DA3AE),
-                    fontSize = 8.sp
-                )
+            if (!compact) {
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        SimpleDateFormat("HH:mm", Locale.getDefault())
+                            .format(Date(currentTimeMs)),
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        SimpleDateFormat("dd MMM", Locale.getDefault())
+                            .format(Date(currentTimeMs)),
+                        color = Color(0xFF9DA3AE),
+                        fontSize = 8.sp
+                    )
+                }
             }
         }
 
-        OutlinedTextField(
-            value = search,
-            onValueChange = onSearchChange,
-            modifier = Modifier.fillMaxWidth()
-                .height(52.dp)
-                .clip(RoundedCornerShape(15.dp))
-                .background(Color(0xFF151923)),
-            singleLine = true,
-            placeholder = {
-                Text(
-                    stringResource(R.string.search),
-                    color = Color(0xFF89909D),
-                    fontSize = 12.sp
+        if (searchExpanded) {
+            OutlinedTextField(
+                value = search,
+                onValueChange = onSearchChange,
+                modifier = Modifier.fillMaxWidth()
+                    .height(53.dp)
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(Color(0xFF151923)),
+                singleLine = true,
+                placeholder = {
+                    Text(
+                        stringResource(R.string.search),
+                        color = Color(0xFF89909D),
+                        fontSize = 12.sp
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = BrandGold,
+                        modifier = Modifier.size(20.dp)
+                    )
+                },
+                shape = RoundedCornerShape(15.dp),
+                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                    color = Color.White,
+                    fontSize = 13.sp
                 )
-            },
-            leadingIcon = {
-                Icon(
-                    Icons.Rounded.Search,
-                    contentDescription = null,
-                    tint = BrandGold,
-                    modifier = Modifier.size(21.dp)
-                )
-            },
-            shape = RoundedCornerShape(15.dp),
-            textStyle = MaterialTheme.typography.bodyMedium.copy(
-                color = Color.White,
-                fontSize = 13.sp
             )
-        )
+        }
     }
 }
 

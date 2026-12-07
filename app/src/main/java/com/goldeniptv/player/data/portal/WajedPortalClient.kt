@@ -7,6 +7,7 @@ import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -145,6 +146,98 @@ class WajedPortalClient {
 
             if (!response.isSuccessful) {
                 throw IOException("Portal HTTP ${response.code}")
+            }
+
+            result
+        }
+    }
+
+
+    /**
+     * Search all configured GOLDEN catalog machines.
+     * A request is eligible only when the server returns status=not_found.
+     */
+    suspend fun searchCatalog(
+        contentType: String,
+        query: String
+    ): JSONObject {
+        require(contentType == "فيلم" || contentType == "مسلسل")
+        require(query.trim().length >= 2)
+
+        if (csrfToken.isBlank()) initialize()
+
+        return requestJson(
+            "gcp_catalog_search",
+            JSONObject()
+                .put("content_type", contentType)
+                .put("query", query.trim())
+        )
+    }
+
+    suspend fun getRequestQuota(): JSONObject =
+        requestJson("gcp_request_quota")
+
+    suspend fun getMyRequests(): JSONObject =
+        requestJson("my_requests")
+
+    /**
+     * Submit the original website multipart contract.
+     * The server remains authoritative for duplicate detection and quota.
+     */
+    suspend fun submitRequest(
+        contentName: String,
+        contentType: String,
+        imageBytes: ByteArray,
+        fileName: String,
+        mimeType: String
+    ): JSONObject = withContext(Dispatchers.IO) {
+
+        require(contentName.isNotBlank())
+        require(contentType == "فيلم" || contentType == "مسلسل")
+        require(imageBytes.isNotEmpty())
+        require(imageBytes.size <= 5 * 1024 * 1024)
+        require(mimeType in setOf("image/jpeg", "image/png", "image/webp"))
+
+        if (csrfToken.isBlank()) initialize()
+
+        val body = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart("content_name", contentName.trim())
+            .addFormDataPart("content_type", contentType)
+            .addFormDataPart("csrf", csrfToken)
+            .addFormDataPart(
+                "image",
+                fileName,
+                imageBytes.toRequestBody(mimeType.toMediaType())
+            )
+            .build()
+
+        val request = Request.Builder()
+            .url(actionUrl("request_add"))
+            .header("Accept", "application/json")
+            .header("X-CSRF-Token", csrfToken)
+            .post(body)
+            .build()
+
+        client.newCall(request).execute().use { response ->
+            val responseBody = response.body?.string().orEmpty()
+
+            val result = runCatching {
+                JSONObject(responseBody)
+            }.getOrElse {
+                val reason = when (response.code) {
+                    413 -> "Image exceeds the server upload limit"
+                    403 -> "Portal rejected the request; refresh the session"
+                    else -> "Unexpected portal response (HTTP ${response.code})"
+                }
+                throw IOException(reason)
+            }
+
+            if (!response.isSuccessful) {
+                throw IOException(
+                    result.optString("message")
+                        .ifBlank { "Portal HTTP ${response.code}" }
+                )
             }
 
             result

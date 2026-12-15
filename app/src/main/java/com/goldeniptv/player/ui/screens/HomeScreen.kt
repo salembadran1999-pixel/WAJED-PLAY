@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -191,6 +192,7 @@ fun HomeScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(GoldenBackground)
+            .safeDrawingPadding()
     ) {
         val configuration = LocalConfiguration.current
         val context = LocalContext.current
@@ -273,7 +275,7 @@ fun HomeScreen(
                     } else {
                         Column(Modifier.fillMaxSize()) {
                             Row(
-                                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
@@ -290,14 +292,29 @@ fun HomeScreen(
                                 }
                             }
 
-                            if (filtered.isEmpty()) {
-                                EmptyLibrary(
-                                    message = if (visibleItems.isEmpty()) stringResource(R.string.no_content)
-                                    else stringResource(R.string.no_category_content)
+                            if (
+                                state.activeTab in setOf("LIVE", "MOVIES", "SERIES", "FAVORITES") &&
+                                categories.isNotEmpty()
+                            ) {
+                                CategoryFilterRow(
+                                    selectedCategory = selectedCategory,
+                                    categories = categories,
+                                    totalCount = visibleItems.size,
+                                    compact = isCompact,
+                                    onSelect = { selectedCategory = it }
                                 )
+                            }
+
+                            if (filtered.isEmpty()) {
+                                Box(Modifier.weight(1f).fillMaxWidth()) {
+                                    EmptyLibrary(
+                                        message = if (visibleItems.isEmpty()) stringResource(R.string.no_content)
+                                        else stringResource(R.string.no_category_content)
+                                    )
+                                }
                             } else if (state.activeTab == "LIVE") {
                                 LazyColumn(
-                                    modifier = Modifier.fillMaxSize(),
+                                    modifier = Modifier.weight(1f).fillMaxWidth(),
                                     contentPadding = PaddingValues(bottom = 18.dp, top = 2.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
@@ -318,7 +335,7 @@ fun HomeScreen(
                             } else {
                                 LazyVerticalGrid(
                                     columns = GridCells.Adaptive(minSize = if (isCompact) 112.dp else 158.dp),
-                                    modifier = Modifier.fillMaxSize(),
+                                    modifier = Modifier.weight(1f).fillMaxWidth(),
                                     contentPadding = PaddingValues(bottom = 18.dp, top = 2.dp),
                                     horizontalArrangement = Arrangement.spacedBy(if (isCompact) 8.dp else 12.dp),
                                     verticalArrangement = Arrangement.spacedBy(if (isCompact) 8.dp else 12.dp)
@@ -727,19 +744,24 @@ private fun HomeTopBar(
                             .border(1.dp, Color(0xFFB52CFF), CircleShape),
                         contentScale = ContentScale.Crop
                     )
-                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Column(
+                        modifier = Modifier.width(if (compact) 90.dp else 112.dp),
+                        verticalArrangement = Arrangement.spacedBy(1.dp)
+                    ) {
                         Text(
                             stringResource(R.string.app_name),
                             color = Color.White,
                             fontSize = if (compactHeight) 14.sp else 17.sp,
                             fontWeight = FontWeight.Black,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             stringResource(R.string.home_tagline),
                             color = Color(0xFFC65CFF),
                             fontSize = if (compactHeight) 7.sp else 9.sp,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -1919,6 +1941,99 @@ private fun LogoutNavigationCard(
                     Text("العودة لاختيار الحساب", color = Color(0xFFB68D91), fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun CategoryFilterRow(
+    selectedCategory: String,
+    categories: List<MediaCategoryOption>,
+    totalCount: Int,
+    compact: Boolean,
+    onSelect: (String) -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            "التصنيفات",
+            color = Color(0xFFB58CCB),
+            fontSize = if (compact) 10.sp else 11.sp,
+            fontWeight = FontWeight.Bold
+        )
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            contentPadding = PaddingValues(end = 2.dp)
+        ) {
+            item(key = "all-categories-chip") {
+                CategoryFilterChip(
+                    label = "الكل",
+                    count = totalCount,
+                    selected = selectedCategory == ALL_CATEGORIES,
+                    compact = compact,
+                    onClick = { onSelect(ALL_CATEGORIES) }
+                )
+            }
+            items(categories, key = { it.key }) { category ->
+                CategoryFilterChip(
+                    label = category.label,
+                    count = category.count,
+                    selected = selectedCategory == category.key,
+                    compact = compact,
+                    onClick = { onSelect(category.key) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategoryFilterChip(
+    label: String,
+    count: Int,
+    selected: Boolean,
+    compact: Boolean,
+    onClick: () -> Unit
+) {
+    var focused by remember(label) { mutableStateOf(false) }
+    val shape = RoundedCornerShape(50)
+    Card(
+        onClick = onClick,
+        modifier = Modifier
+            .height(if (compact) 38.dp else 42.dp)
+            .onFocusChanged { focused = it.isFocused }
+            .border(
+                width = if (focused) 2.dp else 1.dp,
+                color = if (selected || focused) Color(0xFFDDA2FF) else Color(0xFF493456),
+                shape = shape
+            ),
+        shape = shape,
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) Color(0xFF54217A) else Color(0xFF17131F)
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = if (compact) 10.dp else 13.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Text(
+                label,
+                color = Color.White,
+                fontSize = if (compact) 10.sp else 11.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                count.toString(),
+                color = if (selected) Color.White else Color(0xFFB58CCB),
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold
+            )
         }
     }
 }

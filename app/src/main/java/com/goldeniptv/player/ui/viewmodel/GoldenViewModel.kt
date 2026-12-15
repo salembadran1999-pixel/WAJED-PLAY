@@ -837,6 +837,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
             "LIVE" -> state.items.filter { it.kind == MediaKind.LIVE }
             "MOVIES" -> state.items.filter { it.kind == MediaKind.MOVIE }
             "SERIES" -> state.items.filter { it.kind == MediaKind.SERIES }
+            "LATEST" -> state.items.filter { it.kind == MediaKind.MOVIE || it.kind == MediaKind.SERIES }
             // Favorites are read directly from Room; never hash/scan the full catalogue here.
             "FAVORITES" -> state.favoriteItems
             else -> emptyList()

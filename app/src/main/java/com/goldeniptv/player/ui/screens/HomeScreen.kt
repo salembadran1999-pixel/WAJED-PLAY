@@ -1,8 +1,10 @@
 package com.goldeniptv.player.ui.screens
 
+import android.app.Activity
 import android.widget.Toast
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -74,6 +76,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -84,13 +87,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -98,6 +106,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -166,8 +175,15 @@ fun HomeScreen(
             selectedCategory = ALL_CATEGORIES
         }
     }
-    val filtered = remember(visibleItems, search, selectedCategory) {
-        visibleItems.filter { item ->
+    val sourceItems = remember(visibleItems, state.activeTab) {
+        if (state.activeTab == "LATEST") {
+            MediaRecency.newestFirst(visibleItems.filter {
+                it.kind == MediaKind.MOVIE || it.kind == MediaKind.SERIES
+            })
+        } else visibleItems
+    }
+    val filtered = remember(sourceItems, search, selectedCategory) {
+        sourceItems.filter { item ->
             val category = item.category.trim().ifBlank { "Uncategorized" }
             val matchesCategory = selectedCategory == ALL_CATEGORIES || item.categoryKey == selectedCategory
             val matchesSearch = search.isBlank() ||
@@ -186,6 +202,7 @@ fun HomeScreen(
         "MOVIES" -> stringResource(R.string.movies)
         "SERIES" -> stringResource(R.string.series)
         "FAVORITES" -> stringResource(R.string.favorites)
+        "LATEST" -> "أحدث الإضافات"
         else -> stringResource(R.string.app_name)
     }
     BoxWithConstraints(
@@ -214,7 +231,7 @@ fun HomeScreen(
         val compactNavigation = !isTv && isWideWindow && maxWidth < 900.dp
         // Use a dedicated short-landscape layout; normal portrait and TV layouts stay unchanged.
         val compactDashboard = !isTv && isLandscapeWindow && maxHeight < 420.dp
-        val showPermanentSidebar = !isCompact && (isTv || maxWidth >= 720.dp)
+        val showPermanentSidebar = state.activeTab != "HOME" && !isCompact && (isTv || maxWidth >= 720.dp)
         val sidebarWidth = if (maxWidth < 850.dp) 188.dp else 226.dp
 
         Box(Modifier.fillMaxSize()) {
@@ -241,57 +258,59 @@ fun HomeScreen(
                     .fillMaxHeight()
                     .padding(
                         horizontal = when {
+                            state.activeTab == "HOME" -> 8.dp
                             isCompact -> 12.dp
                             compactDashboard -> 14.dp
                             else -> 20.dp
                         },
                         vertical = when {
+                            state.activeTab == "HOME" -> 4.dp
                             isCompact -> 8.dp
                             compactDashboard -> 4.dp
                             else -> 12.dp
                         }
                     )
             ) {
-                HomeTopBar(
-                    title = title,
-                    sourceName = state.sourceName,
-                    isHome = state.activeTab == "HOME",
-                    showBrand = !showPermanentSidebar,
-                    showMenuButton = !showPermanentSidebar,
-                    search = search,
-                    onSearchChange = { search = it },
-                    compact = isCompact || compactDashboard,
-                    compactHeight = compactDashboard,
-                    currentTimeMs = currentTimeMs,
-                    parentalEnabled = parentalEnabled,
-                    parentalUnlocked = parentalUnlocked,
-                    onParentalClick = {
-                        if (parentalUnlocked) onLockParental() else showPinDialog = true
-                    },
-                    onNotificationsClick = { showNotifications = true },
-                    onMenuClick = { showNavigationDrawer = !showNavigationDrawer },
-                    onAccountClick = { onTab("ACCOUNT") }
-                )
-
-                Spacer(Modifier.height(if (compactDashboard) 4.dp else 8.dp))
+                if (state.activeTab != "HOME") {
+                    HomeTopBar(
+                        title = title,
+                        sourceName = state.sourceName,
+                        isHome = false,
+                        showBrand = !showPermanentSidebar,
+                        showMenuButton = !showPermanentSidebar,
+                        search = search,
+                        onSearchChange = { search = it },
+                        compact = isCompact || compactDashboard,
+                        compactHeight = compactDashboard,
+                        currentTimeMs = currentTimeMs,
+                        parentalEnabled = parentalEnabled,
+                        parentalUnlocked = parentalUnlocked,
+                        onParentalClick = {
+                            if (parentalUnlocked) onLockParental() else showPinDialog = true
+                        },
+                        onNotificationsClick = { showNotifications = true },
+                        onMenuClick = { showNavigationDrawer = !showNavigationDrawer },
+                        onAccountClick = { onTab("ACCOUNT") }
+                    )
+                    Spacer(Modifier.height(if (compactDashboard) 4.dp else 8.dp))
+                }
 
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (state.activeTab == "ACCOUNT") {
                         SubscriptionDetailsScreen(state = state)
                     } else if (state.activeTab == "HOME") {
-                        DashboardContent(
-                            items = visibleItems,
-                            subscriptionState = state,
-                            history = history,
-                            query = search,
-                            favoriteKeys = state.favoriteKeys,
-                            favoriteKey = favoriteKey,
-                            onSelect = onSelect,
-                            onFavorite = onFavorite,
-                            onLogout = onLogout,
+                        WajedV51Dashboard(
+                            state = state,
+                            search = search,
+                            onSearchChange = { search = it },
                             onTab = onTab,
-                            currentTimeMs = currentTimeMs,
-                            compactHeight = compactDashboard
+                            onLogout = onLogout,
+                            onNotificationsClick = { showNotifications = true },
+                            onAccountClick = { onTab("ACCOUNT") },
+                            parentalEnabled = parentalEnabled,
+                            onParentalClick = {
+                                if (parentalUnlocked) onLockParental() else showPinDialog = true
+                            }
                         )
                     } else {
                         Column(Modifier.fillMaxSize()) {
@@ -1110,6 +1129,595 @@ private object GoldenAdsFeed {
                 }
             }
         }.getOrElse { emptyList() }
+    }
+}
+
+@Composable
+private fun WajedV51Dashboard(
+    state: GoldenUiState,
+    search: String,
+    onSearchChange: (String) -> Unit,
+    onTab: (String) -> Unit,
+    onLogout: () -> Unit,
+    onNotificationsClick: () -> Unit,
+    onAccountClick: () -> Unit,
+    parentalEnabled: Boolean,
+    onParentalClick: () -> Unit
+) {
+    val context = LocalContext.current
+    var goldenAds by remember { mutableStateOf<List<GoldenAd>>(emptyList()) }
+    var goldenAdIndex by remember { mutableStateOf(0) }
+    var goldenAdFocused by remember { mutableStateOf(false) }
+    var showLogoutDialog by remember { mutableStateOf(false) }
+    var searchExpanded by remember { mutableStateOf(search.isNotBlank()) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            goldenAds = GoldenAdsFeed.load()
+            if (goldenAds.isNotEmpty()) goldenAdIndex %= goldenAds.size
+            delay(15 * 60 * 1000L)
+        }
+    }
+    LaunchedEffect(goldenAds, goldenAdIndex, goldenAdFocused) {
+        if (goldenAds.size > 1 && !goldenAdFocused) {
+            delay(goldenAds.getOrNull(goldenAdIndex)?.durationSeconds?.times(1000L) ?: 5000L)
+            goldenAdIndex = (goldenAdIndex + 1) % goldenAds.size
+        }
+    }
+
+    val expiry = state.subscriptionExpiryDate.ifBlank { "غير متاح" }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        WajedV51Background()
+        val wideLandscape = maxWidth >= 420.dp && maxWidth > maxHeight * 1.08f
+        val compactLandscape = maxHeight < 300.dp
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            if (wideLandscape) {
+                Column(
+                    Modifier.fillMaxSize().padding(
+                        horizontal = if (compactLandscape) 6.dp else 12.dp,
+                        vertical = if (compactLandscape) 2.dp else 5.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(if (compactLandscape) 4.dp else 7.dp)
+                ) {
+                    WajedV51Header(
+                        modifier = Modifier.fillMaxWidth().height(
+                            if (compactLandscape) 56.dp else (maxHeight * 0.23f).coerceIn(76.dp, 108.dp)
+                        ),
+                        expiry = expiry,
+                        compact = compactLandscape,
+                        onNotificationsClick = onNotificationsClick,
+                        onSearchClick = {
+                            if (searchExpanded) onSearchChange("")
+                            searchExpanded = !searchExpanded
+                        },
+                        onAccountClick = onAccountClick,
+                        parentalEnabled = parentalEnabled,
+                        onParentalClick = onParentalClick
+                    )
+                    if (searchExpanded) {
+                        OutlinedTextField(
+                            value = search,
+                            onValueChange = onSearchChange,
+                            modifier = Modifier.fillMaxWidth().height(42.dp),
+                            singleLine = true,
+                            placeholder = { Text(stringResource(R.string.search), color = Color(0xFFB7A2C5), fontSize = 10.sp) },
+                            shape = RoundedCornerShape(13.dp),
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color.White, fontSize = 11.sp)
+                        )
+                    }
+                    Row(
+                        Modifier.weight(1f).fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(if (compactLandscape) 6.dp else 10.dp)
+                    ) {
+                        WajedV51Tile(
+                            modifier = Modifier.weight(0.22f).fillMaxHeight(),
+                            title = "مباشر",
+                            icon = Icons.Outlined.Tv,
+                            large = true,
+                            compact = compactLandscape,
+                            glow = Color(0xFFE14BFF),
+                            onClick = { onTab("LIVE") }
+                        )
+                        Column(
+                            Modifier.weight(0.36f).fillMaxHeight(),
+                            verticalArrangement = Arrangement.spacedBy(if (compactLandscape) 5.dp else 10.dp)
+                        ) {
+                            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (compactLandscape) 5.dp else 10.dp)) {
+                                WajedV51Tile(
+                                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                                    title = "أفلام",
+                                    icon = Icons.Outlined.Movie,
+                                    compact = compactLandscape,
+                                    glow = Color(0xFFE05BFF),
+                                    onClick = { onTab("MOVIES") }
+                                )
+                                WajedV51Tile(
+                                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                                    title = "مسلسلات",
+                                    icon = Icons.Outlined.Tv,
+                                    compact = compactLandscape,
+                                    glow = Color(0xFFD74CFF),
+                                    onClick = { onTab("SERIES") }
+                                )
+                            }
+                            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (compactLandscape) 5.dp else 10.dp)) {
+                                WajedV51Tile(
+                                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                                    title = "المفضلة",
+                                    icon = Icons.Outlined.StarBorder,
+                                    compact = compactLandscape,
+                                    glow = Color(0xFFDA55FF),
+                                    onClick = { onTab("FAVORITES") }
+                                )
+                                WajedV51Tile(
+                                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                                    title = "أحدث الإضافات",
+                                    icon = null,
+                                    badgeText = "NEW",
+                                    compact = compactLandscape,
+                                    glow = Color(0xFFE14BFF),
+                                    onClick = { onTab("LATEST") }
+                                )
+                            }
+                        }
+                        Column(
+                            Modifier.weight(0.42f).fillMaxHeight(),
+                            verticalArrangement = Arrangement.spacedBy(if (compactLandscape) 5.dp else 9.dp)
+                        ) {
+                            WajedV51AdPanel(
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                ads = goldenAds,
+                                adIndex = goldenAdIndex,
+                                compact = compactLandscape,
+                                onFocusChanged = { goldenAdFocused = it }
+                            )
+                            Row(
+                                Modifier.fillMaxWidth().height(
+                                    if (compactLandscape) 42.dp else (maxHeight * 0.17f).coerceIn(58.dp, 80.dp)
+                                ),
+                                horizontalArrangement = Arrangement.spacedBy(if (compactLandscape) 5.dp else 9.dp)
+                            ) {
+                                WajedV51UtilityTile(
+                                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                                    title = "الإعدادات",
+                                    icon = Icons.Outlined.Settings,
+                                    glow = Color(0xFFD58BFF),
+                                    compact = compactLandscape,
+                                    onClick = { onTab("SETTINGS") }
+                                )
+                                WajedV51UtilityTile(
+                                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                                    title = "إعادة التشغيل",
+                                    icon = Icons.Outlined.Refresh,
+                                    glow = Color(0xFFD58BFF),
+                                    compact = compactLandscape,
+                                    onClick = { (context as? Activity)?.recreate() }
+                                )
+                                WajedV51UtilityTile(
+                                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                                    title = "تسجيل الخروج",
+                                    icon = Icons.Outlined.Logout,
+                                    glow = Color(0xFFFF5B9E),
+                                    compact = compactLandscape,
+                                    onClick = { showLogoutDialog = true }
+                                )
+                            }
+                        }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().height(if (compactLandscape) 18.dp else 22.dp),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        Text(
+                            "v5.1",
+                            color = Color.White,
+                            fontSize = if (compactLandscape) 9.sp else 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clip(RoundedCornerShape(50))
+                                .background(Color(0x66160722))
+                                .border(1.dp, Color(0xFFB62BEB), RoundedCornerShape(50))
+                                .padding(horizontal = 11.dp, vertical = 1.dp)
+                        )
+                    }
+                }
+            } else {
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    WajedV51Header(
+                        modifier = Modifier.fillMaxWidth().height(98.dp),
+                        expiry = expiry,
+                        compact = true,
+                        onNotificationsClick = onNotificationsClick,
+                        onSearchClick = {
+                            if (searchExpanded) onSearchChange("")
+                            searchExpanded = !searchExpanded
+                        },
+                        onAccountClick = onAccountClick,
+                        parentalEnabled = parentalEnabled,
+                        onParentalClick = onParentalClick
+                    )
+                    if (searchExpanded) {
+                        OutlinedTextField(
+                            value = search,
+                            onValueChange = onSearchChange,
+                            modifier = Modifier.fillMaxWidth().height(46.dp),
+                            singleLine = true,
+                            placeholder = { Text(stringResource(R.string.search), color = Color(0xFFB7A2C5), fontSize = 11.sp) },
+                            shape = RoundedCornerShape(14.dp),
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color.White, fontSize = 12.sp)
+                        )
+                    }
+                    WajedV51AdPanel(
+                        modifier = Modifier.fillMaxWidth().height(160.dp),
+                        ads = goldenAds,
+                        adIndex = goldenAdIndex,
+                        compact = false,
+                        onFocusChanged = { goldenAdFocused = it }
+                    )
+                    Row(Modifier.fillMaxWidth().height(128.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        WajedV51Tile(Modifier.weight(1f).fillMaxHeight(), "مباشر", Icons.Outlined.Tv, large = true, glow = Color(0xFFE14BFF), onClick = { onTab("LIVE") })
+                        WajedV51Tile(Modifier.weight(1f).fillMaxHeight(), "أفلام", Icons.Outlined.Movie, glow = Color(0xFFE05BFF), onClick = { onTab("MOVIES") })
+                    }
+                    Row(Modifier.fillMaxWidth().height(128.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        WajedV51Tile(Modifier.weight(1f).fillMaxHeight(), "مسلسلات", Icons.Outlined.Tv, glow = Color(0xFFD74CFF), onClick = { onTab("SERIES") })
+                        WajedV51Tile(Modifier.weight(1f).fillMaxHeight(), "المفضلة", Icons.Outlined.StarBorder, glow = Color(0xFFDA55FF), onClick = { onTab("FAVORITES") })
+                    }
+                    WajedV51Tile(
+                        modifier = Modifier.fillMaxWidth().height(112.dp),
+                        title = "أحدث الإضافات",
+                        icon = null,
+                        badgeText = "NEW",
+                        glow = Color(0xFFE14BFF),
+                        onClick = { onTab("LATEST") }
+                    )
+                    Row(Modifier.fillMaxWidth().height(78.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        WajedV51UtilityTile(Modifier.weight(1f).fillMaxHeight(), "الإعدادات", Icons.Outlined.Settings, Color(0xFFD58BFF)) { onTab("SETTINGS") }
+                        WajedV51UtilityTile(Modifier.weight(1f).fillMaxHeight(), "إعادة التشغيل", Icons.Outlined.Refresh, Color(0xFFD58BFF)) { (context as? Activity)?.recreate() }
+                        WajedV51UtilityTile(Modifier.weight(1f).fillMaxHeight(), "تسجيل الخروج", Icons.Outlined.Logout, Color(0xFFFF5B9E)) { showLogoutDialog = true }
+                    }
+                    Text(
+                        "v5.1",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.align(Alignment.End).clip(RoundedCornerShape(50))
+                            .background(Color(0x66160722))
+                            .border(1.dp, Color(0xFFB62BEB), RoundedCornerShape(50))
+                            .padding(horizontal = 13.dp, vertical = 3.dp)
+                    )
+                }
+            }
+        }
+    }
+
+    if (showLogoutDialog) {
+        AlertDialog(
+            onDismissRequest = { showLogoutDialog = false },
+            shape = RoundedCornerShape(22.dp),
+            containerColor = Color(0xFF15091F),
+            title = { Text("تسجيل الخروج", color = Color.White, fontWeight = FontWeight.Bold) },
+            text = { Text("هل تريد تسجيل الخروج من WAJED PLAY؟", color = Color(0xFFD7C6E2)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showLogoutDialog = false
+                    onLogout()
+                }) { Text("تسجيل الخروج", color = Color(0xFFFF6AA8)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLogoutDialog = false }) { Text("إلغاء", color = Color.White) }
+            }
+        )
+    }
+}
+
+@Composable
+private fun WajedV51Header(
+    modifier: Modifier,
+    expiry: String,
+    compact: Boolean,
+    onNotificationsClick: () -> Unit,
+    onSearchClick: () -> Unit,
+    onAccountClick: () -> Unit,
+    parentalEnabled: Boolean,
+    onParentalClick: () -> Unit
+) {
+    Box(modifier) {
+        Column(
+            Modifier.align(Alignment.Center),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(1.dp)
+        ) {
+            Image(
+                painter = painterResource(R.drawable.wajed_brand_mark),
+                contentDescription = stringResource(R.string.app_name),
+                modifier = Modifier.size(if (compact) 38.dp else 62.dp)
+                    .shadow(14.dp, CircleShape, ambientColor = Color(0xFFB51CFF), spotColor = Color(0xFFB51CFF))
+                    .clip(CircleShape)
+                    .border(1.4.dp, Color(0xFFE8B4FF), CircleShape),
+                contentScale = ContentScale.Crop
+            )
+            Text(
+                "WAJED PLAY",
+                color = Color.White,
+                fontSize = if (compact) 13.sp else 20.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 1.3.sp,
+                maxLines = 1
+            )
+        }
+        Row(
+            Modifier.align(Alignment.TopEnd)
+                .clip(RoundedCornerShape(50))
+                .clickable(onClick = onAccountClick)
+                .padding(horizontal = if (compact) 3.dp else 8.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                if (compact) "تنتهي صلاحية القائمة:" else "تنتهي صلاحية قائمة التشغيل الحالية:",
+                color = Color.White,
+                fontSize = if (compact) 7.sp else 10.sp,
+                maxLines = 1
+            )
+            Text(
+                expiry,
+                color = Color(0xFFE44BFF),
+                fontSize = if (compact) 7.sp else 11.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+            Text("♛", color = Color(0xFFE44BFF), fontSize = if (compact) 15.sp else 22.sp)
+        }
+        Row(
+            Modifier.align(Alignment.TopStart).padding(top = 1.dp, start = 1.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(1.dp)
+        ) {
+            IconButton(onClick = onNotificationsClick, modifier = Modifier.size(if (compact) 25.dp else 36.dp)) {
+                Icon(Icons.Rounded.NotificationsNone, contentDescription = stringResource(R.string.notifications_title), tint = Color(0xFFE9C9FF), modifier = Modifier.size(if (compact) 15.dp else 20.dp))
+            }
+            IconButton(onClick = onSearchClick, modifier = Modifier.size(if (compact) 25.dp else 36.dp)) {
+                Icon(Icons.Rounded.Search, contentDescription = "بحث", tint = Color(0xFFE9C9FF), modifier = Modifier.size(if (compact) 15.dp else 20.dp))
+            }
+            if (parentalEnabled) {
+                IconButton(onClick = onParentalClick, modifier = Modifier.size(if (compact) 25.dp else 36.dp)) {
+                    Icon(Icons.Rounded.Lock, contentDescription = stringResource(R.string.parental_control), tint = Color(0xFFE9C9FF), modifier = Modifier.size(if (compact) 14.dp else 19.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WajedV51Tile(
+    modifier: Modifier,
+    title: String,
+    icon: ImageVector?,
+    badgeText: String? = null,
+    large: Boolean = false,
+    compact: Boolean = false,
+    glow: Color = Color(0xFFE14BFF),
+    onClick: () -> Unit
+) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(if (large) 23.dp else 20.dp)
+    val iconSize = when {
+        compact && large -> 34.dp
+        compact -> 23.dp
+        large -> 64.dp
+        else -> 42.dp
+    }
+    val titleSize = when {
+        compact && large -> 12.sp
+        compact -> 8.sp
+        large -> 23.sp
+        else -> 15.sp
+    }
+    Card(
+        onClick = onClick,
+        modifier = modifier
+            .onFocusChanged { focused = it.isFocused }
+            .shadow(if (focused) 20.dp else 13.dp, shape, ambientColor = glow.copy(alpha = 0.42f), spotColor = glow.copy(alpha = 0.38f))
+            .border(if (focused) 2.dp else 1.3.dp, Brush.linearGradient(listOf(Color(0xFFF4D7FF), glow, Color(0xFF6F168E))), shape),
+        shape = shape,
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF13051D))
+    ) {
+        Box(
+            Modifier.fillMaxSize()
+                .background(Brush.linearGradient(listOf(Color(0xFF2B0A3B), Color(0xFF160720), Color(0xFF08040D))))
+        ) {
+            Box(
+                Modifier.align(Alignment.TopCenter).fillMaxWidth().height(2.dp)
+                    .background(Brush.horizontalGradient(listOf(Color.Transparent, glow, Color.Transparent)))
+            )
+            Box(
+                Modifier.align(Alignment.TopCenter).size(if (large) 170.dp else 120.dp)
+                    .background(Brush.radialGradient(listOf(glow.copy(alpha = 0.23f), Color.Transparent)), CircleShape)
+            )
+            Column(
+                Modifier.fillMaxSize().padding(horizontal = 3.dp, vertical = if (compact) 2.dp else 5.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                if (icon != null) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            icon,
+                            contentDescription = null,
+                            tint = glow.copy(alpha = 0.60f),
+                            modifier = Modifier.size(iconSize + 4.dp)
+                                .shadow(12.dp, CircleShape, ambientColor = glow, spotColor = glow)
+                        )
+                        Icon(icon, contentDescription = null, tint = Color(0xFFF7E9FF), modifier = Modifier.size(iconSize))
+                    }
+                } else {
+                    Box(
+                        Modifier.size(if (compact) 28.dp else 48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .border(2.dp, glow, RoundedCornerShape(14.dp))
+                            .background(Color(0x332A0A3B)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(badgeText ?: "NEW", color = Color(0xFFF7E9FF), fontSize = if (compact) 9.sp else 13.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                    }
+                }
+                Spacer(Modifier.height(if (compact) 2.dp else if (large) 12.dp else 7.dp))
+                Text(
+                    title,
+                    color = Color.White,
+                    fontSize = titleSize,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WajedV51UtilityTile(
+    modifier: Modifier,
+    title: String,
+    icon: ImageVector,
+    glow: Color,
+    compact: Boolean = false,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(18.dp)
+    Card(
+        onClick = onClick,
+        modifier = modifier
+            .shadow(10.dp, shape, ambientColor = glow.copy(alpha = 0.30f), spotColor = glow.copy(alpha = 0.25f))
+            .border(1.dp, Brush.linearGradient(listOf(Color(0xFFE9C9FF), glow, Color(0xFF612276))), shape),
+        shape = shape,
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF16091F))
+    ) {
+        Column(
+            Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF2B0B3B), Color(0xFF0C0612))))
+                .padding(horizontal = 2.dp, vertical = 2.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(icon, contentDescription = title, tint = Color(0xFFF6E8FF), modifier = Modifier.size(if (compact) 19.dp else 30.dp))
+            Spacer(Modifier.height(if (compact) 1.dp else 3.dp))
+            Text(title, color = Color.White, fontSize = if (compact) 7.sp else 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun WajedV51AdPanel(
+    modifier: Modifier,
+    ads: List<GoldenAd>,
+    adIndex: Int,
+    compact: Boolean,
+    onFocusChanged: (Boolean) -> Unit
+) {
+    val context = LocalContext.current
+    val ad = ads.getOrNull(adIndex)
+    val shape = RoundedCornerShape(22.dp)
+    Card(
+        onClick = {
+            if (!ad?.targetUrl.isNullOrBlank()) {
+                runCatching {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ad!!.targetUrl)))
+                }.onFailure {
+                    Toast.makeText(context, "تعذر فتح رابط الإعلان", Toast.LENGTH_SHORT).show()
+                }
+            }
+        },
+        modifier = modifier
+            .onFocusChanged { onFocusChanged(it.isFocused) }
+            .shadow(20.dp, shape, ambientColor = Color(0xFFB820F0).copy(alpha = 0.38f), spotColor = Color(0xFFB820F0).copy(alpha = 0.34f))
+            .border(1.6.dp, Brush.linearGradient(listOf(Color(0xFFF2C8FF), Color(0xFFCE32FF), Color(0xFF7C1AA9))), shape),
+        shape = shape,
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF100519))
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            if (ad != null) {
+                AsyncImage(
+                    model = ad.imageUrl,
+                    contentDescription = ad.title.ifBlank { "WAJED PLAY advertisement" },
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0x4405000B), Color.Transparent, Color(0x2205000B)))))
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x22000000), Color.Transparent, Color(0x3304000A)))))
+            } else {
+                Box(
+                    Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF220A32), Color(0xFF0B0612), Color(0xFF260B39)))),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Icon(Icons.Rounded.NotificationsNone, contentDescription = null, tint = Color(0xFFE5A0FF), modifier = Modifier.size(if (compact) 22.dp else 34.dp))
+                        Text("المنطقة الإعلانية", color = Color.White, fontSize = if (compact) 9.sp else 14.sp, fontWeight = FontWeight.Bold)
+                        if (!compact) Text("تظهر هنا الإعلانات المنشورة من لوحة التحكم", color = Color(0xFFC7A5D8), fontSize = 9.sp, maxLines = 1)
+                    }
+                }
+            }
+            Text(
+                "المنطقة الإعلانية",
+                color = Color.White,
+                fontSize = if (compact) 6.sp else 9.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.TopStart).padding(if (compact) 4.dp else 9.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0xB80C0415))
+                    .border(1.dp, Color(0x88E45BFF), RoundedCornerShape(50))
+                    .padding(horizontal = if (compact) 5.dp else 10.dp, vertical = if (compact) 2.dp else 5.dp)
+            )
+            if (ads.size > 1) {
+                Row(
+                    Modifier.align(Alignment.TopEnd).padding(if (compact) 5.dp else 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    ads.forEachIndexed { index, _ ->
+                        Box(
+                            Modifier.size(if (index == adIndex) 10.dp else 5.dp)
+                                .clip(CircleShape)
+                                .background(if (index == adIndex) Color(0xFFE849FF) else Color(0x99FFFFFF))
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WajedV51Background() {
+    Canvas(Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        drawRect(Brush.verticalGradient(listOf(Color(0xFF020105), Color(0xFF0A0312), Color(0xFF020105))))
+        val glowCenter = Offset(w * 0.5f, h * 0.42f)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0x557C00B8), Color(0x222B0048), Color.Transparent),
+                center = glowCenter,
+                radius = w * 0.58f
+            ),
+            radius = w * 0.58f,
+            center = glowCenter
+        )
+        val upperArc = Path().apply {
+            moveTo(w * 0.22f, h * 0.22f)
+            cubicTo(w * 0.32f, -h * 0.12f, w * 0.68f, -h * 0.12f, w * 0.78f, h * 0.22f)
+        }
+        drawPath(upperArc, color = Color(0x337D00B8), style = Stroke(width = 28f, cap = StrokeCap.Round))
+        drawPath(upperArc, color = Color(0x997D16B8), style = Stroke(width = 7f, cap = StrokeCap.Round))
+        drawPath(upperArc, color = Color(0xCCCF39FF), style = Stroke(width = 2.2f, cap = StrokeCap.Round))
+        val lowerArc = Path().apply {
+            moveTo(-w * 0.08f, h * 0.84f)
+            cubicTo(w * 0.20f, h * 1.08f, w * 0.80f, h * 1.08f, w * 1.08f, h * 0.84f)
+        }
+        drawPath(lowerArc, color = Color(0x337C00B8), style = Stroke(width = 30f, cap = StrokeCap.Round))
+        drawPath(lowerArc, color = Color(0xAA9D00D8), style = Stroke(width = 8f, cap = StrokeCap.Round))
+        drawPath(lowerArc, color = Color(0xFFE02BFF), style = Stroke(width = 2.4f, cap = StrokeCap.Round))
     }
 }
 

@@ -715,6 +715,7 @@ fun HomeScreen(
         )
     }
 }
+}
 
 @Composable
 private fun HomeTopBar(

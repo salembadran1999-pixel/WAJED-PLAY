@@ -120,9 +120,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val GoldenBackground = Color(0xFF08090D)
-private val GoldenPanel = Color(0xFF11141B)
-private val GoldenPanelRaised = Color(0xFF191D27)
+private val GoldenBackground = Color(0xFF05030A)
+private val GoldenPanel = Color(0xFF100B18)
+private val GoldenPanelRaised = Color(0xFF171020)
 private val AccentGold = Color(0xFFB52CFF)
 private val BrandGold = Color(0xFFB52CFF)
 private const val ALL_CATEGORIES = "__GOLDEN_ALL_CATEGORIES__"
@@ -191,7 +191,7 @@ fun HomeScreen(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(GoldenBackground)
+            .background(Brush.verticalGradient(listOf(Color(0xFF05030A), Color(0xFF090511), Color(0xFF05030A))))
             .safeDrawingPadding()
     ) {
         val configuration = LocalConfiguration.current
@@ -214,8 +214,27 @@ fun HomeScreen(
         val compactNavigation = !isTv && isWideWindow && maxWidth < 900.dp
         // Use a dedicated short-landscape layout; normal portrait and TV layouts stay unchanged.
         val compactDashboard = !isTv && isLandscapeWindow && maxHeight < 420.dp
+        val showPermanentSidebar = !isCompact && (isTv || maxWidth >= 720.dp)
+        val sidebarWidth = if (maxWidth < 850.dp) 188.dp else 226.dp
 
-        Column(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize()) {
+            WajedAmbientBackground()
+            Row(Modifier.fillMaxSize()) {
+                if (showPermanentSidebar) {
+                    WajedRightSidebar(
+                        width = sidebarWidth,
+                        compact = compactDashboard,
+                        state = state,
+                        activeTab = state.activeTab,
+                        onTab = onTab,
+                        onLogout = onLogout,
+                        parentalEnabled = parentalEnabled,
+                        parentalUnlocked = parentalUnlocked,
+                        onParentalClick = {
+                            if (parentalUnlocked) onLockParental() else showPinDialog = true
+                        }
+                    )
+                }
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -237,6 +256,8 @@ fun HomeScreen(
                     title = title,
                     sourceName = state.sourceName,
                     isHome = state.activeTab == "HOME",
+                    showBrand = !showPermanentSidebar,
+                    showMenuButton = !showPermanentSidebar,
                     search = search,
                     onSearchChange = { search = it },
                     compact = isCompact || compactDashboard,
@@ -358,7 +379,7 @@ fun HomeScreen(
             }
         }
 
-        if (showNavigationDrawer) {
+        if (showNavigationDrawer && !showPermanentSidebar) {
             Box(
                 Modifier.fillMaxSize()
                     .background(Color(0xCC05040A))
@@ -700,6 +721,8 @@ private fun HomeTopBar(
     title: String,
     sourceName: String,
     isHome: Boolean,
+    showBrand: Boolean,
+    showMenuButton: Boolean,
     search: String,
     onSearchChange: (String) -> Unit,
     compact: Boolean,
@@ -731,73 +754,43 @@ private fun HomeTopBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (compactHeight) 6.dp else 8.dp)
         ) {
-            if (isHome) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
+            if (isHome && showBrand) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     Image(
                         painter = painterResource(R.drawable.wajed_brand_mark),
                         contentDescription = stringResource(R.string.app_name),
                         modifier = Modifier.size(logoSize)
+                            .shadow(12.dp, CircleShape, ambientColor = Color(0xFF9D24E8), spotColor = Color(0xFF9D24E8))
                             .clip(CircleShape)
-                            .border(1.dp, Color(0xFFB52CFF), CircleShape),
+                            .border(1.2.dp, Brush.linearGradient(listOf(Color(0xFFE8B5FF), Color(0xFF8B22D2))), CircleShape),
                         contentScale = ContentScale.Crop
                     )
-                    Column(
-                        modifier = Modifier.width(if (compact) 90.dp else 112.dp),
-                        verticalArrangement = Arrangement.spacedBy(1.dp)
-                    ) {
-                        Text(
-                            stringResource(R.string.app_name),
-                            color = Color.White,
-                            fontSize = if (compactHeight) 14.sp else 17.sp,
-                            fontWeight = FontWeight.Black,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            stringResource(R.string.home_tagline),
-                            color = Color(0xFFC65CFF),
-                            fontSize = if (compactHeight) 7.sp else 9.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    Column(Modifier.width(if (compact) 90.dp else 112.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text(stringResource(R.string.app_name), color = Color.White, fontSize = if (compactHeight) 14.sp else 17.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(stringResource(R.string.home_tagline), color = Color(0xFFC65CFF), fontSize = if (compactHeight) 7.sp else 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             } else {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text(
-                        title,
-                        color = Color.White,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        sourceName,
-                        color = Color(0xFF9297A2),
-                        fontSize = 8.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(title, color = Color.White, fontSize = if (compactHeight) 13.sp else 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFF24D69A)))
+                        Text(sourceName.ifBlank { "GOLDEN" }, color = Color(0xFFB6A7C4), fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
 
-            IconButton(
-                onClick = onMenuClick,
-                modifier = Modifier.size(actionSize)
-                    .clip(CircleShape)
-                    .background(Color(0xFF17121F))
-                    .border(1.dp, Color(0xFF61327D), CircleShape)
-            ) {
-                Icon(
-                    Icons.Rounded.Menu,
-                    contentDescription = "القائمة",
-                    tint = Color.White,
-                    modifier = Modifier.size(if (compactHeight) 21.dp else 24.dp)
-                )
+            if (showMenuButton) {
+                IconButton(
+                    onClick = onMenuClick,
+                    modifier = Modifier.size(actionSize)
+                        .shadow(10.dp, CircleShape, ambientColor = Color(0xFF8B24D5), spotColor = Color(0xFF8B24D5))
+                        .clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(Color(0xFF251331), Color(0xFF100A18))))
+                        .border(1.dp, Brush.linearGradient(listOf(Color(0xFFE5B2FF), Color(0xFF6B219C))), CircleShape)
+                ) {
+                    Icon(Icons.Rounded.Menu, contentDescription = "القائمة", tint = Color.White, modifier = Modifier.size(if (compactHeight) 21.dp else 24.dp))
+                }
             }
 
             IconButton(
@@ -810,13 +803,10 @@ private fun HomeTopBar(
                     }
                 },
                 modifier = Modifier.size(actionSize)
+                    .shadow(12.dp, CircleShape, ambientColor = Color(0xFF9B20E8), spotColor = Color(0xFF9B20E8))
                     .clip(CircleShape)
-                    .background(
-                        Brush.linearGradient(
-                            listOf(Color(0xFF9A35D9), Color(0xFF4B176E))
-                        )
-                    )
-                    .border(1.dp, Color(0xFFCE79FF), CircleShape)
+                    .background(Brush.linearGradient(listOf(Color(0xFFB52CFF), Color(0xFF7012B7), Color(0xFF35104F))))
+                    .border(1.2.dp, Brush.linearGradient(listOf(Color(0xFFF1C6FF), Color(0xFF8A2FC2))), CircleShape)
             ) {
                 Icon(
                     if (searchExpanded) Icons.Rounded.Close else Icons.Rounded.Search,
@@ -831,9 +821,10 @@ private fun HomeTopBar(
             IconButton(
                 onClick = onNotificationsClick,
                 modifier = Modifier.size(actionSize)
+                    .shadow(8.dp, CircleShape, ambientColor = Color(0xFF7726A7), spotColor = Color(0xFF7726A7))
                     .clip(CircleShape)
-                    .background(Color(0xFF17121F))
-                    .border(1.dp, Color(0xFF4C3A5D), CircleShape)
+                    .background(Brush.linearGradient(listOf(Color(0xFF21152D), Color(0xFF100C18))))
+                    .border(1.dp, Brush.linearGradient(listOf(Color(0xFFB85BE8), Color(0xFF4B315D))), CircleShape)
             ) {
                 Icon(
                     Icons.Rounded.NotificationsNone,
@@ -846,9 +837,10 @@ private fun HomeTopBar(
             IconButton(
                 onClick = onAccountClick,
                 modifier = Modifier.size(actionSize)
+                    .shadow(8.dp, CircleShape, ambientColor = Color(0xFF7726A7), spotColor = Color(0xFF7726A7))
                     .clip(CircleShape)
-                    .background(Color(0xFF17121F))
-                    .border(1.dp, Color(0xFF4C3A5D), CircleShape)
+                    .background(Brush.linearGradient(listOf(Color(0xFF21152D), Color(0xFF100C18))))
+                    .border(1.dp, Brush.linearGradient(listOf(Color(0xFFB85BE8), Color(0xFF4B315D))), CircleShape)
             ) {
                 Icon(
                     Icons.Rounded.Person,
@@ -916,15 +908,10 @@ private fun LiveChannelRow(
                 ambientColor = if (focused) BrandGold else Color.Black,
                 spotColor = if (focused) BrandGold else Color.Black
             )
-            .border(
-                width = if (focused) 2.dp else 1.dp,
-                color = if (focused) Color(0xFFF2D6FF) else Color(0xFF292F3A),
-                shape = rowShape
-            ),
+            .shadow(12.dp, rowShape, ambientColor = Color(0xFF7E25B4).copy(alpha = 0.18f), spotColor = Color(0xFF7E25B4).copy(alpha = 0.18f))
+            .border(width = if (focused) 2.dp else 1.dp, brush = Brush.linearGradient(listOf(if (focused) Color(0xFFF0C8FF) else Color(0xFF8E43B3), Color(0xFF35223F), Color(0xFF5C2B77))), shape = rowShape),
         shape = rowShape,
-        colors = CardDefaults.cardColors(
-            containerColor = if (focused) Color(0xFF28251E) else Color(0xFF141922)
-        ),
+        colors = CardDefaults.cardColors(containerColor = if (focused) Color(0xFF281936) else Color(0xFF15111D)),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(
@@ -1199,10 +1186,11 @@ private fun DashboardContent(
                         modifier = Modifier.fillMaxWidth()
                             .then(
                                 if (compactHeight) Modifier.height(100.dp)
-                                else Modifier.heightIn(min = 180.dp, max = 230.dp).aspectRatio(3.2f)
+                                else Modifier.heightIn(min = 190.dp, max = 260.dp).aspectRatio(3.05f)
                             )
                             .onFocusChanged { goldenAdFocused = it.isFocused }
-                            .border(if (goldenAdFocused) 3.dp else 2.dp, Brush.linearGradient(listOf(Color(0xFFE9B7FF), Color(0xFF9E20E8), Color(0xFFFFA52A), Color(0xFF6A3190))), adShape),
+                            .shadow(18.dp, adShape, ambientColor = Color(0xFF8F24D0).copy(alpha = 0.36f), spotColor = Color(0xFF8F24D0).copy(alpha = 0.32f))
+                            .border(if (goldenAdFocused) 3.dp else 1.5.dp, Brush.linearGradient(listOf(Color(0xFFF0C5FF), Color(0xFF9E20E8), Color(0xFFEB65C7), Color(0xFF54206F))), adShape),
                         shape = adShape,
                         colors = CardDefaults.cardColors(containerColor = GoldenPanelRaised)
                     ) {
@@ -1215,9 +1203,12 @@ private fun DashboardContent(
                             )
                             Box(
                                 Modifier.fillMaxSize().background(
-                                    Brush.verticalGradient(
-                                        listOf(Color.Transparent, Color(0x22050912))
-                                    )
+                                    Brush.horizontalGradient(listOf(Color(0xD905020B), Color(0x82080212), Color(0x12080212), Color.Transparent))
+                                )
+                            )
+                            Box(
+                                Modifier.fillMaxSize().background(
+                                    Brush.verticalGradient(listOf(Color(0x18000000), Color.Transparent, Color(0x5504000A)))
                                 )
                             )
                             Text(
@@ -1256,14 +1247,6 @@ private fun DashboardContent(
                     }
                 }
             }
-        }
-        item(key = "wajed-category-dashboard") {
-            CategoryDashboardTiles(
-                items = filteredItems,
-                favoriteCount = favoriteKeys.size,
-                compactHeight = compactHeight,
-                onTab = onTab
-            )
         }
         if (latest.isNotEmpty()) {
             item { DashboardSectionTitle(stringResource(R.string.latest_additions)) }
@@ -1761,6 +1744,161 @@ private fun BottomPrimaryNavigation(
 }
 
 @Composable
+private fun WajedAmbientBackground() {
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.align(Alignment.TopStart).size(560.dp)
+            .background(Brush.radialGradient(listOf(Color(0x665B1688), Color(0x22320A4D), Color.Transparent)), CircleShape))
+        Box(Modifier.align(Alignment.BottomEnd).size(500.dp)
+            .background(Brush.radialGradient(listOf(Color(0x554B0E73), Color(0x1A2B0A3E), Color.Transparent)), CircleShape))
+        Box(Modifier.align(Alignment.CenterStart).width(3.dp).fillMaxHeight()
+            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x887A25B0), Color(0x33D46BFF), Color.Transparent))))
+    }
+}
+
+@Composable
+private fun WajedRightSidebar(
+    width: Dp,
+    compact: Boolean,
+    state: GoldenUiState,
+    activeTab: String,
+    onTab: (String) -> Unit,
+    onLogout: () -> Unit,
+    parentalEnabled: Boolean,
+    parentalUnlocked: Boolean,
+    onParentalClick: () -> Unit
+) {
+    var showLogoutDialog by remember { mutableStateOf(false) }
+    val profileName = state.xtreamUsername.ifBlank {
+        state.profiles.firstOrNull { it.id == state.activeProfileId }?.name?.takeIf { it.isNotBlank() } ?: "مستخدم"
+    }
+    val isActive = state.xtreamStatus.equals("Active", true) || state.xtreamStatus.equals("نشط", true)
+    val panelShape = RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp)
+
+    Column(
+        modifier = Modifier.width(width).fillMaxHeight()
+            .shadow(24.dp, panelShape, ambientColor = Color(0xFF8D20D0).copy(alpha = 0.36f), spotColor = Color(0xFF8D20D0).copy(alpha = 0.30f))
+            .clip(panelShape)
+            .background(Brush.verticalGradient(listOf(Color(0xFF1D0A2B), Color(0xFF100819), Color(0xFF07050D))))
+            .border(1.dp, Brush.verticalGradient(listOf(Color(0xFFE5A7FF), Color(0xFF7D26B4), Color(0xFF351344))), panelShape)
+            .padding(horizontal = if (compact) 9.dp else 14.dp, vertical = if (compact) 9.dp else 15.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 9.dp)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(bottom = if (compact) 2.dp else 5.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Image(
+                painter = painterResource(R.drawable.wajed_brand_mark),
+                contentDescription = stringResource(R.string.app_name),
+                modifier = Modifier.size(if (compact) 38.dp else 52.dp)
+                    .shadow(13.dp, CircleShape, ambientColor = Color(0xFF9B26E5), spotColor = Color(0xFF9B26E5))
+                    .clip(CircleShape)
+                    .border(1.2.dp, Brush.linearGradient(listOf(Color(0xFFF0C8FF), Color(0xFF8A2ABF))), CircleShape),
+                contentScale = ContentScale.Crop
+            )
+            Text("WAJED PLAY", color = Color.White, fontSize = if (compact) 13.sp else 17.sp, fontWeight = FontWeight.Black, letterSpacing = 1.2.sp, maxLines = 1)
+            Text("مع واجد كل شيء واحد", color = Color(0xFFC76BFA), fontSize = if (compact) 8.sp else 9.sp, maxLines = 1)
+        }
+        Card(
+            onClick = { onTab("ACCOUNT") },
+            modifier = Modifier.fillMaxWidth().border(1.dp, Brush.linearGradient(listOf(Color(0xFFB85CE7), Color(0xFF55306C))), RoundedCornerShape(17.dp)),
+            shape = RoundedCornerShape(17.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF21142D))
+        ) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = if (compact) 8.dp else 10.dp, vertical = if (compact) 8.dp else 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                Box(
+                    Modifier.size(if (compact) 32.dp else 39.dp).clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(Color(0xFF7A22B0), Color(0xFF35134D)))),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.Person, contentDescription = null, tint = Color.White, modifier = Modifier.size(21.dp))
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(profileName, color = Color.White, fontSize = if (compact) 10.sp else 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("حسابي والاشتراك", color = Color(0xFFB9A2C9), fontSize = if (compact) 8.sp else 9.sp, maxLines = 1)
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(if (isActive) Color(0xFF28D69B) else Color(0xFFDA9B50)))
+                    Text(if (isActive) "نشط" else state.xtreamStatus.ifBlank { "الحساب" }, color = if (isActive) Color(0xFF43DDAA) else Color(0xFFE5C5A2), fontSize = 8.sp, maxLines = 1)
+                }
+            }
+        }
+        Text("القائمة الرئيسية", color = Color(0xFFC58DDD), fontSize = if (compact) 9.sp else 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth().padding(top = 2.dp, start = 5.dp))
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)) {
+            val primaryItems = listOf(
+                Triple("HOME", "الرئيسية", Icons.Rounded.Home),
+                Triple("LIVE", "القنوات المباشرة", Icons.Rounded.LiveTv),
+                Triple("MOVIES", "الأفلام", Icons.Rounded.Movie),
+                Triple("SERIES", "المسلسلات", Icons.Rounded.Tv),
+                Triple("FAVORITES", "المفضلة", Icons.Rounded.Favorite)
+            )
+            primaryItems.forEach { (tab, label, icon) ->
+                WajedSidebarItem(label, icon, activeTab == tab, compact) { onTab(tab) }
+            }
+            Divider(color = Color(0x664D2D60), thickness = 1.dp)
+            Text("مكتبتك وإعداداتك", color = Color(0xFF9C7AAF), fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 5.dp, top = 2.dp, bottom = 1.dp))
+            val secondaryItems = listOf(
+                Triple("REQUESTS", "طلبات الإضافة", Icons.Rounded.ContentCopy),
+                Triple("HISTORY", "سجل المشاهدة", Icons.Rounded.History),
+                Triple("EPG", "دليل البرامج", Icons.Rounded.Schedule),
+                Triple("PROFILES", "الملفات الشخصية", Icons.Rounded.ManageAccounts),
+                Triple("SETTINGS", "الإعدادات", Icons.Rounded.Settings)
+            )
+            secondaryItems.forEach { (tab, label, icon) ->
+                WajedSidebarItem(label, icon, activeTab == tab, compact) { onTab(tab) }
+            }
+            if (parentalEnabled) {
+                WajedSidebarItem(if (parentalUnlocked) "قفل التصنيفات" else "الرقابة الأبوية", Icons.Rounded.Lock, false, compact, onParentalClick)
+            }
+        }
+        Card(
+            onClick = { showLogoutDialog = true },
+            modifier = Modifier.fillMaxWidth().height(if (compact) 42.dp else 50.dp)
+                .border(1.dp, Brush.linearGradient(listOf(Color(0xFFFF5A91), Color(0xFF812047))), RoundedCornerShape(15.dp)),
+            shape = RoundedCornerShape(15.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF270D1B))
+        ) {
+            Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                Icon(Icons.Rounded.Logout, contentDescription = null, tint = Color(0xFFFF829D), modifier = Modifier.size(19.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("تسجيل الخروج", color = Color(0xFFFF829D), fontSize = if (compact) 10.sp else 12.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+    if (showLogoutDialog) {
+        AlertDialog(
+            onDismissRequest = { showLogoutDialog = false },
+            containerColor = Color(0xFF171020),
+            title = { Text("تسجيل الخروج", color = Color.White, fontWeight = FontWeight.Bold) },
+            text = { Text("هل تريد تسجيل الخروج والعودة لاختيار حساب آخر؟", color = Color(0xFFD0C4DC)) },
+            confirmButton = { TextButton(onClick = { showLogoutDialog = false; onLogout() }) { Text("تسجيل الخروج", color = Color(0xFFFF829D)) } },
+            dismissButton = { TextButton(onClick = { showLogoutDialog = false }) { Text("إلغاء", color = Color.White) } }
+        )
+    }
+}
+
+@Composable
+private fun WajedSidebarItem(label: String, icon: ImageVector, selected: Boolean, compact: Boolean, onClick: () -> Unit) {
+    var focused by remember(label) { mutableStateOf(false) }
+    val shape = RoundedCornerShape(14.dp)
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().height(if (compact) 39.dp else 45.dp)
+            .onFocusChanged { focused = it.isFocused }
+            .shadow(if (selected || focused) 10.dp else 2.dp, shape, ambientColor = Color(0xFF9A27D5).copy(alpha = if (selected || focused) 0.38f else 0.08f), spotColor = Color(0xFF9A27D5).copy(alpha = if (selected || focused) 0.32f else 0.06f))
+            .border(if (selected || focused) 1.2.dp else 0.7.dp, Brush.linearGradient(listOf(if (selected || focused) Color(0xFFE9B7FF) else Color(0xFF59346D), if (selected || focused) Color(0xFF8B24C2) else Color(0xFF282033))), shape),
+        shape = shape,
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent)
+    ) {
+        Box(Modifier.fillMaxSize().background(if (selected) Brush.linearGradient(listOf(Color(0xFF8D16D0), Color(0xFF5B168C), Color(0xFF391052))) else Brush.linearGradient(listOf(Color(0xFF1A1222), Color(0xFF100C17))))) {
+            Row(Modifier.fillMaxSize().padding(horizontal = if (compact) 8.dp else 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(icon, contentDescription = null, tint = if (selected) Color.White else Color(0xFFC17CE2), modifier = Modifier.size(if (compact) 17.dp else 20.dp))
+                Text(label, color = Color.White, fontSize = if (compact) 9.sp else 11.sp, fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (selected) Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFFF0C8FF)))
+            }
+        }
+    }
+}
+
+@Composable
 private fun PrimaryNavigation(
     width: Dp,
     compact: Boolean,
@@ -2012,7 +2150,7 @@ private fun CategoryFilterChip(
             ),
         shape = shape,
         colors = CardDefaults.cardColors(
-            containerColor = if (selected) Color(0xFF54217A) else Color(0xFF17131F)
+            containerColor = if (selected) Color(0xFF63218E) else Color(0xFF17111F)
         )
     ) {
         Row(
@@ -2359,11 +2497,8 @@ private fun MediaCard(
         modifier = modifier
             .fillMaxWidth()
             .onFocusChanged { focused = it.isFocused }
-            .border(
-                width = if (focused) 2.dp else 1.dp,
-                color = if (focused) Color(0xFFDDA2FF) else Color(0xFF33243F),
-                shape = posterShape
-            ),
+            .shadow(elevation = if (focused) 14.dp else 7.dp, shape = posterShape, ambientColor = Color(0xFF8B20C8).copy(alpha = if (focused) 0.42f else 0.20f), spotColor = Color(0xFF8B20C8).copy(alpha = if (focused) 0.34f else 0.16f))
+            .border(width = if (focused) 1.8.dp else 1.dp, brush = Brush.linearGradient(listOf(if (focused) Color(0xFFF3D2FF) else Color(0xFF9A4DBA), Color(0xFF382044), Color(0xFF6D2D8E))), shape = posterShape),
         shape = posterShape,
         colors = CardDefaults.cardColors(containerColor = Color(0xFF100B16)),
         elevation = CardDefaults.cardElevation(defaultElevation = if (focused) 8.dp else 2.dp)
@@ -2428,9 +2563,11 @@ private fun MediaCard(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(6.dp)
-                        .size(30.dp)
-                        .background(Color(0xCC09070E), CircleShape)
-                        .border(1.dp, Color(0x66FFFFFF), CircleShape)
+                        .size(32.dp)
+                        .shadow(7.dp, CircleShape, ambientColor = Color(0xFF9B25CF), spotColor = Color(0xFF9B25CF))
+                        .clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(Color(0xDD1C1027), Color(0xB8050309))))
+                        .border(1.dp, Brush.linearGradient(listOf(Color(0xFFE8B8FF), Color(0xFF693487))), CircleShape)
                 ) {
                     Icon(
                         if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,

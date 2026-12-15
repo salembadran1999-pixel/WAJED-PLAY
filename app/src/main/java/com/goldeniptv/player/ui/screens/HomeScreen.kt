@@ -210,13 +210,26 @@ fun HomeScreen(
         val isWideWindow = maxWidth >= 600.dp || isLandscapeWindow
         val isCompact = !isTv && !isWideWindow
         val compactNavigation = !isTv && isWideWindow && maxWidth < 900.dp
+        // Use a dedicated short-landscape layout; normal portrait and TV layouts stay unchanged.
+        val compactDashboard = !isTv && isLandscapeWindow && maxHeight < 420.dp
 
         Column(Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .padding(horizontal = if (isCompact) 12.dp else 20.dp, vertical = if (isCompact) 8.dp else 12.dp)
+                    .padding(
+                        horizontal = when {
+                            isCompact -> 12.dp
+                            compactDashboard -> 14.dp
+                            else -> 20.dp
+                        },
+                        vertical = when {
+                            isCompact -> 8.dp
+                            compactDashboard -> 4.dp
+                            else -> 12.dp
+                        }
+                    )
             ) {
                 HomeTopBar(
                     title = title,
@@ -224,7 +237,8 @@ fun HomeScreen(
                     isHome = state.activeTab == "HOME",
                     search = search,
                     onSearchChange = { search = it },
-                    compact = isCompact,
+                    compact = isCompact || compactDashboard,
+                    compactHeight = compactDashboard,
                     currentTimeMs = currentTimeMs,
                     parentalEnabled = parentalEnabled,
                     parentalUnlocked = parentalUnlocked,
@@ -236,7 +250,7 @@ fun HomeScreen(
                     onAccountClick = { onTab("ACCOUNT") }
                 )
 
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(if (compactDashboard) 4.dp else 8.dp))
 
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (state.activeTab == "ACCOUNT") {
@@ -253,7 +267,8 @@ fun HomeScreen(
                             onFavorite = onFavorite,
                             onLogout = onLogout,
                             onTab = onTab,
-                            currentTimeMs = currentTimeMs
+                            currentTimeMs = currentTimeMs,
+                            compactHeight = compactDashboard
                         )
                     } else {
                         Column(Modifier.fillMaxSize()) {
@@ -671,6 +686,7 @@ private fun HomeTopBar(
     search: String,
     onSearchChange: (String) -> Unit,
     compact: Boolean,
+    compactHeight: Boolean,
     currentTimeMs: Long,
     parentalEnabled: Boolean,
     parentalUnlocked: Boolean,
@@ -692,7 +708,7 @@ private fun HomeTopBar(
         verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(50.dp),
+            modifier = Modifier.fillMaxWidth().height(if (compactHeight) 42.dp else 50.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
@@ -841,7 +857,7 @@ private fun HomeTopBar(
                 value = search,
                 onValueChange = onSearchChange,
                 modifier = Modifier.fillMaxWidth()
-                    .height(53.dp)
+                    .height(if (compactHeight) 44.dp else 53.dp)
                     .clip(RoundedCornerShape(15.dp))
                     .background(Color(0xFF151923)),
                 singleLine = true,
@@ -1114,7 +1130,8 @@ private fun DashboardContent(
     onFavorite: (MediaItem) -> Unit,
     onLogout: () -> Unit,
     onTab: (String) -> Unit,
-    currentTimeMs: Long
+    currentTimeMs: Long,
+    compactHeight: Boolean
 ) {
     var showLogoutDialog by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
@@ -1154,8 +1171,8 @@ private fun DashboardContent(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(13.dp),
-        contentPadding = PaddingValues(bottom = 22.dp)
+        verticalArrangement = Arrangement.spacedBy(if (compactHeight) 6.dp else 13.dp),
+        contentPadding = PaddingValues(bottom = if (compactHeight) 12.dp else 22.dp)
     ) {
         if (goldenAds.isNotEmpty()) {
             item(key = "golden-ad-carousel") {
@@ -1172,7 +1189,11 @@ private fun DashboardContent(
                                 }
                             }
                         },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 210.dp, max = 250.dp).aspectRatio(2.05f)
+                        modifier = Modifier.fillMaxWidth()
+                            .then(
+                                if (compactHeight) Modifier.height(92.dp)
+                                else Modifier.heightIn(min = 210.dp, max = 250.dp).aspectRatio(2.05f)
+                            )
                             .onFocusChanged { goldenAdFocused = it.isFocused }
                             .border(if (goldenAdFocused) 3.dp else 2.dp, Brush.linearGradient(listOf(Color(0xFFE9B7FF), Color(0xFF9E20E8), Color(0xFFFFA52A), Color(0xFF6A3190))), adShape),
                         shape = adShape,
@@ -1189,29 +1210,32 @@ private fun DashboardContent(
                                 Brush.horizontalGradient(listOf(Color(0xD908090D), Color(0x5508090D), Color.Transparent))
                             ))
                             Column(
-                                Modifier.align(Alignment.CenterEnd).padding(horizontal = 28.dp, vertical = 18.dp),
+                                Modifier.align(Alignment.CenterEnd).padding(
+                                    horizontal = if (compactHeight) 14.dp else 28.dp,
+                                    vertical = if (compactHeight) 6.dp else 18.dp
+                                ),
                                 horizontalAlignment = Alignment.End
                             ) {
                                 Text(
                                     "إعلان",
                                     color = Color(0xFF08090D),
-                                    fontSize = 10.sp,
+                                    fontSize = if (compactHeight) 8.sp else 10.sp,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.clip(RoundedCornerShape(6.dp))
                                         .background(BrandGold).padding(horizontal = 10.dp, vertical = 5.dp)
                                 )
                                 if (ad.title.isNotBlank()) {
                                     Spacer(Modifier.height(8.dp))
-                                    Text(ad.title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(ad.title, color = Color.White, fontSize = if (compactHeight) 15.sp else 22.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 if (ad.description.isNotBlank()) {
                                     Spacer(Modifier.height(4.dp))
-                                    Text(ad.description, color = Color(0xFFE0E0E0), fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(ad.description, color = Color(0xFFE0E0E0), fontSize = if (compactHeight) 8.sp else 11.sp, maxLines = if (compactHeight) 1 else 2, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                             if (goldenAds.size > 1) {
                                 Row(
-                                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp),
+                                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = if (compactHeight) 4.dp else 10.dp),
                                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     goldenAds.forEachIndexed { index, _ ->
@@ -1230,6 +1254,7 @@ private fun DashboardContent(
             CategoryDashboardTiles(
                 items = filteredItems,
                 favoriteCount = favoriteKeys.size,
+                compactHeight = compactHeight,
                 onTab = onTab
             )
         }
@@ -1238,7 +1263,7 @@ private fun DashboardContent(
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(latest.take(10), key = { "latest:${it.sourceKey}:${it.kind}:${it.id}" }) { item ->
-                        MediaCard(item, favoriteKey(item) in favoriteKeys, null, { onSelect(item) }, { onFavorite(item) }, Modifier.width(142.dp))
+                        MediaCard(item, favoriteKey(item) in favoriteKeys, null, { onSelect(item) }, { onFavorite(item) }, Modifier.width(if (compactHeight) 112.dp else 142.dp))
                     }
                 }
             }
@@ -1279,7 +1304,7 @@ private fun DashboardContent(
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(movies, key = { "home-movie:${it.sourceKey}:${it.id}" }) { item ->
-                        MediaCard(item, favoriteKey(item) in favoriteKeys, null, { onSelect(item) }, { onFavorite(item) }, Modifier.width(150.dp))
+                        MediaCard(item, favoriteKey(item) in favoriteKeys, null, { onSelect(item) }, { onFavorite(item) }, Modifier.width(if (compactHeight) 118.dp else 150.dp))
                     }
                 }
             }
@@ -1289,7 +1314,7 @@ private fun DashboardContent(
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(series, key = { "home-series:${it.sourceKey}:${it.id}" }) { item ->
-                        MediaCard(item, favoriteKey(item) in favoriteKeys, null, { onSelect(item) }, { onFavorite(item) }, Modifier.width(150.dp))
+                        MediaCard(item, favoriteKey(item) in favoriteKeys, null, { onSelect(item) }, { onFavorite(item) }, Modifier.width(if (compactHeight) 118.dp else 150.dp))
                     }
                 }
             }
@@ -1299,7 +1324,7 @@ private fun DashboardContent(
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(live, key = { "home-live:${it.sourceKey}:${it.id}" }) { item ->
-                        MediaCard(item, favoriteKey(item) in favoriteKeys, null, { onSelect(item) }, { onFavorite(item) }, Modifier.width(170.dp))
+                        MediaCard(item, favoriteKey(item) in favoriteKeys, null, { onSelect(item) }, { onFavorite(item) }, Modifier.width(if (compactHeight) 140.dp else 170.dp))
                     }
                 }
             }
@@ -1314,6 +1339,7 @@ private fun DashboardContent(
 private fun CategoryDashboardTiles(
     items: List<MediaItem>,
     favoriteCount: Int,
+    compactHeight: Boolean,
     onTab: (String) -> Unit
 ) {
     val liveCount = items.count { it.kind == MediaKind.LIVE }
@@ -1331,18 +1357,18 @@ private fun CategoryDashboardTiles(
             listOf(Color(0xFF392000), Color(0xFFFFA900)), Color(0xFFFFC342), R.drawable.ic_category_favorites)
     )
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val spacing = if (maxWidth < 600.dp) 9.dp else 12.dp
-        if (maxWidth >= 600.dp) {
+        val spacing = if (compactHeight) 7.dp else if (maxWidth < 600.dp) 9.dp else 12.dp
+        if (maxWidth >= 600.dp || (compactHeight && maxWidth >= 440.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing)) {
                 tiles.forEach { tile ->
-                    DashboardCategoryTile(tile, Modifier.weight(1f), onTab)
+                    DashboardCategoryTile(tile, Modifier.weight(1f), compactHeight, onTab)
                 }
             }
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
                 tiles.chunked(2).forEach { rowTiles ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing)) {
-                        rowTiles.forEach { tile -> DashboardCategoryTile(tile, Modifier.weight(1f), onTab) }
+                        rowTiles.forEach { tile -> DashboardCategoryTile(tile, Modifier.weight(1f), compactHeight, onTab) }
                     }
                 }
             }
@@ -1364,6 +1390,7 @@ private data class DashboardTileData(
 private fun DashboardCategoryTile(
     tile: DashboardTileData,
     modifier: Modifier = Modifier,
+    compactHeight: Boolean,
     onTab: (String) -> Unit
 ) {
     var focused by remember(tile.tab) { mutableStateOf(false) }
@@ -1372,7 +1399,7 @@ private fun DashboardCategoryTile(
     Card(
         onClick = { onTab(tile.tab) },
         modifier = modifier
-            .height(145.dp)
+            .height(if (compactHeight) 78.dp else 145.dp)
             .onFocusChanged { focused = it.isFocused }
             .shadow(
                 elevation = if (focused) 10.dp else 3.dp,
@@ -1419,8 +1446,8 @@ private fun DashboardCategoryTile(
 
             Box(
                 Modifier.align(Alignment.TopEnd)
-                    .padding(9.dp)
-                    .size(32.dp)
+                    .padding(if (compactHeight) 4.dp else 9.dp)
+                    .size(if (compactHeight) 24.dp else 32.dp)
                     .clip(CircleShape)
                     .background(Color.Black.copy(alpha = 0.38f))
                     .border(1.dp, tile.glow.copy(alpha = 0.65f), CircleShape),
@@ -1430,21 +1457,21 @@ private fun DashboardCategoryTile(
                     imageVector = tile.icon,
                     contentDescription = null,
                     tint = Color.White,
-                    modifier = Modifier.size(17.dp)
+                    modifier = Modifier.size(if (compactHeight) 13.dp else 17.dp)
                 )
             }
 
             Column(
                 modifier = Modifier.align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(horizontal = 7.dp, vertical = 10.dp),
+                    .padding(horizontal = 5.dp, vertical = if (compactHeight) 3.dp else 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Text(
                     text = tile.title,
                     color = Color.White,
-                    fontSize = 13.sp,
+                    fontSize = if (compactHeight) 10.sp else 13.sp,
                     fontWeight = FontWeight.ExtraBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1453,12 +1480,15 @@ private fun DashboardCategoryTile(
                 Text(
                     text = tile.count,
                     color = Color.White,
-                    fontSize = 10.sp,
+                    fontSize = if (compactHeight) 8.sp else 10.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
                         .background(Color.Black.copy(alpha = 0.48f))
-                        .padding(horizontal = 11.dp, vertical = 4.dp)
+                        .padding(
+                            horizontal = if (compactHeight) 7.dp else 11.dp,
+                            vertical = if (compactHeight) 1.dp else 4.dp
+                        )
                 )
             }
         }

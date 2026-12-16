@@ -64,6 +64,7 @@ import androidx.compose.material.icons.rounded.ChildCare
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Logout
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -1168,6 +1169,7 @@ private fun WajedV51Dashboard(
     val expiry = state.subscriptionExpiryDate.ifBlank { "غير متاح" }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
+        val dashboardMaxHeight = maxHeight
         WajedV51Background()
         val wideLandscape = maxWidth >= 420.dp && maxWidth > maxHeight * 1.08f
         val compactLandscape = maxHeight < 300.dp
@@ -1182,7 +1184,7 @@ private fun WajedV51Dashboard(
                 ) {
                     WajedV51Header(
                         modifier = Modifier.fillMaxWidth().height(
-                            if (compactLandscape) 56.dp else (maxHeight * 0.23f).coerceIn(76.dp, 108.dp)
+                            if (compactLandscape) 56.dp else (dashboardMaxHeight * 0.23f).coerceIn(76.dp, 108.dp)
                         ),
                         expiry = expiry,
                         compact = compactLandscape,
@@ -1213,7 +1215,7 @@ private fun WajedV51Dashboard(
                         WajedV51Tile(
                             modifier = Modifier.weight(0.22f).fillMaxHeight(),
                             title = "مباشر",
-                            icon = Icons.Outlined.Tv,
+                            icon = Icons.Rounded.Tv,
                             large = true,
                             compact = compactLandscape,
                             glow = Color(0xFFE14BFF),
@@ -1227,7 +1229,7 @@ private fun WajedV51Dashboard(
                                 WajedV51Tile(
                                     modifier = Modifier.weight(1f).fillMaxHeight(),
                                     title = "أفلام",
-                                    icon = Icons.Outlined.Movie,
+                                    icon = Icons.Rounded.Movie,
                                     compact = compactLandscape,
                                     glow = Color(0xFFE05BFF),
                                     onClick = { onTab("MOVIES") }
@@ -1235,7 +1237,7 @@ private fun WajedV51Dashboard(
                                 WajedV51Tile(
                                     modifier = Modifier.weight(1f).fillMaxHeight(),
                                     title = "مسلسلات",
-                                    icon = Icons.Outlined.Tv,
+                                    icon = Icons.Rounded.Tv,
                                     compact = compactLandscape,
                                     glow = Color(0xFFD74CFF),
                                     onClick = { onTab("SERIES") }
@@ -1245,7 +1247,7 @@ private fun WajedV51Dashboard(
                                 WajedV51Tile(
                                     modifier = Modifier.weight(1f).fillMaxHeight(),
                                     title = "المفضلة",
-                                    icon = Icons.Outlined.StarBorder,
+                                    icon = Icons.Rounded.FavoriteBorder,
                                     compact = compactLandscape,
                                     glow = Color(0xFFDA55FF),
                                     onClick = { onTab("FAVORITES") }
@@ -1274,14 +1276,14 @@ private fun WajedV51Dashboard(
                             )
                             Row(
                                 Modifier.fillMaxWidth().height(
-                                    if (compactLandscape) 42.dp else (maxHeight * 0.17f).coerceIn(58.dp, 80.dp)
+                                    if (compactLandscape) 42.dp else (dashboardMaxHeight * 0.17f).coerceIn(58.dp, 80.dp)
                                 ),
                                 horizontalArrangement = Arrangement.spacedBy(if (compactLandscape) 5.dp else 9.dp)
                             ) {
                                 WajedV51UtilityTile(
                                     modifier = Modifier.weight(1f).fillMaxHeight(),
                                     title = "الإعدادات",
-                                    icon = Icons.Outlined.Settings,
+                                    icon = Icons.Rounded.Settings,
                                     glow = Color(0xFFD58BFF),
                                     compact = compactLandscape,
                                     onClick = { onTab("SETTINGS") }
@@ -1289,7 +1291,7 @@ private fun WajedV51Dashboard(
                                 WajedV51UtilityTile(
                                     modifier = Modifier.weight(1f).fillMaxHeight(),
                                     title = "إعادة التشغيل",
-                                    icon = Icons.Outlined.Refresh,
+                                    icon = Icons.Rounded.Refresh,
                                     glow = Color(0xFFD58BFF),
                                     compact = compactLandscape,
                                     onClick = { (context as? Activity)?.recreate() }
@@ -1297,7 +1299,7 @@ private fun WajedV51Dashboard(
                                 WajedV51UtilityTile(
                                     modifier = Modifier.weight(1f).fillMaxHeight(),
                                     title = "تسجيل الخروج",
-                                    icon = Icons.Outlined.Logout,
+                                    icon = Icons.Rounded.Logout,
                                     glow = Color(0xFFFF5B9E),
                                     compact = compactLandscape,
                                     onClick = { showLogoutDialog = true }
@@ -1358,12 +1360,12 @@ private fun WajedV51Dashboard(
                         onFocusChanged = { goldenAdFocused = it }
                     )
                     Row(Modifier.fillMaxWidth().height(128.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        WajedV51Tile(Modifier.weight(1f).fillMaxHeight(), "مباشر", Icons.Outlined.Tv, large = true, glow = Color(0xFFE14BFF), onClick = { onTab("LIVE") })
-                        WajedV51Tile(Modifier.weight(1f).fillMaxHeight(), "أفلام", Icons.Outlined.Movie, glow = Color(0xFFE05BFF), onClick = { onTab("MOVIES") })
+                        WajedV51Tile(Modifier.weight(1f).fillMaxHeight(), "مباشر", Icons.Rounded.Tv, large = true, glow = Color(0xFFE14BFF), onClick = { onTab("LIVE") })
+                        WajedV51Tile(Modifier.weight(1f).fillMaxHeight(), "أفلام", Icons.Rounded.Movie, glow = Color(0xFFE05BFF), onClick = { onTab("MOVIES") })
                     }
                     Row(Modifier.fillMaxWidth().height(128.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        WajedV51Tile(Modifier.weight(1f).fillMaxHeight(), "مسلسلات", Icons.Outlined.Tv, glow = Color(0xFFD74CFF), onClick = { onTab("SERIES") })
-                        WajedV51Tile(Modifier.weight(1f).fillMaxHeight(), "المفضلة", Icons.Outlined.StarBorder, glow = Color(0xFFDA55FF), onClick = { onTab("FAVORITES") })
+                        WajedV51Tile(Modifier.weight(1f).fillMaxHeight(), "مسلسلات", Icons.Rounded.Tv, glow = Color(0xFFD74CFF), onClick = { onTab("SERIES") })
+                        WajedV51Tile(Modifier.weight(1f).fillMaxHeight(), "المفضلة", Icons.Rounded.FavoriteBorder, glow = Color(0xFFDA55FF), onClick = { onTab("FAVORITES") })
                     }
                     WajedV51Tile(
                         modifier = Modifier.fillMaxWidth().height(112.dp),
@@ -1374,9 +1376,9 @@ private fun WajedV51Dashboard(
                         onClick = { onTab("LATEST") }
                     )
                     Row(Modifier.fillMaxWidth().height(78.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        WajedV51UtilityTile(Modifier.weight(1f).fillMaxHeight(), "الإعدادات", Icons.Outlined.Settings, Color(0xFFD58BFF)) { onTab("SETTINGS") }
-                        WajedV51UtilityTile(Modifier.weight(1f).fillMaxHeight(), "إعادة التشغيل", Icons.Outlined.Refresh, Color(0xFFD58BFF)) { (context as? Activity)?.recreate() }
-                        WajedV51UtilityTile(Modifier.weight(1f).fillMaxHeight(), "تسجيل الخروج", Icons.Outlined.Logout, Color(0xFFFF5B9E)) { showLogoutDialog = true }
+                        WajedV51UtilityTile(Modifier.weight(1f).fillMaxHeight(), "الإعدادات", Icons.Rounded.Settings, Color(0xFFD58BFF)) { onTab("SETTINGS") }
+                        WajedV51UtilityTile(Modifier.weight(1f).fillMaxHeight(), "إعادة التشغيل", Icons.Rounded.Refresh, Color(0xFFD58BFF)) { (context as? Activity)?.recreate() }
+                        WajedV51UtilityTile(Modifier.weight(1f).fillMaxHeight(), "تسجيل الخروج", Icons.Rounded.Logout, Color(0xFFFF5B9E)) { showLogoutDialog = true }
                     }
                     Text(
                         "v5.1",

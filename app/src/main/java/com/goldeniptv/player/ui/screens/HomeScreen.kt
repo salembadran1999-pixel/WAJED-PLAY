@@ -5,6 +5,7 @@ import android.widget.Toast
 import android.content.Intent
 import android.net.Uri
 import android.view.ViewGroup
+import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
@@ -90,7 +91,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusGroup
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.nativeKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
@@ -104,6 +112,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -336,7 +346,6 @@ fun HomeScreen(
                             favoriteKeys = state.favoriteKeys,
                             favoriteKey = favoriteKey,
                             onFavorite = onFavorite,
-                            onSelect = onSelect,
                             onTab = onTab,
                             onNotificationsClick = { showNotifications = true },
                             onAccountClick = { onTab("ACCOUNT") },
@@ -956,7 +965,6 @@ private fun WajedLiveScreen(
     favoriteKeys: Set<String>,
     favoriteKey: (MediaItem) -> String,
     onFavorite: (MediaItem) -> Unit,
-    onSelect: (MediaItem) -> Unit,
     onTab: (String) -> Unit,
     onNotificationsClick: () -> Unit,
     onAccountClick: () -> Unit,
@@ -965,6 +973,7 @@ private fun WajedLiveScreen(
     isLoading: Boolean
 ) {
     var selectedLiveKey by remember { mutableStateOf<String?>(null) }
+    var playerFullscreen by remember { mutableStateOf(false) }
 
     LaunchedEffect(items) {
         if (items.isEmpty()) {
@@ -976,6 +985,19 @@ private fun WajedLiveScreen(
 
     val selectedItem = items.firstOrNull { liveChannelKey(it) == selectedLiveKey }
         ?: items.firstOrNull()
+
+    LaunchedEffect(selectedItem) {
+        if (selectedItem == null) playerFullscreen = false
+    }
+
+    val stepLiveChannel: (Int) -> Unit = { step ->
+        if (items.isNotEmpty()) {
+            val currentIndex = items.indexOfFirst { liveChannelKey(it) == selectedLiveKey }
+                .let { if (it < 0) 0 else it }
+            val nextIndex = (currentIndex + step).coerceIn(0, items.lastIndex)
+            selectedLiveKey = liveChannelKey(items[nextIndex])
+        }
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val liveMaxHeight = maxHeight
@@ -997,16 +1019,17 @@ private fun WajedLiveScreen(
             )
 
             if (wideLayout) {
-                // Categories LEFT, channels CENTER, selected player RIGHT.
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                // RTL order: categories RIGHT, channels CENTER, player LEFT.
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     Row(
-                        Modifier.weight(1f).fillMaxWidth(),
+                        Modifier.weight(1f).fillMaxWidth().focusGroup(),
                         horizontalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
                         WajedLiveCategoriesPanel(
                             modifier = Modifier
                                 .width(if (compact) 142.dp else 184.dp)
-                                .fillMaxHeight(),
+                                .fillMaxHeight()
+                                .focusGroup(),
                             categories = categories,
                             selectedCategory = selectedCategory,
                             totalCount = totalCount,
@@ -1016,7 +1039,8 @@ private fun WajedLiveScreen(
                         WajedLiveChannelsPanel(
                             modifier = Modifier
                                 .width(if (compact) 224.dp else 304.dp)
-                                .fillMaxHeight(),
+                                .fillMaxHeight()
+                                .focusGroup(),
                             items = items,
                             selectedItem = selectedItem,
                             epgPrograms = epgPrograms,
@@ -1028,11 +1052,13 @@ private fun WajedLiveScreen(
                             onFavorite = onFavorite
                         )
                         WajedLivePlayerPanel(
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            modifier = Modifier.weight(1f).fillMaxHeight().focusGroup(),
                             item = selectedItem,
                             epgPrograms = epgPrograms,
                             currentTimeMs = currentTimeMs,
-                            onFullscreen = { selectedItem?.let(onSelect) }
+                            isFullscreen = playerFullscreen,
+                            onFullscreenChange = { playerFullscreen = it },
+                            onChannelStep = stepLiveChannel
                         )
                     }
                 }
@@ -1042,21 +1068,26 @@ private fun WajedLiveScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     WajedLiveCategoriesHorizontal(
-                        modifier = Modifier.fillMaxWidth().height(62.dp),
+                        modifier = Modifier.fillMaxWidth().height(56.dp).focusGroup(),
                         categories = categories,
                         selectedCategory = selectedCategory,
                         totalCount = totalCount,
                         onSelect = onCategorySelect
                     )
                     WajedLivePlayerPanel(
-                        modifier = Modifier.fillMaxWidth().height(if (liveMaxHeight < 620.dp) 178.dp else 220.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(minOf(maxWidth, liveMaxHeight * 0.48f).coerceIn(170.dp, 360.dp))
+                            .focusGroup(),
                         item = selectedItem,
                         epgPrograms = epgPrograms,
                         currentTimeMs = currentTimeMs,
-                        onFullscreen = { selectedItem?.let(onSelect) }
+                        isFullscreen = playerFullscreen,
+                        onFullscreenChange = { playerFullscreen = it },
+                        onChannelStep = stepLiveChannel
                     )
                     WajedLiveChannelsPanel(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        modifier = Modifier.weight(1f).fillMaxWidth().focusGroup(),
                         items = items,
                         selectedItem = selectedItem,
                         epgPrograms = epgPrograms,
@@ -1359,15 +1390,25 @@ private fun WajedLiveCategoryCard(
     icon: ImageVector,
     onClick: () -> Unit
 ) {
+    var focused by remember(label) { mutableStateOf(false) }
     val shape = RoundedCornerShape(14.dp)
     Card(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = if (compact) 46.dp else 53.dp)
+            .onFocusChanged { focused = it.isFocused }
             .border(
-                if (selected) 1.7.dp else 1.dp,
-                if (selected) Color(0xFFE58AFF) else Color(0xFF51305F),
+                when {
+                    focused -> 2.dp
+                    selected -> 1.7.dp
+                    else -> 1.dp
+                },
+                when {
+                    focused -> Color(0xFFF2D6FF)
+                    selected -> Color(0xFFE58AFF)
+                    else -> Color(0xFF51305F)
+                },
                 shape
             ),
         shape = shape,
@@ -1413,12 +1454,18 @@ private fun WajedLiveCategoryChip(
     selected: Boolean,
     onClick: () -> Unit
 ) {
+    var focused by remember(label) { mutableStateOf(false) }
     val shape = RoundedCornerShape(20.dp)
     Card(
         onClick = onClick,
         modifier = Modifier
             .height(47.dp)
-            .border(1.dp, if (selected) Color(0xFFE58AFF) else Color(0xFF51305F), shape),
+            .onFocusChanged { focused = it.isFocused }
+            .border(
+                if (focused) 2.dp else 1.dp,
+                if (focused) Color(0xFFF2D6FF) else if (selected) Color(0xFFE58AFF) else Color(0xFF51305F),
+                shape
+            ),
         shape = shape,
         colors = CardDefaults.cardColors(
             containerColor = if (selected) Color(0xFF6816A0) else Color(0xFF171020)
@@ -1521,15 +1568,25 @@ private fun WajedLiveChannelCard(
     onClick: () -> Unit,
     onFavorite: () -> Unit
 ) {
+    var focused by remember(item.sourceKey, item.id) { mutableStateOf(false) }
     val shape = RoundedCornerShape(14.dp)
     Card(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
             .height(if (compact) 64.dp else 72.dp)
+            .onFocusChanged { focused = it.isFocused }
             .border(
-                if (selected) 1.8.dp else 1.dp,
-                if (selected) Color(0xFFE58AFF) else Color(0xFF493153),
+                when {
+                    focused -> 2.dp
+                    selected -> 1.8.dp
+                    else -> 1.dp
+                },
+                when {
+                    focused -> Color(0xFFF2D6FF)
+                    selected -> Color(0xFFE58AFF)
+                    else -> Color(0xFF493153)
+                },
                 shape
             ),
         shape = shape,
@@ -1609,7 +1666,9 @@ private fun WajedLivePlayerPanel(
     item: MediaItem?,
     epgPrograms: List<EpgProgram>,
     currentTimeMs: Long,
-    onFullscreen: () -> Unit
+    isFullscreen: Boolean,
+    onFullscreenChange: (Boolean) -> Unit,
+    onChannelStep: (Int) -> Unit
 ) {
     val shape = RoundedCornerShape(20.dp)
 
@@ -1633,6 +1692,8 @@ private fun WajedLivePlayerPanel(
     var isPlaying by remember(item.streamUrl) { mutableStateOf(false) }
     var isBuffering by remember(item.streamUrl) { mutableStateOf(true) }
     var playbackError by remember(item.streamUrl) { mutableStateOf(false) }
+    var playerFocused by remember(item.streamUrl) { mutableStateOf(false) }
+    var fullscreenControlsVisible by remember(item.streamUrl) { mutableStateOf(true) }
 
     val channelPrograms = remember(item.epgId, epgPrograms) {
         if (item.epgId.isBlank()) emptyList()
@@ -1657,6 +1718,13 @@ private fun WajedLivePlayerPanel(
         }.onFailure {
             playbackError = true
             isBuffering = false
+        }
+    }
+
+    LaunchedEffect(isFullscreen, fullscreenControlsVisible, isPlaying) {
+        if (isFullscreen && fullscreenControlsVisible && isPlaying) {
+            delay(4000)
+            fullscreenControlsVisible = false
         }
     }
 
@@ -1688,108 +1756,137 @@ private fun WajedLivePlayerPanel(
             modifier
                 .clip(shape)
                 .background(Brush.verticalGradient(listOf(Color(0xFF160D20), Color(0xFF08060E))))
-                .border(1.dp, Color(0xFF8B43A8), shape)
+                .border(1.dp, if (playerFocused) Color(0xFFE9B2FF) else Color(0xFF8B43A8), shape)
                 .padding(7.dp)
         ) {
-            Box(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color.Black)
-            ) {
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { viewContext ->
-                        PlayerView(viewContext).apply {
-                            this.player = player
-                            useController = false
-                            setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
-                            setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
-                            keepScreenOn = true
-                            layoutParams = ViewGroup.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.MATCH_PARENT
-                            )
-                        }
-                    },
-                    update = { playerView ->
-                        playerView.player = player
-                        playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
-                    }
-                )
-
-                Text(
-                    "مباشر",
-                    color = Color.White,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(10.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(Color(0xFFE91E63))
-                        .padding(horizontal = 11.dp, vertical = 5.dp)
-                )
-
-                Row(
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                // Keep the channel preview square within the available player panel.
+                val videoSize = minOf(maxWidth - 8.dp, maxHeight - 8.dp).coerceAtLeast(1.dp)
+                Box(
                     Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.Transparent, Color(0xE6000000))
-                            )
+                        .size(videoSize)
+                        .align(Alignment.Center)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.Black)
+                        .border(
+                            if (playerFocused) 2.dp else 1.dp,
+                            if (playerFocused) Color(0xFFF2D6FF) else Color(0xFF5C326F),
+                            RoundedCornerShape(14.dp)
                         )
-                        .padding(horizontal = 7.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(
-                        onClick = {
-                            if (player.isPlaying) {
-                                player.pause()
+                        .onFocusChanged { playerFocused = it.isFocused }
+                        .onPreviewKeyEvent { event ->
+                            if (event.type != KeyEventType.KeyDown) {
+                                false
                             } else {
-                                player.playWhenReady = true
-                                player.play()
+                                when (event.nativeKeyEvent.keyCode) {
+                                    AndroidKeyEvent.KEYCODE_DPAD_CENTER,
+                                    AndroidKeyEvent.KEYCODE_ENTER -> {
+                                        onFullscreenChange(true)
+                                        true
+                                    }
+                                    AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                                        if (player.isPlaying) player.pause() else player.play()
+                                        true
+                                    }
+                                    AndroidKeyEvent.KEYCODE_MEDIA_PLAY -> {
+                                        player.play()
+                                        true
+                                    }
+                                    AndroidKeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                                        player.pause()
+                                        true
+                                    }
+                                    else -> false
+                                }
+                            }
+                        }
+                        .clickable { onFullscreenChange(true) }
+                ) {
+                    AndroidView(
+                        modifier = Modifier.fillMaxSize(),
+                        factory = { viewContext ->
+                            PlayerView(viewContext).apply {
+                                this.player = if (isFullscreen) null else player
+                                useController = false
+                                setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
+                                setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                                keepScreenOn = true
+                                layoutParams = ViewGroup.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT
+                                )
                             }
                         },
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Icon(
-                            if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = if (isPlaying) "إيقاف مؤقت" else "تشغيل",
-                            tint = Color.White,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    Text(
-                        when {
-                            playbackError -> "تعذر تشغيل القناة"
-                            isBuffering -> "جارٍ الاتصال بالبث..."
-                            isPlaying -> "يعمل الآن"
-                            else -> "متوقف مؤقتاً"
-                        },
-                        color = Color.White,
-                        fontSize = 9.sp,
-                        maxLines = 1
+                        update = { playerView ->
+                            // Detach the preview surface while fullscreen owns the player.
+                            playerView.player = if (isFullscreen) null else player
+                            playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
+                        }
                     )
-                    Spacer(Modifier.weight(1f))
-                    TextButton(onClick = onFullscreen) {
-                        Text("⛶ تكبير", color = Color(0xFFE9B2FF), fontSize = 10.sp)
-                    }
-                }
 
-                if (playbackError) {
-                    TextButton(
-                        onClick = {
-                            playbackError = false
-                            isBuffering = true
-                            player.prepare()
-                            player.playWhenReady = true
-                        },
-                        modifier = Modifier.align(Alignment.Center)
+                    Text(
+                        "مباشر",
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(10.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(Color(0xFFE91E63))
+                            .padding(horizontal = 11.dp, vertical = 5.dp)
+                    )
+
+                    Row(
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000))))
+                            .padding(horizontal = 7.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("إعادة المحاولة", color = Color.White)
+                        IconButton(
+                            onClick = {
+                                if (player.isPlaying) player.pause() else player.play()
+                            },
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(
+                                if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = if (isPlaying) "إيقاف مؤقت" else "تشغيل",
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Text(
+                            when {
+                                playbackError -> "تعذر تشغيل القناة"
+                                isBuffering -> "جارٍ الاتصال بالبث..."
+                                isPlaying -> "يعمل الآن"
+                                else -> "متوقف مؤقتاً"
+                            },
+                            color = Color.White,
+                            fontSize = 9.sp,
+                            maxLines = 1
+                        )
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = { onFullscreenChange(true) }) {
+                            Text("⛶ تكبير", color = Color(0xFFE9B2FF), fontSize = 10.sp)
+                        }
+                    }
+
+                    if (playbackError) {
+                        TextButton(
+                            onClick = {
+                                playbackError = false
+                                isBuffering = true
+                                player.prepare()
+                                player.playWhenReady = true
+                            },
+                            modifier = Modifier.align(Alignment.Center)
+                        ) {
+                            Text("إعادة المحاولة", color = Color.White)
+                        }
                     }
                 }
             }
@@ -1871,6 +1968,164 @@ private fun WajedLivePlayerPanel(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+            }
+        }
+    }
+
+    if (isFullscreen) {
+        Dialog(
+            onDismissRequest = { onFullscreenChange(false) },
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false
+            )
+        ) {
+            val controlsFocusRequester = remember { FocusRequester() }
+
+            LaunchedEffect(Unit) {
+                runCatching { controlsFocusRequester.requestFocus() }
+            }
+
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black)
+                    .onPreviewKeyEvent { event ->
+                        if (event.type != KeyEventType.KeyDown) {
+                            false
+                        } else {
+                            when (event.nativeKeyEvent.keyCode) {
+                                AndroidKeyEvent.KEYCODE_BACK,
+                                AndroidKeyEvent.KEYCODE_ESCAPE -> {
+                                    onFullscreenChange(false)
+                                    true
+                                }
+                                AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                                    if (player.isPlaying) player.pause() else player.play()
+                                    fullscreenControlsVisible = true
+                                    true
+                                }
+                                AndroidKeyEvent.KEYCODE_MEDIA_PLAY -> {
+                                    player.play()
+                                    fullscreenControlsVisible = true
+                                    true
+                                }
+                                AndroidKeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                                    player.pause()
+                                    fullscreenControlsVisible = true
+                                    true
+                                }
+                                AndroidKeyEvent.KEYCODE_CHANNEL_UP,
+                                AndroidKeyEvent.KEYCODE_DPAD_UP -> {
+                                    onChannelStep(-1)
+                                    fullscreenControlsVisible = true
+                                    true
+                                }
+                                AndroidKeyEvent.KEYCODE_CHANNEL_DOWN,
+                                AndroidKeyEvent.KEYCODE_DPAD_DOWN -> {
+                                    onChannelStep(1)
+                                    fullscreenControlsVisible = true
+                                    true
+                                }
+                                AndroidKeyEvent.KEYCODE_DPAD_CENTER,
+                                AndroidKeyEvent.KEYCODE_ENTER -> {
+                                    if (!fullscreenControlsVisible) {
+                                        fullscreenControlsVisible = true
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                }
+                                else -> false
+                            }
+                        }
+                    }
+                    .clickable { fullscreenControlsVisible = !fullscreenControlsVisible }
+            ) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { viewContext ->
+                        PlayerView(viewContext).apply {
+                            this.player = player
+                            useController = false
+                            setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
+                            setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                            keepScreenOn = true
+                            layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT
+                            )
+                        }
+                    },
+                    update = { playerView ->
+                        playerView.player = player
+                        playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
+                    }
+                )
+
+                if (fullscreenControlsVisible) {
+                    Column(Modifier.fillMaxSize()) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .background(Brush.verticalGradient(listOf(Color(0xD9000000), Color.Transparent)))
+                                .padding(horizontal = 18.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                item.title,
+                                color = Color.White,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = { onFullscreenChange(false) }) {
+                                Text("تصغير", color = Color(0xFFE8B1FF))
+                            }
+                        }
+                        Spacer(Modifier.weight(1f))
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE8000000))))
+                                .padding(horizontal = 18.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    if (player.isPlaying) player.pause() else player.play()
+                                    fullscreenControlsVisible = true
+                                },
+                                modifier = Modifier
+                                    .focusRequester(controlsFocusRequester)
+                                    .size(52.dp)
+                            ) {
+                                Icon(
+                                    if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                    contentDescription = if (isPlaying) "إيقاف مؤقت" else "تشغيل",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(30.dp)
+                                )
+                            }
+                            Text(
+                                when {
+                                    playbackError -> "تعذر تشغيل القناة"
+                                    isBuffering -> "جارٍ الاتصال بالبث..."
+                                    isPlaying -> "يعمل الآن"
+                                    else -> "متوقف مؤقتاً"
+                                },
+                                color = Color.White,
+                                fontSize = 12.sp
+                            )
+                            Spacer(Modifier.weight(1f))
+                            TextButton(onClick = { onFullscreenChange(false) }) {
+                                Text("إغلاق ملء الشاشة", color = Color(0xFFE8B1FF))
+                            }
+                        }
+                    }
                 }
             }
         }

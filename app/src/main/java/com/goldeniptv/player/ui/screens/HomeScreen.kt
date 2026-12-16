@@ -978,6 +978,7 @@ private fun WajedLiveScreen(
         ?: items.firstOrNull()
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
+        val liveMaxHeight = maxHeight
         val wideLayout = maxWidth >= 760.dp && maxWidth > maxHeight * 1.08f
         val compact = maxWidth < 980.dp
 
@@ -1048,7 +1049,7 @@ private fun WajedLiveScreen(
                         onSelect = onCategorySelect
                     )
                     WajedLivePlayerPanel(
-                        modifier = Modifier.fillMaxWidth().height(if (maxHeight < 620.dp) 178.dp else 220.dp),
+                        modifier = Modifier.fillMaxWidth().height(if (liveMaxHeight < 620.dp) 178.dp else 220.dp),
                         item = selectedItem,
                         epgPrograms = epgPrograms,
                         currentTimeMs = currentTimeMs,

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.widget.Toast
 import android.content.Intent
 import android.net.Uri
+import android.view.ViewGroup
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
@@ -56,6 +57,7 @@ import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tv
@@ -78,6 +80,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -100,6 +103,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -111,6 +115,13 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import androidx.media3.common.MediaItem as Media3Item
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
 import com.goldeniptv.player.R
 import com.goldeniptv.player.data.model.CategoryOrdering
 import com.goldeniptv.player.data.model.EpgProgram
@@ -232,7 +243,7 @@ fun HomeScreen(
         val compactNavigation = !isTv && isWideWindow && maxWidth < 900.dp
         // Use a dedicated short-landscape layout; normal portrait and TV layouts stay unchanged.
         val compactDashboard = !isTv && isLandscapeWindow && maxHeight < 420.dp
-        val showPermanentSidebar = state.activeTab != "HOME" && !isCompact && (isTv || maxWidth >= 720.dp)
+        val showPermanentSidebar = state.activeTab !in setOf("HOME", "LIVE") && !isCompact && (isTv || maxWidth >= 720.dp)
         val sidebarWidth = if (maxWidth < 850.dp) 188.dp else 226.dp
 
         Box(Modifier.fillMaxSize()) {
@@ -272,7 +283,7 @@ fun HomeScreen(
                         }
                     )
             ) {
-                if (state.activeTab != "HOME") {
+                if (state.activeTab != "HOME" && state.activeTab != "LIVE") {
                     HomeTopBar(
                         title = title,
                         sourceName = state.sourceName,
@@ -312,6 +323,26 @@ fun HomeScreen(
                             onParentalClick = {
                                 if (parentalUnlocked) onLockParental() else showPinDialog = true
                             }
+                        )
+                    } else if (state.activeTab == "LIVE") {
+                        WajedLiveScreen(
+                            items = filtered,
+                            categories = categories,
+                            selectedCategory = selectedCategory,
+                            totalCount = visibleItems.size,
+                            search = search,
+                            onSearchChange = { search = it },
+                            epgPrograms = epgPrograms,
+                            favoriteKeys = state.favoriteKeys,
+                            favoriteKey = favoriteKey,
+                            onFavorite = onFavorite,
+                            onSelect = onSelect,
+                            onTab = onTab,
+                            onNotificationsClick = { showNotifications = true },
+                            onAccountClick = { onTab("ACCOUNT") },
+                            onCategorySelect = { selectedCategory = it },
+                            currentTimeMs = currentTimeMs,
+                            isLoading = state.isLoading
                         )
                     } else {
                         Column(Modifier.fillMaxSize()) {
@@ -902,6 +933,945 @@ private fun HomeTopBar(
                     fontSize = 13.sp
                 )
             )
+        }
+    }
+}
+
+
+private fun liveChannelKey(item: MediaItem): String =
+    item.sourceKey + ":" + item.id
+
+private fun formatLiveTime(epochMs: Long): String =
+    SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(epochMs))
+
+@Composable
+private fun WajedLiveScreen(
+    items: List<MediaItem>,
+    categories: List<MediaCategoryOption>,
+    selectedCategory: String,
+    totalCount: Int,
+    search: String,
+    onSearchChange: (String) -> Unit,
+    epgPrograms: List<EpgProgram>,
+    favoriteKeys: Set<String>,
+    favoriteKey: (MediaItem) -> String,
+    onFavorite: (MediaItem) -> Unit,
+    onSelect: (MediaItem) -> Unit,
+    onTab: (String) -> Unit,
+    onNotificationsClick: () -> Unit,
+    onAccountClick: () -> Unit,
+    onCategorySelect: (String) -> Unit,
+    currentTimeMs: Long,
+    isLoading: Boolean
+) {
+    var selectedLiveKey by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(items) {
+        if (items.isEmpty()) {
+            selectedLiveKey = null
+        } else if (items.none { liveChannelKey(it) == selectedLiveKey }) {
+            selectedLiveKey = liveChannelKey(items.first())
+        }
+    }
+
+    val selectedItem = items.firstOrNull { liveChannelKey(it) == selectedLiveKey }
+        ?: items.firstOrNull()
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wideLayout = maxWidth >= 760.dp && maxWidth > maxHeight * 1.08f
+        val compact = maxWidth < 980.dp
+
+        Column(
+            Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            WajedLiveTopBar(
+                search = search,
+                onSearchChange = onSearchChange,
+                onTab = onTab,
+                onNotificationsClick = onNotificationsClick,
+                onAccountClick = onAccountClick,
+                compact = compact,
+                isLoading = isLoading
+            )
+
+            if (wideLayout) {
+                // Categories LEFT, channels CENTER, selected player RIGHT.
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Row(
+                        Modifier.weight(1f).fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
+                        WajedLiveCategoriesPanel(
+                            modifier = Modifier
+                                .width(if (compact) 142.dp else 184.dp)
+                                .fillMaxHeight(),
+                            categories = categories,
+                            selectedCategory = selectedCategory,
+                            totalCount = totalCount,
+                            compact = compact,
+                            onSelect = onCategorySelect
+                        )
+                        WajedLiveChannelsPanel(
+                            modifier = Modifier
+                                .width(if (compact) 224.dp else 304.dp)
+                                .fillMaxHeight(),
+                            items = items,
+                            selectedItem = selectedItem,
+                            epgPrograms = epgPrograms,
+                            favoriteKeys = favoriteKeys,
+                            favoriteKey = favoriteKey,
+                            currentTimeMs = currentTimeMs,
+                            compact = compact,
+                            onSelect = { selectedLiveKey = liveChannelKey(it) },
+                            onFavorite = onFavorite
+                        )
+                        WajedLivePlayerPanel(
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            item = selectedItem,
+                            epgPrograms = epgPrograms,
+                            currentTimeMs = currentTimeMs,
+                            onFullscreen = { selectedItem?.let(onSelect) }
+                        )
+                    }
+                }
+            } else {
+                Column(
+                    Modifier.weight(1f).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    WajedLiveCategoriesHorizontal(
+                        modifier = Modifier.fillMaxWidth().height(62.dp),
+                        categories = categories,
+                        selectedCategory = selectedCategory,
+                        totalCount = totalCount,
+                        onSelect = onCategorySelect
+                    )
+                    WajedLivePlayerPanel(
+                        modifier = Modifier.fillMaxWidth().height(if (maxHeight < 620.dp) 178.dp else 220.dp),
+                        item = selectedItem,
+                        epgPrograms = epgPrograms,
+                        currentTimeMs = currentTimeMs,
+                        onFullscreen = { selectedItem?.let(onSelect) }
+                    )
+                    WajedLiveChannelsPanel(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        items = items,
+                        selectedItem = selectedItem,
+                        epgPrograms = epgPrograms,
+                        favoriteKeys = favoriteKeys,
+                        favoriteKey = favoriteKey,
+                        currentTimeMs = currentTimeMs,
+                        compact = true,
+                        onSelect = { selectedLiveKey = liveChannelKey(it) },
+                        onFavorite = onFavorite
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WajedLiveTopBar(
+    search: String,
+    onSearchChange: (String) -> Unit,
+    onTab: (String) -> Unit,
+    onNotificationsClick: () -> Unit,
+    onAccountClick: () -> Unit,
+    compact: Boolean,
+    isLoading: Boolean
+) {
+    val tabs = listOf(
+        Triple("LIVE", "البث المباشر", Icons.Rounded.LiveTv),
+        Triple("MOVIES", "الأفلام", Icons.Rounded.Movie),
+        Triple("SERIES", "المسلسلات", Icons.Rounded.Tv),
+        Triple("FAVORITES", "المفضلة", Icons.Rounded.Favorite),
+        Triple("LATEST", "أحدث الإضافات", Icons.Rounded.MoreHoriz)
+    )
+
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(if (compact) 58.dp else 66.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color(0xFF160A20), Color(0xFF090610), Color(0xFF160A20))
+                    )
+                )
+                .border(
+                    1.dp,
+                    Brush.horizontalGradient(listOf(Color(0xFFB94BEB), Color(0xFF392044), Color(0xFFB94BEB))),
+                    RoundedCornerShape(18.dp)
+                )
+                .padding(horizontal = if (compact) 8.dp else 13.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.width(if (compact) 126.dp else 160.dp)
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.wajed_brand_mark),
+                    contentDescription = "WAJED PLAY",
+                    modifier = Modifier.size(if (compact) 38.dp else 46.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        "WAJED PLAY",
+                        color = Color.White,
+                        fontSize = if (compact) 12.sp else 15.sp,
+                        fontWeight = FontWeight.Black,
+                        maxLines = 1
+                    )
+                    Text(
+                        "مع واجد كل شيء واحد",
+                        color = Color(0xFFBD8BD7),
+                        fontSize = 8.sp,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            Spacer(Modifier.width(7.dp))
+
+            LazyRow(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items(tabs, key = { it.first }) { tab ->
+                    WajedLiveTopTab(
+                        label = tab.second,
+                        icon = tab.third,
+                        selected = tab.first == "LIVE",
+                        compact = compact,
+                        onClick = { onTab(tab.first) }
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = search,
+                onValueChange = onSearchChange,
+                modifier = Modifier
+                    .width(if (compact) 112.dp else 166.dp)
+                    .height(48.dp),
+                singleLine = true,
+                placeholder = {
+                    Text(
+                        "ابحث عن قناة",
+                        color = Color(0xFF9F8AAE),
+                        fontSize = 9.sp,
+                        maxLines = 1
+                    )
+                },
+                textStyle = MaterialTheme.typography.bodySmall.copy(
+                    color = Color.White,
+                    fontSize = 10.sp
+                ),
+                shape = RoundedCornerShape(24.dp),
+                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    focusedBorderColor = Color(0xFFCE65FF),
+                    unfocusedBorderColor = Color(0xFF573466),
+                    focusedContainerColor = Color(0xFF100A18),
+                    unfocusedContainerColor = Color(0xFF100A18),
+                    cursorColor = Color(0xFFE5A4FF)
+                )
+            )
+
+            IconButton(onClick = onNotificationsClick, modifier = Modifier.size(38.dp)) {
+                Icon(
+                    Icons.Rounded.NotificationsNone,
+                    contentDescription = "الإشعارات",
+                    tint = Color(0xFFE6B4FF),
+                    modifier = Modifier.size(21.dp)
+                )
+            }
+            IconButton(onClick = onAccountClick, modifier = Modifier.size(38.dp)) {
+                Icon(
+                    Icons.Rounded.Person,
+                    contentDescription = "الحساب",
+                    tint = Color(0xFFE6B4FF),
+                    modifier = Modifier.size(21.dp)
+                )
+            }
+        }
+    }
+
+    if (isLoading) {
+        Text(
+            "جارٍ تحديث القنوات...",
+            color = Color(0xFFB98DD0),
+            fontSize = 9.sp,
+            modifier = Modifier.padding(start = 8.dp)
+        )
+    }
+}
+
+@Composable
+private fun WajedLiveTopTab(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    compact: Boolean,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(24.dp)
+    Card(
+        onClick = onClick,
+        modifier = Modifier
+            .height(if (compact) 37.dp else 42.dp)
+            .border(
+                1.dp,
+                if (selected) Color(0xFFE58AFF) else Color(0xFF51305F),
+                shape
+            ),
+        shape = shape,
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) Color(0xFF6816A0) else Color(0xFF120D1A)
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (selected) 5.dp else 0.dp)
+    ) {
+        Row(
+            Modifier.padding(horizontal = if (compact) 9.dp else 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = if (selected) Color.White else Color(0xFFC47CE8),
+                modifier = Modifier.size(if (compact) 15.dp else 18.dp)
+            )
+            Text(
+                label,
+                color = Color.White,
+                fontSize = if (compact) 9.sp else 10.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun WajedLiveCategoriesPanel(
+    modifier: Modifier,
+    categories: List<MediaCategoryOption>,
+    selectedCategory: String,
+    totalCount: Int,
+    compact: Boolean,
+    onSelect: (String) -> Unit
+) {
+    val shape = RoundedCornerShape(20.dp)
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        Column(
+            modifier
+                .clip(shape)
+                .background(Brush.verticalGradient(listOf(Color(0xFF1A0D24), Color(0xFF0C0812))))
+                .border(1.dp, Color(0xFF71368D), shape)
+                .padding(horizontal = if (compact) 8.dp else 11.dp, vertical = 11.dp)
+        ) {
+            Text(
+                "التصنيفات",
+                color = Color.White,
+                fontSize = if (compact) 13.sp else 16.sp,
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.padding(horizontal = 5.dp, vertical = 5.dp)
+            )
+            Spacer(Modifier.height(6.dp))
+            LazyColumn(
+                Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                item(key = "live-all") {
+                    WajedLiveCategoryCard(
+                        label = "الكل",
+                        count = totalCount,
+                        selected = selectedCategory == ALL_CATEGORIES,
+                        compact = compact,
+                        icon = Icons.Rounded.LiveTv,
+                        onClick = { onSelect(ALL_CATEGORIES) }
+                    )
+                }
+                items(categories, key = { it.key }) { category ->
+                    WajedLiveCategoryCard(
+                        label = category.label,
+                        count = category.count,
+                        selected = selectedCategory == category.key,
+                        compact = compact,
+                        icon = categoryIcon(category.label),
+                        onClick = { onSelect(category.key) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WajedLiveCategoriesHorizontal(
+    modifier: Modifier,
+    categories: List<MediaCategoryOption>,
+    selectedCategory: String,
+    totalCount: Int,
+    onSelect: (String) -> Unit
+) {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        LazyRow(
+            modifier,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            item(key = "live-all-horizontal") {
+                WajedLiveCategoryChip(
+                    label = "الكل",
+                    count = totalCount,
+                    selected = selectedCategory == ALL_CATEGORIES,
+                    onClick = { onSelect(ALL_CATEGORIES) }
+                )
+            }
+            items(categories, key = { it.key }) { category ->
+                WajedLiveCategoryChip(
+                    label = category.label,
+                    count = category.count,
+                    selected = selectedCategory == category.key,
+                    onClick = { onSelect(category.key) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WajedLiveCategoryCard(
+    label: String,
+    count: Int,
+    selected: Boolean,
+    compact: Boolean,
+    icon: ImageVector,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(14.dp)
+    Card(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = if (compact) 46.dp else 53.dp)
+            .border(
+                if (selected) 1.7.dp else 1.dp,
+                if (selected) Color(0xFFE58AFF) else Color(0xFF51305F),
+                shape
+            ),
+        shape = shape,
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) Color(0xFF67149D) else Color(0xFF171020)
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (selected) 5.dp else 0.dp)
+    ) {
+        Row(
+            Modifier.fillMaxSize().padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = Color(0xFFD88AFF),
+                modifier = Modifier.size(if (compact) 17.dp else 20.dp)
+            )
+            Text(
+                label,
+                color = Color.White,
+                fontSize = if (compact) 10.sp else 12.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                count.toString(),
+                color = if (selected) Color.White else Color(0xFFB98ACD),
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@Composable
+private fun WajedLiveCategoryChip(
+    label: String,
+    count: Int,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(20.dp)
+    Card(
+        onClick = onClick,
+        modifier = Modifier
+            .height(47.dp)
+            .border(1.dp, if (selected) Color(0xFFE58AFF) else Color(0xFF51305F), shape),
+        shape = shape,
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) Color(0xFF6816A0) else Color(0xFF171020)
+        )
+    ) {
+        Row(
+            Modifier.padding(horizontal = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Text(label, color = Color.White, fontSize = 10.sp, maxLines = 1)
+            Text(count.toString(), color = Color(0xFFD99AFF), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun WajedLiveChannelsPanel(
+    modifier: Modifier,
+    items: List<MediaItem>,
+    selectedItem: MediaItem?,
+    epgPrograms: List<EpgProgram>,
+    favoriteKeys: Set<String>,
+    favoriteKey: (MediaItem) -> String,
+    currentTimeMs: Long,
+    compact: Boolean,
+    onSelect: (MediaItem) -> Unit,
+    onFavorite: (MediaItem) -> Unit
+) {
+    val shape = RoundedCornerShape(20.dp)
+    val epgByChannel = remember(epgPrograms) { epgPrograms.groupBy { it.channelId } }
+
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        Column(
+            modifier
+                .clip(shape)
+                .background(Brush.verticalGradient(listOf(Color(0xFF160D20), Color(0xFF0A0710))))
+                .border(1.dp, Color(0xFF71368D), shape)
+                .padding(horizontal = if (compact) 8.dp else 11.dp, vertical = 11.dp)
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "القنوات",
+                    color = Color.White,
+                    fontSize = if (compact) 13.sp else 16.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    items.size.toString(),
+                    color = Color(0xFFD58AFF),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            if (items.isEmpty()) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text("لا توجد قنوات في هذا التصنيف", color = Color(0xFFB7A1C3), fontSize = 11.sp)
+                }
+            } else {
+                LazyColumn(
+                    Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(vertical = 5.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    itemsIndexed(items, key = { _, item -> liveChannelKey(item) }) { index, item ->
+                        val nowPlaying = epgByChannel[item.epgId]?.firstOrNull { program ->
+                            program.startEpochMs <= currentTimeMs &&
+                                program.endEpochMs > currentTimeMs
+                        }?.title
+                        WajedLiveChannelCard(
+                            number = index + 1,
+                            item = item,
+                            nowPlaying = nowPlaying,
+                            selected = selectedItem?.let { liveChannelKey(it) == liveChannelKey(item) } == true,
+                            isFavorite = favoriteKey(item) in favoriteKeys,
+                            compact = compact,
+                            onClick = { onSelect(item) },
+                            onFavorite = { onFavorite(item) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WajedLiveChannelCard(
+    number: Int,
+    item: MediaItem,
+    nowPlaying: String?,
+    selected: Boolean,
+    isFavorite: Boolean,
+    compact: Boolean,
+    onClick: () -> Unit,
+    onFavorite: () -> Unit
+) {
+    val shape = RoundedCornerShape(14.dp)
+    Card(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(if (compact) 64.dp else 72.dp)
+            .border(
+                if (selected) 1.8.dp else 1.dp,
+                if (selected) Color(0xFFE58AFF) else Color(0xFF493153),
+                shape
+            ),
+        shape = shape,
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) Color(0xFF43145F) else Color(0xFF17111F)
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (selected) 5.dp else 0.dp)
+    ) {
+        Row(
+            Modifier.fillMaxSize().padding(horizontal = 7.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier.size(if (compact) 42.dp else 49.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFF22202B)),
+                contentAlignment = Alignment.Center
+            ) {
+                val logo = item.logoUrl.ifBlank { item.posterUrl }
+                if (logo.isNotBlank()) {
+                    AsyncImage(
+                        model = logo,
+                        contentDescription = item.title,
+                        modifier = Modifier.fillMaxSize().padding(4.dp),
+                        contentScale = ContentScale.Fit
+                    )
+                } else {
+                    Icon(Icons.Rounded.LiveTv, contentDescription = null, tint = Color(0xFFD88AFF))
+                }
+            }
+
+            Column(
+                Modifier.weight(1f).padding(horizontal = 7.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    item.title,
+                    color = Color.White,
+                    fontSize = if (compact) 9.sp else 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    nowPlaying?.takeIf { it.isNotBlank() } ?: item.category.ifBlank { "بث مباشر" },
+                    color = Color(0xFFB99AC9),
+                    fontSize = 8.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                IconButton(onClick = onFavorite, modifier = Modifier.size(31.dp)) {
+                    Icon(
+                        if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        contentDescription = "المفضلة",
+                        tint = if (isFavorite) Color(0xFFFF2C91) else Color(0xFFB9A7C4),
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+                Text(
+                    String.format(Locale.ROOT, "%03d", number),
+                    color = Color(0xFFC78BE2),
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+@OptIn(UnstableApi::class)
+@Composable
+private fun WajedLivePlayerPanel(
+    modifier: Modifier,
+    item: MediaItem?,
+    epgPrograms: List<EpgProgram>,
+    currentTimeMs: Long,
+    onFullscreen: () -> Unit
+) {
+    val shape = RoundedCornerShape(20.dp)
+
+    if (item == null) {
+        Box(
+            modifier
+                .clip(shape)
+                .background(Color(0xFF100A17))
+                .border(1.dp, Color(0xFF71368D), shape),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("اختر قناة لبدء المشاهدة", color = Color(0xFFBD91D2), fontSize = 13.sp)
+        }
+        return
+    }
+
+    val context = LocalContext.current
+    val player = remember(item.streamUrl) {
+        ExoPlayer.Builder(context.applicationContext).build()
+    }
+    var isPlaying by remember(item.streamUrl) { mutableStateOf(false) }
+    var isBuffering by remember(item.streamUrl) { mutableStateOf(true) }
+    var playbackError by remember(item.streamUrl) { mutableStateOf(false) }
+
+    val channelPrograms = remember(item.epgId, epgPrograms) {
+        if (item.epgId.isBlank()) emptyList()
+        else epgPrograms.filter { it.channelId == item.epgId }.sortedBy { it.startEpochMs }
+    }
+    val currentProgram = channelPrograms.firstOrNull {
+        it.startEpochMs <= currentTimeMs && it.endEpochMs > currentTimeMs
+    }
+    val nextProgram = channelPrograms.firstOrNull { it.startEpochMs > currentTimeMs }
+    val progress = currentProgram?.let {
+        ((currentTimeMs - it.startEpochMs).toFloat() /
+            (it.endEpochMs - it.startEpochMs).coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
+    } ?: 0f
+
+    LaunchedEffect(player, item.streamUrl) {
+        runCatching {
+            if (item.streamUrl.isBlank()) error("Empty live stream URL")
+            player.setMediaItem(Media3Item.fromUri(item.streamUrl))
+            player.repeatMode = Player.REPEAT_MODE_OFF
+            player.prepare()
+            player.playWhenReady = true
+        }.onFailure {
+            playbackError = true
+            isBuffering = false
+        }
+    }
+
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(playing: Boolean) {
+                isPlaying = playing
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                isBuffering = playbackState == Player.STATE_BUFFERING
+                if (playbackState == Player.STATE_READY) playbackError = false
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                playbackError = true
+                isBuffering = false
+            }
+        }
+        player.addListener(listener)
+        onDispose {
+            runCatching { player.removeListener(listener) }
+            runCatching { player.release() }
+        }
+    }
+
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        Column(
+            modifier
+                .clip(shape)
+                .background(Brush.verticalGradient(listOf(Color(0xFF160D20), Color(0xFF08060E))))
+                .border(1.dp, Color(0xFF8B43A8), shape)
+                .padding(7.dp)
+        ) {
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.Black)
+            ) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { viewContext ->
+                        PlayerView(viewContext).apply {
+                            this.player = player
+                            useController = false
+                            setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
+                            setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                            keepScreenOn = true
+                            layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT
+                            )
+                        }
+                    },
+                    update = { playerView ->
+                        playerView.player = player
+                        playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
+                    }
+                )
+
+                Text(
+                    "مباشر",
+                    color = Color.White,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(10.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Color(0xFFE91E63))
+                        .padding(horizontal = 11.dp, vertical = 5.dp)
+                )
+
+                Row(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color(0xE6000000))
+                            )
+                        )
+                        .padding(horizontal = 7.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = {
+                            if (player.isPlaying) {
+                                player.pause()
+                            } else {
+                                player.playWhenReady = true
+                                player.play()
+                            }
+                        },
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Icon(
+                            if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = if (isPlaying) "إيقاف مؤقت" else "تشغيل",
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Text(
+                        when {
+                            playbackError -> "تعذر تشغيل القناة"
+                            isBuffering -> "جارٍ الاتصال بالبث..."
+                            isPlaying -> "يعمل الآن"
+                            else -> "متوقف مؤقتاً"
+                        },
+                        color = Color.White,
+                        fontSize = 9.sp,
+                        maxLines = 1
+                    )
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = onFullscreen) {
+                        Text("⛶ تكبير", color = Color(0xFFE9B2FF), fontSize = 10.sp)
+                    }
+                }
+
+                if (playbackError) {
+                    TextButton(
+                        onClick = {
+                            playbackError = false
+                            isBuffering = true
+                            player.prepare()
+                            player.playWhenReady = true
+                        },
+                        modifier = Modifier.align(Alignment.Center)
+                    ) {
+                        Text("إعادة المحاولة", color = Color.White)
+                    }
+                }
+            }
+
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            item.title,
+                            color = Color.White,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            currentProgram?.title?.takeIf { it.isNotBlank() }
+                                ?: item.category.ifBlank { "بث مباشر" },
+                            color = Color(0xFFC59AD7),
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Text(
+                        "مباشر",
+                        color = Color(0xFFFF5B9B),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                if (currentProgram != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "الآن: " + currentProgram.title,
+                            color = Color(0xFFDAC6E4),
+                            fontSize = 9.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            formatLiveTime(currentProgram.startEpochMs) + " - " +
+                                formatLiveTime(currentProgram.endEpochMs),
+                            color = Color(0xFFB98ACD),
+                            fontSize = 8.sp
+                        )
+                    }
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(3.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF382543))
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth(progress)
+                                .fillMaxHeight()
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(Color(0xFF9D22D5), Color(0xFFE66AFF))
+                                    )
+                                )
+                        )
+                    }
+                }
+
+                if (nextProgram != null) {
+                    Text(
+                        "التالي: " + nextProgram.title + " • " +
+                            formatLiveTime(nextProgram.startEpochMs),
+                        color = Color(0xFF9F8AAE),
+                        fontSize = 9.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
         }
     }
 }

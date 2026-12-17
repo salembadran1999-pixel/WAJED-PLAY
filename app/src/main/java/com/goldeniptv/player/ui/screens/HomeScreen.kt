@@ -5,8 +5,8 @@ import android.widget.Toast
 import android.content.Intent
 import android.net.Uri
 import android.view.ViewGroup
-import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -92,11 +92,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusGroup
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.nativeKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.geometry.Offset
@@ -1000,6 +999,7 @@ private fun WajedLiveScreen(
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
+        val liveMaxWidth = maxWidth
         val liveMaxHeight = maxHeight
         val wideLayout = maxWidth >= 760.dp && maxWidth > maxHeight * 1.08f
         val compact = maxWidth < 980.dp
@@ -1025,16 +1025,14 @@ private fun WajedLiveScreen(
                         Modifier.weight(1f).fillMaxWidth().focusGroup(),
                         horizontalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
-                        WajedLiveCategoriesPanel(
-                            modifier = Modifier
-                                .width(if (compact) 142.dp else 184.dp)
-                                .fillMaxHeight()
-                                .focusGroup(),
-                            categories = categories,
-                            selectedCategory = selectedCategory,
-                            totalCount = totalCount,
-                            compact = compact,
-                            onSelect = onCategorySelect
+                        WajedLivePlayerPanel(
+                            modifier = Modifier.weight(1f).fillMaxHeight().focusGroup(),
+                            item = selectedItem,
+                            epgPrograms = epgPrograms,
+                            currentTimeMs = currentTimeMs,
+                            isFullscreen = playerFullscreen,
+                            onFullscreenChange = { playerFullscreen = it },
+                            onChannelStep = stepLiveChannel
                         )
                         WajedLiveChannelsPanel(
                             modifier = Modifier
@@ -1051,14 +1049,16 @@ private fun WajedLiveScreen(
                             onSelect = { selectedLiveKey = liveChannelKey(it) },
                             onFavorite = onFavorite
                         )
-                        WajedLivePlayerPanel(
-                            modifier = Modifier.weight(1f).fillMaxHeight().focusGroup(),
-                            item = selectedItem,
-                            epgPrograms = epgPrograms,
-                            currentTimeMs = currentTimeMs,
-                            isFullscreen = playerFullscreen,
-                            onFullscreenChange = { playerFullscreen = it },
-                            onChannelStep = stepLiveChannel
+                        WajedLiveCategoriesPanel(
+                            modifier = Modifier
+                                .width(if (compact) 142.dp else 184.dp)
+                                .fillMaxHeight()
+                                .focusGroup(),
+                            categories = categories,
+                            selectedCategory = selectedCategory,
+                            totalCount = totalCount,
+                            compact = compact,
+                            onSelect = onCategorySelect
                         )
                     }
                 }
@@ -1077,7 +1077,7 @@ private fun WajedLiveScreen(
                     WajedLivePlayerPanel(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(minOf(maxWidth, liveMaxHeight * 0.48f).coerceIn(170.dp, 360.dp))
+                            .height(minOf(liveMaxWidth, liveMaxHeight * 0.48f).coerceIn(170.dp, 360.dp))
                             .focusGroup(),
                         item = selectedItem,
                         epgPrograms = epgPrograms,
@@ -1778,21 +1778,21 @@ private fun WajedLivePlayerPanel(
                             if (event.type != KeyEventType.KeyDown) {
                                 false
                             } else {
-                                when (event.nativeKeyEvent.keyCode) {
-                                    AndroidKeyEvent.KEYCODE_DPAD_CENTER,
-                                    AndroidKeyEvent.KEYCODE_ENTER -> {
+                                when (event.key) {
+                                    Key.DirectionCenter,
+                                    Key.Enter -> {
                                         onFullscreenChange(true)
                                         true
                                     }
-                                    AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                                    Key.MediaPlayPause -> {
                                         if (player.isPlaying) player.pause() else player.play()
                                         true
                                     }
-                                    AndroidKeyEvent.KEYCODE_MEDIA_PLAY -> {
+                                    Key.MediaPlay -> {
                                         player.play()
                                         true
                                     }
-                                    AndroidKeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                                    Key.MediaPause -> {
                                         player.pause()
                                         true
                                     }
@@ -1995,41 +1995,41 @@ private fun WajedLivePlayerPanel(
                         if (event.type != KeyEventType.KeyDown) {
                             false
                         } else {
-                            when (event.nativeKeyEvent.keyCode) {
-                                AndroidKeyEvent.KEYCODE_BACK,
-                                AndroidKeyEvent.KEYCODE_ESCAPE -> {
+                            when (event.key) {
+                                Key.Back,
+                                Key.Escape -> {
                                     onFullscreenChange(false)
                                     true
                                 }
-                                AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                                Key.MediaPlayPause -> {
                                     if (player.isPlaying) player.pause() else player.play()
                                     fullscreenControlsVisible = true
                                     true
                                 }
-                                AndroidKeyEvent.KEYCODE_MEDIA_PLAY -> {
+                                Key.MediaPlay -> {
                                     player.play()
                                     fullscreenControlsVisible = true
                                     true
                                 }
-                                AndroidKeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                                Key.MediaPause -> {
                                     player.pause()
                                     fullscreenControlsVisible = true
                                     true
                                 }
-                                AndroidKeyEvent.KEYCODE_CHANNEL_UP,
-                                AndroidKeyEvent.KEYCODE_DPAD_UP -> {
+                                Key.ChannelUp,
+                                Key.DirectionUp -> {
                                     onChannelStep(-1)
                                     fullscreenControlsVisible = true
                                     true
                                 }
-                                AndroidKeyEvent.KEYCODE_CHANNEL_DOWN,
-                                AndroidKeyEvent.KEYCODE_DPAD_DOWN -> {
+                                Key.ChannelDown,
+                                Key.DirectionDown -> {
                                     onChannelStep(1)
                                     fullscreenControlsVisible = true
                                     true
                                 }
-                                AndroidKeyEvent.KEYCODE_DPAD_CENTER,
-                                AndroidKeyEvent.KEYCODE_ENTER -> {
+                                Key.DirectionCenter,
+                                Key.Enter -> {
                                     if (!fullscreenControlsVisible) {
                                         fullscreenControlsVisible = true
                                         true

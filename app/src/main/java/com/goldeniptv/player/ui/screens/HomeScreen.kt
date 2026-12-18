@@ -283,6 +283,7 @@ fun HomeScreen(
                             onSelect = onSelect,
                             onFavorite = onFavorite,
                             onLogout = onLogout,
+                            onTab = onTab,
                             currentTimeMs = currentTimeMs
                         )
                     } else {
@@ -709,6 +710,7 @@ private fun DashboardContent(
     onSelect: (MediaItem) -> Unit,
     onFavorite: (MediaItem) -> Unit,
     onLogout: () -> Unit,
+    onTab: (String) -> Unit,
     currentTimeMs: Long
 ) {
     var showLogoutDialog by remember { mutableStateOf(false) }

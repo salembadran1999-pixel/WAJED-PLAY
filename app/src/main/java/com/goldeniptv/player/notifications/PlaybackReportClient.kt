@@ -9,6 +9,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
+import org.json.JSONArray
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.MediaType.Companion.toMediaType
@@ -23,48 +27,83 @@ internal object PlaybackReportClient {
     private const val TAG = "WAJED_PLAYBACK_REPORT"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
-    private var lastAttemptAt = -1L
+    private val lastAttemptAt = mutableMapOf<Int, Long>()
     private val http = OkHttpClient.Builder()
         .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(5, TimeUnit.SECONDS)
         .callTimeout(10, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(false)
         .followRedirects(false)
         .followSslRedirects(false)
         .build()
 
+
+    data class Route(val id: Int, val base: String)
+
     fun send(context: Context, hostId: Int, success: Boolean, errorType: String? = null) {
-        if (hostId <= 0) return
         val app = context.applicationContext
-        val observedAt = SystemClock.elapsedRealtime()
-        scope.launch {
+        scope.launch { submit(app, hostId, success, errorType) }
+    }
+
+    suspend fun submit(context: Context, hostId: Int, success: Boolean, errorType: String?): Route? =
+        withContext(Dispatchers.IO) {
+            val observed = SystemClock.elapsedRealtime()
             mutex.withLock {
                 try {
-                    // Ignore old queued evidence; avoid exceeding the API's five-second cooldown.
-                    val now = SystemClock.elapsedRealtime()
-                    if (now - observedAt > 5_000L) return@withLock
-                    if (lastAttemptAt >= 0L && now - lastAttemptAt < 6_000L) return@withLock
-                    val token = CredentialVault(app).readDeviceAuthToken() ?: return@withLock
-                    if (!token.matches(Regex("^[a-f0-9]{64}$"))) return@withLock
-                    val body = JSONObject()
-                        .put("host_id", hostId)
+                    val last = lastAttemptAt[hostId]
+                    if (last != null) {
+                        val wait = 6000L - (SystemClock.elapsedRealtime() - last)
+                        if (wait > 0 && success) return@withLock null
+                        if (wait > 0) delay(wait)
+                    }
+                    if (SystemClock.elapsedRealtime() - observed > 12000L) return@withLock null
+                    val token = CredentialVault(context.applicationContext).readDeviceAuthToken()
+                        ?: return@withLock null
+                    if (!token.matches(Regex("^[a-f0-9]{64}$"))) return@withLock null
+                    val body = JSONObject().put("host_id", hostId).put("check_type", "playback")
                         .put("result", if (success) "success" else "failure")
-                        .put("check_type", "playback")
                     if (!success && errorType != null) body.put("error_type", errorType)
                     val request = Request.Builder()
                         .url(BuildConfig.GOLDEN_PANEL_API.substringBeforeLast('/') + "/report-connection.php")
                         .header("Authorization", "Bearer $token")
-                        .header("Accept", "application/json")
-                        .post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
-                        .build()
-                    lastAttemptAt = now
+                        .post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType())).build()
+                    lastAttemptAt[hostId] = SystemClock.elapsedRealtime()
                     http.newCall(request).execute().use { response ->
                         Log.d(TAG, "Playback report HTTP " + response.code)
+                        if (success || response.code != 201) return@use null
+                        val json = JSONObject(response.body?.string().orEmpty())
+                        val routing = json.optJSONObject("host_routing") ?: return@use null
+                        if (json.opt("ok") != true || routing.opt("failover") != true ||
+                            routing.optString("reason").contains("shadow", true)) return@use null
+                        val selected = routing.optJSONObject("selected_host") ?: return@use null
+                        val id = selected.optInt("id")
+                        if (id <= 0 || id == hostId) return@use null
+                        Route(id, selected.getString("base_url"))
                     }
-                } catch (_: Exception) {
-                    // Never log tokens, URLs, credentials or response bodies.
-                    Log.d(TAG, "Playback report unavailable")
-                }
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { Log.d(TAG, "Report unavailable"); null }
             }
         }
+
+    suspend fun verifiedUrl(context: Context, current: Int, route: Route, sourceKey: String,
+                            stream: String): String? = withContext(Dispatchers.IO) {
+        try {
+            val vault = CredentialVault(context.applicationContext)
+            val profile = vault.readProfiles().firstOrNull { it.id == vault.activeProfileId() }
+                ?: return@withContext null
+            val base = sourceKey.substringBefore('|')
+            if (sourceKey != "$base|${profile.username}" || profile.activationCode.isBlank()) return@withContext null
+            val body = JSONObject().put("username", profile.username).put("password", profile.password)
+                .put("activation_code", profile.activationCode).put("excluded_host_ids", JSONArray().put(current))
+            val req = Request.Builder().url(BuildConfig.GOLDEN_PANEL_API + "?route=resolve")
+                .post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType())).build()
+            http.newCall(req).execute().use { response ->
+                if (!response.isSuccessful) return@use null
+                val result = JSONObject(response.body?.string().orEmpty())
+                LiveRoute.target(result.opt("ok") == true, current, route.id, result.optInt("host_id"),
+                    route.base, result.getString("server_url"), base, stream)
+            }
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { null }
     }
 }

@@ -1,6 +1,12 @@
 package com.goldeniptv.player.ui.screens
 
 import android.app.Activity
+import android.widget.Toast
+import androidx.compose.runtime.rememberCoroutineScope
+import com.goldeniptv.player.BuildConfig
+import com.goldeniptv.player.notifications.LiveRoute
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.Intent
@@ -207,39 +213,107 @@ fun PlayerScreen(
     // must not be used as evidence for this device's network.
     val localPlayer = playback.localPlayer
     val evidence = remember(localPlayer, item.streamUrl, reportingHostId) { PlaybackEvidence() }
-    DisposableEffect(localPlayer, reportingHostId, evidence) {
+    val pilot = remember(localPlayer, reportingHostId) {
+        item.kind == MediaKind.LIVE && reportingHostId != null && LiveRoute.pilot(
+            BuildConfig.DEBUG, context.getSharedPreferences("golden_fcm_registration", Context.MODE_PRIVATE)
+                .getString("device_id", null)
+        )
+    }
+    val route = remember(evidence) { LiveRoute() }
+    val scope = rememberCoroutineScope()
+    var activeHost by remember(evidence) { mutableStateOf(reportingHostId) }
+    var recovery by remember(evidence) { mutableStateOf<Job?>(null) }
+    var busy by remember(evidence) { mutableStateOf(false) }
+    var generation by remember(evidence) { mutableStateOf(0) }
+    fun notifyRoute(ar: String, en: String) {
+        Toast.makeText(context, if (java.util.Locale.getDefault().language == "ar") ar else en,
+            Toast.LENGTH_SHORT).show()
+    }
+    fun restart(url: String, id: Int) {
+        activeHost = id
+        evidence.reset()
+        playbackError = false
+        busy = false
+        val builder = Media3Item.Builder().setUri(url)
+        mimeTypeFor(item.extension, url)?.let(builder::setMimeType)
+        player.setMediaItem(builder.build())
+        player.prepare()
+        player.playWhenReady = true
+    }
+    fun restoreOriginal() {
+        val original = reportingHostId ?: return
+        if (!route.restore()) return
+        notifyRoute("تعذر تشغيل البديل، بنرجع للسيرفر الأصلي", "Backup unavailable. Retrying original server.")
+        restart(item.streamUrl, original)
+    }
+    DisposableEffect(localPlayer, evidence) {
         val listener = object : Player.Listener {
-            override fun onRenderedFirstFrame() {
-                evidence.renderedFrame()
-            }
-
+            override fun onRenderedFirstFrame() { evidence.renderedFrame() }
             override fun onPlayerError(error: PlaybackException) {
                 evidence.reset()
+                val host = activeHost ?: return
                 val reason = when (error.errorCode) {
-                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED -> "network_connection_failed"
-                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> "network_timeout"
-                    else -> null // A decoder, entitlement or media-item error is not proof of a host outage.
+                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED -> "network_unavailable"
+                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> "connection_timeout"
+                    else -> null
                 }
-                if (reason != null && reportingHostId != null && localPlayer.playWhenReady) {
-                    PlaybackReportClient.send(context, reportingHostId, false, reason)
+                if (!localPlayer.playWhenReady) return
+                if (!pilot || host != reportingHostId) {
+                    if (reason != null) PlaybackReportClient.send(context, host, false, reason)
+                    if (pilot && host != reportingHostId) {
+                        recovery?.cancel()
+                        recovery = scope.launch {
+                            delay(100)
+                            if (localPlayer.playWhenReady && player.deviceInfo.playbackType == 0) restoreOriginal()
+                        }
+                    }
+                    return
+                }
+                if (reason == null || busy) return
+                busy = true
+                generation++
+                val ticket = generation
+                recovery = scope.launch {
+                    try {
+                        val decision = PlaybackReportClient.submit(context, host, false, reason)
+                        val target = decision?.let {
+                            PlaybackReportClient.verifiedUrl(context, host, it, item.sourceKey, item.streamUrl)
+                        }
+                        if (ticket != generation || !localPlayer.playWhenReady || localPlayer.playerError == null ||
+                            player.deviceInfo.playbackType != 0 || !view.isAttachedToWindow) return@launch
+                        if (decision != null && target != null && route.begin()) {
+                            notifyRoute("جاري اختبار السيرفر الاحتياطي", "Testing backup server")
+                            restart(target, decision.id)
+                        } else if (route.retry()) {
+                            restart(item.streamUrl, host)
+                        }
+                    } finally {
+                        if (ticket == generation) busy = false
+                    }
                 }
             }
         }
         localPlayer.addListener(listener)
-        onDispose { runCatching { localPlayer.removeListener(listener) } }
+        onDispose {
+            generation++
+            recovery?.cancel()
+            runCatching { localPlayer.removeListener(listener) }
+        }
     }
 
-    LaunchedEffect(localPlayer, reportingHostId, evidence) {
-        if (reportingHostId == null) return@LaunchedEffect
+    LaunchedEffect(localPlayer, activeHost, evidence) {
+        val id = activeHost ?: return@LaunchedEffect
+        val started = android.os.SystemClock.elapsedRealtime()
         while (isActive) {
             delay(1_000L)
-            if (evidence.sample(
-                    android.os.SystemClock.elapsedRealtime(),
-                    localPlayer.isPlaying,
-                    localPlayer.currentPosition
-                )
-            ) {
-                PlaybackReportClient.send(context, reportingHostId, true)
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (player.deviceInfo.playbackType != 0) continue
+            if (evidence.sample(now, localPlayer.isPlaying, localPlayer.currentPosition)) {
+                if (route.proof()) notifyRoute("تم تشغيل القناة على السيرفر الاحتياطي", "Channel playing on backup server")
+                PlaybackReportClient.send(context, id, true)
+            } else if (route.waiting() && now - started >= 20_000L && localPlayer.playWhenReady) {
+                restoreOriginal()
+                return@LaunchedEffect
             }
         }
     }
@@ -407,7 +481,7 @@ fun PlayerScreen(
                 }
             )
 
-            if (isBuffering && !playbackError) {
+            if (busy || (isBuffering && !playbackError)) {
                 CircularProgressIndicator(
                     modifier = Modifier.align(Alignment.Center).size(42.dp),
                     color = PlayerGold,
@@ -557,7 +631,7 @@ fun PlayerScreen(
                 }
             }
 
-            if (playbackError) {
+            if (playbackError && !busy) {
                 Column(
                     modifier = Modifier.align(Alignment.Center).background(Color(0xEE14161C), RoundedCornerShape(16.dp)).padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally

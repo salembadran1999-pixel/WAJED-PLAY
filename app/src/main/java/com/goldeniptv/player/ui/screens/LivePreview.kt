@@ -1,0 +1,145 @@
+package com.goldeniptv.player.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.MediaItem as PlayerMediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import coil.compose.AsyncImage
+import com.goldeniptv.player.data.model.MediaItem
+import com.goldeniptv.player.data.model.EpgProgram
+
+private val Panel = Color(0xFF181020)
+private val Violet = Color(0xFFCB83FA)
+private val Orange = Color(0xFFFF8A00)
+
+@Composable
+internal fun LiveBrowser(
+    channels: List<MediaItem>,
+    epgByChannel: Map<String, List<EpgProgram>>,
+    now: Long,
+    favorites: Set<String>,
+    favoriteKey: (MediaItem) -> String,
+    onFavorite: (MediaItem) -> Unit,
+    onFullScreen: (MediaItem) -> Unit
+) {
+    var selected by remember { mutableStateOf<String?>(null) }
+    fun key(item: MediaItem) = "${item.sourceKey}:${item.id}"
+    val channel = channels.firstOrNull { key(it) == selected }
+    fun current(item: MediaItem) = epgByChannel[item.epgId].orEmpty().firstOrNull { it.startEpochMs <= now && it.endEpochMs > now }
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(Modifier.weight(.44f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp),
+            contentPadding = PaddingValues(bottom = 8.dp)) {
+            items(channels, key = { key(it) }) { item ->
+                var focused by remember { mutableStateOf(false) }
+                val active = key(item) == selected
+                Card(onClick = { if (active) { selected = null; onFullScreen(item) } else selected = key(item) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp).onFocusChanged { focused = it.isFocused },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = if (active) Color(0xFF352044) else Panel),
+                    border = androidx.compose.foundation.BorderStroke(if (focused) 2.dp else 1.dp,
+                        if (focused) Color.White else if (active) Violet else Color(0xFF382941))) {
+                    Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (item.logoUrl.isNotBlank()) AsyncImage(item.logoUrl, null, Modifier.size(34.dp), contentScale = ContentScale.Fit)
+                        else Icon(Icons.Rounded.LiveTv, null, tint = Violet, modifier = Modifier.size(28.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(item.title, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
+                            Text(current(item)?.title ?: item.category, color = Color(0xFFB9ADCA), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 10.sp)
+                        }
+                        if (favoriteKey(item) in favorites) Icon(Icons.Rounded.Favorite, null, tint = Violet, modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+        }
+        Column(Modifier.weight(.56f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(15.dp))
+                .background(Color.Black).border(1.dp, Color(0xFF4B345C), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
+                if (channel != null && channel.streamUrl.isNotBlank()) StreamPreview(channel)
+                else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Rounded.LiveTv, null, tint = Violet, modifier = Modifier.size(40.dp))
+                    Text("اختر قناة للمعاينة", color = Color.White, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            if (channel != null) {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(Panel).padding(12.dp)) {
+                    Text(channel.title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(current(channel)?.title ?: "لا توجد معلومات للبرنامج الحالي", color = Violet, fontSize = 12.sp, maxLines = 2)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Button(onClick = { selected = null; onFullScreen(channel) }, modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(containerColor = Orange, contentColor = Color.Black)) {
+                            Icon(Icons.Rounded.Fullscreen, null); Spacer(Modifier.width(4.dp)); Text("ملء الشاشة", maxLines = 1)
+                        }
+                        IconButton(onClick = { onFavorite(channel) }) {
+                            Icon(if (favoriteKey(channel) in favorites) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                "المفضلة", tint = Violet)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(UnstableApi::class)
+@Composable
+private fun StreamPreview(channel: MediaItem) {
+    val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    val player = remember(channel.streamUrl) { ExoPlayer.Builder(context).build() }
+    var failed by remember(player) { mutableStateOf(false) }
+    var buffering by remember(player) { mutableStateOf(true) }
+    DisposableEffect(player, owner) {
+        val listener = object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) { failed = true; buffering = false }
+            override fun onPlaybackStateChanged(playbackState: Int) { buffering = playbackState == Player.STATE_BUFFERING }
+        }
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> player.play()
+                Lifecycle.Event.ON_STOP -> player.pause()
+                else -> Unit
+            }
+        }
+        player.addListener(listener)
+        player.setMediaItem(PlayerMediaItem.fromUri(channel.streamUrl))
+        player.volume = 0f
+        player.prepare()
+        if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) player.play()
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer); player.removeListener(listener); player.release() }
+    }
+    AndroidView(factory = { PlayerView(it).apply { useController = false; isFocusable = false; isFocusableInTouchMode = false } },
+        update = { it.player = player }, modifier = Modifier.fillMaxSize())
+    if (failed) Box(Modifier.fillMaxSize().background(Color(0xEE100719)), contentAlignment = Alignment.Center) {
+        Text("تعذرت المعاينة • جرّب ملء الشاشة", color = Color.White)
+    } else if (buffering) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(color = Violet, modifier = Modifier.size(32.dp))
+    }
+}

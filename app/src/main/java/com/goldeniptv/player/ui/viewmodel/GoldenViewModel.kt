@@ -11,6 +11,7 @@ import com.goldeniptv.player.core.backup.GoldenBackupPayload
 import com.goldeniptv.player.data.model.EpgProgram
 import com.goldeniptv.player.data.model.MediaItem
 import com.goldeniptv.player.data.model.MediaKind
+import com.goldeniptv.player.data.model.MediaRecency
 import com.goldeniptv.player.data.model.SavedSource
 import com.goldeniptv.player.data.model.UserProfile
 import com.goldeniptv.player.data.model.WatchHistoryEntry
@@ -837,6 +838,9 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
             "LIVE" -> state.items.filter { it.kind == MediaKind.LIVE }
             "MOVIES" -> state.items.filter { it.kind == MediaKind.MOVIE }
             "SERIES" -> state.items.filter { it.kind == MediaKind.SERIES }
+            "LATEST" -> MediaRecency.newestFirst(state.items.filter {
+                it.kind in setOf(MediaKind.MOVIE, MediaKind.SERIES) && it.catalogueTimestampMs > 0L
+            })
             // Favorites are read directly from Room; never hash/scan the full catalogue here.
             "FAVORITES" -> state.favoriteItems
             else -> emptyList()

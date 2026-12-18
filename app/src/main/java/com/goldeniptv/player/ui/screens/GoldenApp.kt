@@ -26,14 +26,15 @@ fun GoldenApp(viewModel: GoldenViewModel) {
     val context = LocalContext.current
     var showExitDialog by rememberSaveable { mutableStateOf(false) }
     var showLoginForNewProfile by rememberSaveable { mutableStateOf(false) }
+    var manualLogin by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state.connected) {
-        if (state.connected) showLoginForNewProfile = false
+        if (state.connected) { showLoginForNewProfile = false; manualLogin = false }
     }
 
     // When a newly created/selected profile is on the credential screen,
     // Android Back must return to the profile chooser instead of trapping the user.
-    BackHandler(enabled = !state.connected && showLoginForNewProfile) {
-        showLoginForNewProfile = false
+    BackHandler(enabled = !state.connected && !state.isLoading && (showLoginForNewProfile || manualLogin)) {
+        if (manualLogin) manualLogin = false else showLoginForNewProfile = false
     }
 
     BackHandler(enabled = state.connected) {
@@ -162,16 +163,18 @@ fun GoldenApp(viewModel: GoldenViewModel) {
             },
             onUpdateAvatar = viewModel::updateProfileAvatar
         )
-        else -> LoginScreen(
+        manualLogin -> LoginScreen(
             isLoading = state.isLoading,
             error = state.error,
             loadingMessage = state.loadingMessage,
-            onBack = if (showLoginForNewProfile) {
-                { showLoginForNewProfile = false }
-            } else {
-                null
-            },
+            onBack = { manualLogin = false },
             onConnectGolden = viewModel::connectGolden
+        )
+        else -> ActivationScreen(
+            onManual = { manualLogin = true },
+            onBack = if (showLoginForNewProfile) ({ showLoginForNewProfile = false }) else null,
+            onApproved = viewModel::connectGolden,
+            error = state.error
         )
     }
 

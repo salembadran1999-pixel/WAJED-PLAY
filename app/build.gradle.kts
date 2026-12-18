@@ -14,8 +14,8 @@ android {
         applicationId = "com.wajedplay.player"
         minSdk = 24
         targetSdk = 36
-        versionCode = 15
-        versionName = "0.9.2"
+        versionCode = 16
+        versionName = "0.9.3-ui-preview"
         buildConfigField(
             "String",
             "GOLDEN_PANEL_API",
@@ -31,6 +31,11 @@ android {
             "GOLDEN_DEVICE_REGISTER_API",
             "\"https://goldenrq.xyz/golden-host-manager/api/register-device-v2.php\""
         )
+        val enrollmentUrl = providers.gradleProperty("wajedEnrollmentUrl").orElse("").get()
+        require(enrollmentUrl.isBlank() || (enrollmentUrl.startsWith("https://") && enrollmentUrl.none { it == '"' || it == '\\' || it.isISOControl() })) {
+            "wajedEnrollmentUrl must be a valid HTTPS URL"
+        }
+        buildConfigField("String", "WAJED_ENROLLMENT_URL", "\"$enrollmentUrl\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
     }
@@ -128,6 +133,7 @@ dependencies {
     implementation("androidx.media3:media3-cast:1.11.1")
 
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.google.zxing:core:3.5.3")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 

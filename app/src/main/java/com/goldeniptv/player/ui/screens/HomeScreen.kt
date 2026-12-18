@@ -226,6 +226,22 @@ fun HomeScreen(
                     if (parentalUnlocked) onLockParental() else showPinDialog = true
                 }) else null
             )
+        } else if (categoryTileVisible) {
+            WajedCatalogBrowser(
+                tab = state.activeTab,
+                library = visibleItems,
+                epg = epgPrograms,
+                now = currentTimeMs,
+                favorites = state.favoriteKeys,
+                favoriteKey = favoriteKey,
+                onTab = onTab,
+                onSelect = onSelect,
+                onFavorite = onFavorite,
+                onNotifications = { showNotifications = true },
+                onParental = if (parentalEnabled) ({
+                    if (parentalUnlocked) onLockParental() else showPinDialog = true
+                }) else null
+            )
         } else Row(Modifier.fillMaxSize()) {
             if (!isCompact) {
                 PrimaryNavigation(

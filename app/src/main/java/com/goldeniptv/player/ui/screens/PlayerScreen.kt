@@ -46,6 +46,8 @@ import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.ScreenShare
 import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -91,6 +93,7 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -129,6 +132,8 @@ fun PlayerScreen(
     val player = playback.player
 
     var playbackError by remember(item.streamUrl) { mutableStateOf(false) }
+    var muted by remember(player) { mutableStateOf(false) }
+    var audioWarning by remember(player) { mutableStateOf<String?>(null) }
     var resizeMode by remember(item.streamUrl) { mutableStateOf(preferences.resizeMode) }
     var resizeMenuExpanded by remember { mutableStateOf(false) }
     var fullscreen by remember { mutableStateOf(true) }
@@ -201,9 +206,12 @@ fun PlayerScreen(
         player.repeatMode = Player.REPEAT_MODE_OFF
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setPreferredAudioLanguage(preferences.audioLanguage.ifBlank { null })
+            .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
             .setPreferredTextLanguage(preferences.subtitleLanguage.ifBlank { null })
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !preferences.subtitlesEnabled)
             .build()
+        if (player.deviceInfo.playbackType == 0 && player.isCommandAvailable(Player.COMMAND_SET_VOLUME)) player.volume = 1f
+        muted = false
         if (resumePositionMs > 5_000L) player.seekTo(resumePositionMs)
         player.playWhenReady = !showResumePrompt
         player.prepare()
@@ -324,12 +332,15 @@ fun PlayerScreen(
                 playbackError = true
                 controlsVisible = true
             }
+            override fun onTracksChanged(tracks: Tracks) { audioWarning = currentAudioWarning(player) }
+            override fun onVolumeChanged(volume: Float) { muted = volume <= 0.001f }
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
                 if (!playing) controlsVisible = true
             }
             override fun onPlaybackStateChanged(playbackState: Int) {
                 isBuffering = playbackState == Player.STATE_BUFFERING
+                audioWarning = currentAudioWarning(player)
                 if (playbackState == Player.STATE_READY) {
                     playbackError = false
                     autoPlayCancelled = false
@@ -504,10 +515,18 @@ fun PlayerScreen(
                         Column(Modifier.weight(1f)) {
                             Text(item.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
                             Text(item.category, color = Color(0xFFB8BBC3), fontSize = 10.sp, maxLines = 1)
+                            if (audioWarning != null) Text(audioWarning.orEmpty(), color = Color(0xFFFFC07B), fontSize = 11.sp, maxLines = 2)
                         }
                         if (playback.castEnabled) MediaRouteButton(modifier = Modifier.size(42.dp))
                         IconButton(onClick = { showTrackDialog(context, player, C.TRACK_TYPE_TEXT, context.getString(R.string.subtitles)) }) {
                             Icon(Icons.Rounded.Subtitles, contentDescription = stringResource(R.string.subtitles), tint = PlayerGold)
+                        }
+                        IconButton(
+                            enabled = player.isCommandAvailable(Player.COMMAND_SET_VOLUME),
+                            onClick = { val next = !muted; player.volume = if (next) 0f else 1f; muted = next }
+                        ) {
+                            Icon(if (muted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
+                                contentDescription = if (muted) "تشغيل الصوت" else "كتم الصوت", tint = PlayerGold)
                         }
                         IconButton(onClick = { showTrackDialog(context, player, C.TRACK_TYPE_AUDIO, context.getString(R.string.audio_track)) }) {
                             Icon(Icons.Rounded.GraphicEq, contentDescription = stringResource(R.string.audio_track), tint = PlayerGold)
@@ -799,7 +818,7 @@ fun PlayerScreen(
 private fun createPlayback(context: Context): PlaybackBundle {
     return try {
         val appContext = context.applicationContext
-        val localPlayer = ExoPlayer.Builder(appContext).build()
+        val localPlayer = createWajedLocalPlayer(appContext)
         val remotePlayer = try {
             RemoteCastPlayer.Builder(appContext).build()
         } catch (error: Exception) {
@@ -824,7 +843,7 @@ private fun createPlayback(context: Context): PlaybackBundle {
             }
         )
     } catch (_: Exception) {
-        val localPlayer = ExoPlayer.Builder(context.applicationContext).build()
+        val localPlayer = createWajedLocalPlayer(context.applicationContext)
         PlaybackBundle(player = localPlayer, localPlayer = localPlayer, castEnabled = false, release = { localPlayer.release() })
     }
 }
@@ -849,7 +868,7 @@ private fun resizeModeToMedia3(value: String): Int = when (value) {
 }
 
 @OptIn(UnstableApi::class)
-private fun mimeTypeFor(extension: String, url: String): String? {
+internal fun mimeTypeFor(extension: String, url: String): String? {
     val ext = extension.lowercase().ifBlank { url.substringBefore('?').substringAfterLast('.', "").lowercase() }
     return when (ext) {
         "m3u8" -> MimeTypes.APPLICATION_M3U8

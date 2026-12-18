@@ -28,12 +28,14 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.MediaItem as PlayerMediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import com.goldeniptv.player.data.model.MediaItem
 import com.goldeniptv.player.data.model.EpgProgram
+import com.goldeniptv.player.core.settings.PlayerPreferences
 
 private val Panel = Color(0xFF181020)
 private val Violet = Color(0xFFCB83FA)
@@ -107,18 +109,30 @@ internal fun LiveBrowser(
     }
 }
 
+/** Lets the catalogue stop the inline decoder before opening the full player. */
+internal class PreviewSlot {
+    var player: ExoPlayer? = null
+    fun stop() { player?.stop() }
+}
+
 @OptIn(UnstableApi::class)
 @Composable
-private fun StreamPreview(channel: MediaItem) {
+internal fun StreamPreview(channel: MediaItem, muted: Boolean = false, slot: PreviewSlot? = null) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
-    val player = remember(channel.streamUrl) { ExoPlayer.Builder(context).build() }
+    val player = remember(channel.streamUrl) { createWajedLocalPlayer(context) }
     var failed by remember(player) { mutableStateOf(false) }
     var buffering by remember(player) { mutableStateOf(true) }
-    DisposableEffect(player, owner) {
+    var audioWarning by remember(player) { mutableStateOf<String?>(null) }
+    LaunchedEffect(player, muted) { player.volume = if (muted) 0f else 1f }
+    DisposableEffect(player, owner, slot) {
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) { failed = true; buffering = false }
-            override fun onPlaybackStateChanged(playbackState: Int) { buffering = playbackState == Player.STATE_BUFFERING }
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                buffering = playbackState == Player.STATE_BUFFERING
+                audioWarning = currentAudioWarning(player)
+            }
+            override fun onTracksChanged(tracks: Tracks) { audioWarning = currentAudioWarning(player) }
         }
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -127,13 +141,26 @@ private fun StreamPreview(channel: MediaItem) {
                 else -> Unit
             }
         }
+        slot?.player = player
         player.addListener(listener)
-        player.setMediaItem(PlayerMediaItem.fromUri(channel.streamUrl))
-        player.volume = 0f
+        val media = PlayerMediaItem.Builder().setUri(channel.streamUrl)
+        mimeTypeFor(channel.extension, channel.streamUrl)?.let(media::setMimeType)
+        player.setMediaItem(media.build())
+        val prefs = PlayerPreferences.read(context)
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setPreferredAudioLanguage(prefs.audioLanguage.ifBlank { null })
+            .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_AUDIO, false)
+            .build()
+        player.volume = if (muted) 0f else 1f
         player.prepare()
         if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) player.play()
         owner.lifecycle.addObserver(observer)
-        onDispose { owner.lifecycle.removeObserver(observer); player.removeListener(listener); player.release() }
+        onDispose {
+            owner.lifecycle.removeObserver(observer)
+            player.removeListener(listener)
+            if (slot != null && slot.player === player) slot.player = null
+            player.release()
+        }
     }
     AndroidView(factory = { PlayerView(it).apply { useController = false; isFocusable = false; isFocusableInTouchMode = false } },
         update = { it.player = player }, modifier = Modifier.fillMaxSize())
@@ -141,5 +168,10 @@ private fun StreamPreview(channel: MediaItem) {
         Text("تعذرت المعاينة • جرّب ملء الشاشة", color = Color.White)
     } else if (buffering) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         CircularProgressIndicator(color = Violet, modifier = Modifier.size(32.dp))
+    } else if (audioWarning != null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            Text(audioWarning.orEmpty(), color = Color.White, fontSize = 11.sp,
+                modifier = Modifier.background(Color(0xCC000000)).padding(6.dp))
+        }
     }
 }

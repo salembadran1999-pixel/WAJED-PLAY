@@ -313,4 +313,19 @@ class CredentialVault(context: Context) {
         )
         return generator.generateKey()
     }
-}
+
+    /** Stores the server-issued device bearer token encrypted with the Android Keystore key. */
+    fun saveDeviceAuthToken(token: String) {
+        require(token.matches(Regex("^[a-f0-9]{64}$"))) { "Invalid device token" }
+        saveEncrypted("device_auth_token", token)
+    }
+
+    fun readDeviceAuthToken(): String? = runCatching {
+        preferences.getString("device_auth_token", null)
+            ?.let(::decryptFromStorage)
+            ?.takeIf { it.matches(Regex("^[a-f0-9]{64}$")) }
+    }.getOrNull()
+
+    fun clearDeviceAuthToken() {
+        preferences.edit().remove("device_auth_token").apply()
+    }}

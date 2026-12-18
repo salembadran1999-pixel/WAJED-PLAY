@@ -29,7 +29,7 @@ android {
         buildConfigField(
             "String",
             "GOLDEN_DEVICE_REGISTER_API",
-            "\"https://goldenrq.xyz/golden-host-manager/api/register-device.php\""
+            "\"https://goldenrq.xyz/golden-host-manager/api/register-device-v2.php\""
         )
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true

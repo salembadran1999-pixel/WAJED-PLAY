@@ -78,6 +78,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
     private val repository = MediaRepository(application)
     private val vault = CredentialVault(application)
     private var activeXtreamCredentials: XtreamCredentials? = null
+    private var activeGoldenHostId: Int? = null
     private var activeEpgUrl: String = ""
     private var favoritesJob: Job? = null
     private val favoriteMutationMutex = Mutex()
@@ -119,6 +120,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
         epgUrl: String = "",
         rememberAccount: Boolean = true
     ) {
+        activeGoldenHostId = null
         val credentials = XtreamCredentials(server.trim().trimEnd('/'), username.trim(), password)
         if (credentials.serverUrl.isBlank() || credentials.username.isBlank() || credentials.password.isBlank()) {
             uiState.value = uiState.value.copy(error = "Enter the server URL, username and password.")
@@ -173,6 +175,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
      * assigned host by excluding the failed database host ID.
      */
     fun connectGolden(username: String, password: String, activationCode: String) {
+        activeGoldenHostId = null
         val cleanUsername = username.trim()
         val cleanCode = activationCode.trim().uppercase()
         if (cleanUsername.isBlank() || password.isBlank() || cleanCode.isBlank()) {
@@ -291,6 +294,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
                         val library = repository.loadXtreamLibraryAfterPanelAuthentication(credentials)
                         connectedCredentials = credentials
                         activeXtreamCredentials = credentials
+                        activeGoldenHostId = resolvedHost.first
                         activeEpgUrl = ""
                         val activeProfile = uiState.value.profiles.firstOrNull {
                             it.id == uiState.value.activeProfileId
@@ -371,6 +375,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun connectM3u(playlistUrl: String, epgUrl: String, rememberAccount: Boolean = true) {
+        activeGoldenHostId = null
         if (playlistUrl.isBlank()) {
             uiState.value = uiState.value.copy(error = "Enter your M3U playlist URL.")
             return
@@ -399,6 +404,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
                     vault.setActiveSource("")
                 }
                 activeXtreamCredentials = null
+        activeGoldenHostId = null
                 uiState.value = uiState.value.copy(
                     connected = true,
                     isLoading = false,
@@ -486,6 +492,16 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
     fun setTab(tab: String) {
         uiState.value = uiState.value.copy(activeTab = tab)
         if (tab == "HISTORY") refreshHistory()
+    }
+
+    // Do not attribute saved items from another server/account to the current host.
+    fun playbackReportHostId(item: MediaItem): Int? {
+        val hostId = activeGoldenHostId ?: return null
+        val credentials = activeXtreamCredentials ?: return null
+        if (!uiState.value.connected || item.sourceKey != "${credentials.serverUrl}|${credentials.username}") return null
+        val stream = item.streamUrl
+        if (!stream.startsWith(credentials.serverUrl.trimEnd('/') + "/")) return null
+        return hostId.takeIf { it > 0 }
     }
 
     fun play(item: MediaItem) {
@@ -621,6 +637,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun createAndActivateProfile(name: String, avatarId: Int = 0) {
+        activeGoldenHostId = null
         val clean = name.trim()
         if (clean.isBlank()) return
         require(avatarId in 0..11) { "Invalid avatar ID" }
@@ -661,6 +678,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
         // A profile owns its own GOLDEN activation and Xtream credentials.
         // Never leave the previous profile's live session attached after switching.
         activeXtreamCredentials = null
+        activeGoldenHostId = null
         activeEpgUrl = ""
         vault.setActiveProfile(profile.id)
         uiState.value = uiState.value.copy(
@@ -709,6 +727,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
 
     fun restoreBackup(payload: GoldenBackupPayload) {
         activeXtreamCredentials = null
+        activeGoldenHostId = null
         activeEpgUrl = ""
         vault.restoreBackup(payload)
         val profiles = vault.readProfiles()
@@ -782,6 +801,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
 
     fun disconnect() {
         activeXtreamCredentials = null
+        activeGoldenHostId = null
         activeEpgUrl = ""
         uiState.value = uiState.value.copy(
             connected = false,

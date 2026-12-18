@@ -61,6 +61,7 @@ fun GoldenApp(viewModel: GoldenViewModel) {
             PlayerScreen(
                 item = playingItem,
                 resumePositionMs = state.resumePositionMs,
+                reportingHostId = viewModel.playbackReportHostId(playingItem),
                 onProgress = { position, duration ->
                     viewModel.saveProgress(playingItem, position, duration)
                 },

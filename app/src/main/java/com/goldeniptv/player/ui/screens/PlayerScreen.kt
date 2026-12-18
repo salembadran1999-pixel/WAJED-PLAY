@@ -92,6 +92,8 @@ import androidx.media3.ui.PlayerView
 import androidx.media3.ui.TrackSelectionDialogBuilder
 import com.goldeniptv.player.R
 import com.goldeniptv.player.core.settings.PlayerPreferences
+import com.goldeniptv.player.notifications.PlaybackEvidence
+import com.goldeniptv.player.notifications.PlaybackReportClient
 import com.goldeniptv.player.data.model.MediaItem
 import com.goldeniptv.player.data.model.MediaKind
 import kotlinx.coroutines.delay
@@ -110,7 +112,8 @@ fun PlayerScreen(
     onClearProgress: (MediaItem) -> Unit = {},
     onCompleted: (MediaItem) -> Unit = {},
     nextEpisode: MediaItem? = null,
-    onPlayNext: (MediaItem) -> Unit = {}
+    onPlayNext: (MediaItem) -> Unit = {},
+    reportingHostId: Int? = null
 ) {
     val context = LocalContext.current
     val activity = context.findActivity()
@@ -198,6 +201,47 @@ fun PlayerScreen(
         if (resumePositionMs > 5_000L) player.seekTo(resumePositionMs)
         player.playWhenReady = !showResumePrompt
         player.prepare()
+    }
+
+    // Observe the local ExoPlayer, not the Cast receiver: playback elsewhere
+    // must not be used as evidence for this device's network.
+    val localPlayer = playback.localPlayer
+    val evidence = remember(localPlayer, item.streamUrl, reportingHostId) { PlaybackEvidence() }
+    DisposableEffect(localPlayer, reportingHostId, evidence) {
+        val listener = object : Player.Listener {
+            override fun onRenderedFirstFrame() {
+                evidence.renderedFrame()
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                evidence.reset()
+                val reason = when (error.errorCode) {
+                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED -> "network_connection_failed"
+                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> "network_timeout"
+                    else -> null // A decoder, entitlement or media-item error is not proof of a host outage.
+                }
+                if (reason != null && reportingHostId != null && localPlayer.playWhenReady) {
+                    PlaybackReportClient.send(context, reportingHostId, false, reason)
+                }
+            }
+        }
+        localPlayer.addListener(listener)
+        onDispose { runCatching { localPlayer.removeListener(listener) } }
+    }
+
+    LaunchedEffect(localPlayer, reportingHostId, evidence) {
+        if (reportingHostId == null) return@LaunchedEffect
+        while (isActive) {
+            delay(1_000L)
+            if (evidence.sample(
+                    android.os.SystemClock.elapsedRealtime(),
+                    localPlayer.isPlaying,
+                    localPlayer.currentPosition
+                )
+            ) {
+                PlaybackReportClient.send(context, reportingHostId, true)
+            }
+        }
     }
 
     DisposableEffect(player, item.id, nextEpisode?.id) {
@@ -697,6 +741,7 @@ private fun createPlayback(context: Context): PlaybackBundle {
         }
         PlaybackBundle(
             player = castPlayer,
+            localPlayer = localPlayer,
             castEnabled = true,
             release = {
                 castPlayer.stop()
@@ -706,12 +751,13 @@ private fun createPlayback(context: Context): PlaybackBundle {
         )
     } catch (_: Exception) {
         val localPlayer = ExoPlayer.Builder(context.applicationContext).build()
-        PlaybackBundle(player = localPlayer, castEnabled = false, release = { localPlayer.release() })
+        PlaybackBundle(player = localPlayer, localPlayer = localPlayer, castEnabled = false, release = { localPlayer.release() })
     }
 }
 
 private data class PlaybackBundle(
     val player: Player,
+    val localPlayer: ExoPlayer,
     val castEnabled: Boolean,
     val release: () -> Unit
 )

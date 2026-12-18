@@ -132,6 +132,7 @@ fun HomeScreen(
     onSelect: (MediaItem) -> Unit,
     onFavorite: (MediaItem) -> Unit,
     onLogout: () -> Unit,
+    onRestart: () -> Unit,
     history: List<WatchHistoryEntry>,
     parentalEnabled: Boolean,
     parentalUnlocked: Boolean,
@@ -212,7 +213,20 @@ fun HomeScreen(
         val useWideLivePreview = maxWidth >= 820.dp
         val categoryTileVisible = state.activeTab in setOf("LIVE", "MOVIES", "SERIES", "FAVORITES", "LATEST")
 
-        Row(Modifier.fillMaxSize()) {
+        if (state.activeTab == "HOME") {
+            WajedReferenceHome(
+                state = state,
+                items = visibleItems,
+                onTab = onTab,
+                onSelect = onSelect,
+                onLogout = onLogout,
+                onRestart = onRestart,
+                onNotifications = { showNotifications = true },
+                onParental = if (parentalEnabled) ({
+                    if (parentalUnlocked) onLockParental() else showPinDialog = true
+                }) else null
+            )
+        } else Row(Modifier.fillMaxSize()) {
             if (!isCompact) {
                 PrimaryNavigation(
                     width = navWidth,
@@ -642,7 +656,7 @@ private fun calculateSubscriptionDaysRemaining(rawDate: String): Long? {
 }
 
 
-private data class GoldenAd(
+internal data class GoldenAd(
     val imageUrl: String,
     val title: String,
     val description: String,
@@ -650,7 +664,7 @@ private data class GoldenAd(
     val durationSeconds: Int
 )
 
-private object GoldenAdsFeed {
+internal object GoldenAdsFeed {
     private val client = OkHttpClient()
 
     suspend fun load(): List<GoldenAd> = withContext(Dispatchers.IO) {

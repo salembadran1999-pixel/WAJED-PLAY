@@ -129,6 +129,7 @@ fun GoldenApp(viewModel: GoldenViewModel) {
             },
             onFavorite = viewModel::toggleFavorite,
             onLogout = viewModel::disconnect,
+            onRestart = viewModel::restartSession,
             history = viewModel.visibleHistory(),
             parentalEnabled = state.parentalEnabled,
             parentalUnlocked = state.parentalUnlocked,

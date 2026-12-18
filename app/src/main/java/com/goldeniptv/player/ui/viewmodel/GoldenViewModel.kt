@@ -800,6 +800,19 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /** Revalidate the selected subscription using the existing GOLDEN path. */
+    fun restartSession() {
+        val snapshot = uiState.value
+        if (snapshot.isLoading) return
+        val profile = snapshot.profiles.firstOrNull { it.id == snapshot.activeProfileId }
+        disconnect()
+        if (profile != null && profile.username.isNotBlank() &&
+            profile.password.isNotBlank() && profile.activationCode.isNotBlank()
+        ) {
+            connectGolden(profile.username, profile.password, profile.activationCode)
+        }
+    }
+
     fun disconnect() {
         activeXtreamCredentials = null
         activeGoldenHostId = null

@@ -1,5 +1,7 @@
 package com.goldeniptv.player.ui.screens
 
+import com.goldeniptv.player.ui.theme.WajedInk
+
 import android.app.Activity
 import android.widget.Toast
 import androidx.compose.runtime.rememberCoroutineScope
@@ -16,6 +18,8 @@ import android.provider.Settings
 import android.util.Rational
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -108,8 +112,8 @@ import com.goldeniptv.player.data.model.MediaKind
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
-private val PlayerGold = Color(0xFFB52CFF)
-private val PlayerPanel = Color(0xD90B0D12)
+private val PlayerGold = WajedInk.violet
+private val PlayerPanel = Color(0xE6101422)
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -539,7 +543,7 @@ fun PlayerScreen(
                 Column(Modifier.fillMaxSize()) {
                     Row(
                         modifier = Modifier.fillMaxWidth()
-                            .background(Brush.verticalGradient(listOf(Color(0xE6000000), Color.Transparent)))
+                            .background(Brush.verticalGradient(listOf(Color(0xEA080B15), Color.Transparent)))
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -549,7 +553,7 @@ fun PlayerScreen(
                         }
                         Column(Modifier.weight(1f)) {
                             Text(item.title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 3)
-                            Text(item.category, color = Color(0xFFB8BBC3), fontSize = 12.sp, maxLines = 2)
+                            Text(item.category, color = WajedInk.muted, fontSize = 12.sp, maxLines = 2)
                             if (audioWarning != null) Text(audioWarning.orEmpty(), color = Color(0xFFFFC07B), fontSize = 11.sp, maxLines = 2)
                         }
                         if (playback.castEnabled) MediaRouteButton(modifier = Modifier.size(42.dp))
@@ -580,26 +584,26 @@ fun PlayerScreen(
                     ) {
                         IconButton(
                             onClick = { player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L)) },
-                            modifier = Modifier.size(58.dp).background(PlayerPanel, CircleShape)
+                            modifier = Modifier.size(58.dp).transportSurface()
                         ) {
                             Icon(Icons.Rounded.FastRewind, contentDescription = stringResource(R.string.rewind_10), tint = Color.White, modifier = Modifier.size(30.dp))
                         }
                         Spacer(Modifier.width(34.dp))
                         IconButton(
                             onClick = { if (player.isPlaying) player.pause() else player.play() },
-                            modifier = Modifier.size(76.dp).background(Color(0xCC17191F), CircleShape)
+                            modifier = Modifier.size(76.dp).transportSurface(primary = true)
                         ) {
                             Icon(
                                 if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                 contentDescription = stringResource(if (isPlaying) R.string.pause else R.string.play),
-                                tint = PlayerGold,
+                                tint = WajedInk.onAccent,
                                 modifier = Modifier.size(42.dp)
                             )
                         }
                         Spacer(Modifier.width(34.dp))
                         IconButton(
                             onClick = { player.seekTo((player.currentPosition + 10_000L).coerceAtMost(durationMs.takeIf { it > 0L } ?: Long.MAX_VALUE)) },
-                            modifier = Modifier.size(58.dp).background(PlayerPanel, CircleShape)
+                            modifier = Modifier.size(58.dp).transportSurface()
                         ) {
                             Icon(Icons.Rounded.FastForward, contentDescription = stringResource(R.string.forward_10), tint = Color.White, modifier = Modifier.size(30.dp))
                         }
@@ -607,7 +611,7 @@ fun PlayerScreen(
 
                     Column(
                         modifier = Modifier.fillMaxWidth()
-                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE9000000))))
+                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF0070B15))))
                             .padding(horizontal = 18.dp, vertical = 8.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -687,7 +691,7 @@ fun PlayerScreen(
 
             if (playbackError && !busy) {
                 Column(
-                    modifier = Modifier.align(Alignment.Center).background(Color(0xEE14161C), RoundedCornerShape(16.dp)).padding(24.dp),
+                    modifier = Modifier.align(Alignment.Center).background(Color(0xF0191F30), RoundedCornerShape(16.dp)).padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(stringResource(R.string.playback_failed), color = Color.White)
@@ -736,7 +740,7 @@ fun PlayerScreen(
                             )
                             Text(
                                 "آخر مشاهدة: ${formatTime(resumePositionMs)}",
-                                color = Color(0xFFB8BBC3),
+                                color = WajedInk.muted,
                                 fontSize = 13.sp
                             )
                             Button(
@@ -748,7 +752,7 @@ fun PlayerScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = PlayerGold,
-                                    contentColor = Color(0xFF151922)
+                                    contentColor = WajedInk.panel
                                 )
                             ) {
                                 Text("استئناف المشاهدة")
@@ -804,14 +808,14 @@ fun PlayerScreen(
                             )
                             Text(
                                 nextEpisode.title,
-                                color = Color(0xFFD7DAE0),
+                                color = WajedInk.text,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 2
                             )
                             Text(
                                 "سيتم التشغيل تلقائيًا خلال $nextEpisodeCountdown ثانية",
-                                color = Color(0xFFB8BBC3),
+                                color = WajedInk.muted,
                                 fontSize = 12.sp
                             )
                             Row(
@@ -826,7 +830,7 @@ fun PlayerScreen(
                                     modifier = Modifier.weight(1f),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = PlayerGold,
-                                        contentColor = Color(0xFF151922)
+                                        contentColor = WajedInk.panel
                                     )
                                 ) {
                                     Text("تشغيل الآن", fontWeight = FontWeight.Bold)
@@ -944,4 +948,19 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is android.content.ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+@Composable
+private fun Modifier.transportSurface(primary: Boolean = false): Modifier {
+    var focused by remember { mutableStateOf(false) }
+    val fill = when {
+        primary && focused -> WajedInk.focus
+        primary -> WajedInk.violet
+        focused -> WajedInk.focusPanel
+        else -> PlayerPanel
+    }
+    return this.onFocusChanged { focused = it.isFocused }
+        .background(fill, CircleShape)
+        .border(if (focused) 3.dp else 1.dp,
+            if (focused) WajedInk.focus else Color.White.copy(alpha = .17f), CircleShape)
 }

@@ -1,5 +1,7 @@
 package com.goldeniptv.player.ui.screens
 
+import com.goldeniptv.player.ui.theme.WajedInk
+
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
@@ -43,8 +45,8 @@ import com.google.zxing.EncodeHintType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
-private val ActivationPurple = Color(0xFFD99AFF)
-private val ActivationOrange = Color(0xFFFF8A00)
+private val ActivationPurple = WajedInk.violet
+private val ActivationOrange = WajedInk.amber
 
 @Composable
 fun ActivationScreen(onManual: () -> Unit, onBack: (() -> Unit)?, onApproved: (String, String, String) -> Unit, error: String?) {
@@ -94,16 +96,16 @@ fun ActivationScreen(onManual: () -> Unit, onBack: (() -> Unit)?, onApproved: (S
             if (!wide) ActivationBrand()
             if (onBack != null) TextButton(onClick = onBack, modifier = Modifier.align(Alignment.End)) { Text("رجوع") }
             Text("فعّل اشتراكك", color = Color.White, fontSize = if (wide) 30.sp else 26.sp, fontWeight = FontWeight.Black)
-            Text("أرسل كود جهازك للدعم لبدء المشاهدة", color = Color(0xFFCAC0D4), textAlign = TextAlign.Center)
+            Text("أرسل كود جهازك للدعم لبدء المشاهدة", color = WajedInk.muted, textAlign = TextAlign.Center)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     SupportQr(link, Modifier.size(if (wide) 122.dp else 100.dp))
                     Text("امسح للتواصل", color = Color.White, fontSize = 11.sp)
                 }
-                Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(Color(0xEE21182D))
-                    .border(1.dp, Color(0xFF584665), RoundedCornerShape(18.dp)).padding(12.dp),
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(Color(0xF2191F30))
+                    .border(1.dp, WajedInk.line, RoundedCornerShape(18.dp)).padding(12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("كود الجهاز", color = Color(0xFFD7CADF), fontSize = 13.sp)
+                    Text("كود الجهاز", color = WajedInk.muted, fontSize = 13.sp)
                     Text(code.chunked(if (code.length == 6) 3 else 4).joinToString(" "), color = Color.White,
                         fontWeight = FontWeight.ExtraBold, fontSize = if (code.length <= 6) 30.sp else 19.sp, textAlign = TextAlign.Center)
                     TextButton(onClick = { clipboard.setText(AnnotatedString(code)); Toast.makeText(context, "تم نسخ الكود", Toast.LENGTH_SHORT).show() }) {
@@ -111,7 +113,7 @@ fun ActivationScreen(onManual: () -> Unit, onBack: (() -> Unit)?, onApproved: (S
                     }
                 }
             }
-            ActivationButton("إرسال الكود عبر واتساب", Color(0xFF158A45)) {
+            ActivationButton("إرسال الكود عبر واتساب", Color(0xFF16744C)) {
                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }
                     .onFailure { Toast.makeText(context, "امسح رمز QR بهاتفك للتواصل", Toast.LENGTH_LONG).show() }
             }
@@ -135,11 +137,11 @@ internal fun ActivationBrand() {
 }
 @Composable
 private fun ActivationBackdrop(content: @Composable (Boolean) -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF100719))) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(WajedInk.canvas)) {
         val wide = maxWidth >= 650.dp && maxWidth > maxHeight
         Image(painterResource(R.drawable.login_wajed_cinema), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        Box(Modifier.fillMaxSize().background(if (wide) Brush.horizontalGradient(listOf(Color(0x220A0510), Color(0xCC100719), Color(0xF5100719)))
-            else Brush.verticalGradient(listOf(Color(0x990A0510), Color(0xF5100719)))))
+        Box(Modifier.fillMaxSize().background(if (wide) Brush.horizontalGradient(listOf(Color(0x220A0510), Color(0xD50D111D), Color(0xF50D111D)))
+            else Brush.verticalGradient(listOf(Color(0x990A0510), Color(0xF50D111D)))))
         if (wide) {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Row(Modifier.fillMaxSize().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -169,7 +171,7 @@ private fun ActivationButton(label: String, color: Color, onClick: () -> Unit) {
     Button(onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
         .onFocusChanged { focused = it.isFocused }
         .border(if (focused) 3.dp else 0.dp, if (focused) Color.White else Color.Transparent, RoundedCornerShape(12.dp)),
-        shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = if (color == ActivationOrange) Color(0xFF160A02) else Color.White)) {
+        shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = if (color == ActivationOrange) WajedInk.onAccent else Color.White)) {
         Text(label, fontWeight = FontWeight.Bold, fontSize = 16.sp)
     }
 }

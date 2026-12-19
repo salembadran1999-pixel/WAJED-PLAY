@@ -1,5 +1,7 @@
 package com.goldeniptv.player.ui.screens
 
+import com.goldeniptv.player.ui.theme.WajedInk
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -44,8 +46,8 @@ import com.goldeniptv.player.data.model.MediaItem
 import com.goldeniptv.player.data.model.MediaKind
 import kotlinx.coroutines.launch
 
-private val LatestMuted = Color(0xFFD1BEDF)
-private val LatestAccent = Color(0xFFFFAA53)
+private val LatestMuted = WajedInk.muted
+private val LatestAccent = WajedInk.amber
 
 private data class LatestShelf(val title: String, val id: String, val items: List<MediaItem>)
 
@@ -111,7 +113,7 @@ internal fun WajedLatestScreen(
                                 Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text(shelf.items.size.toString(), fontSize = 11.sp, color = LatestMuted)
                                     Spacer(Modifier.weight(1f))
-                                    Text(shelf.title, fontWeight = FontWeight.Bold, color = Color.White,
+                                    Text(shelf.title, fontWeight = FontWeight.Bold, color = WajedInk.text,
                                         fontSize = if (compact) 16.sp else 21.sp, textAlign = TextAlign.End)
                                 }
                                 if (shelf.items.isEmpty()) {
@@ -175,19 +177,19 @@ private fun LatestPoster(
                     44.dp, focused)
                 if (artwork.isNotBlank()) AsyncImage(artwork, item.title,
                     Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                if (fresh) Text("جديد", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                if (fresh) Text("جديد", color = WajedInk.text, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
-                        .background(Color(0xFF982CA7), RoundedCornerShape(5.dp))
+                        .background(Color(0xFF6247A0), RoundedCornerShape(5.dp))
                         .padding(horizontal = 7.dp, vertical = 5.dp))
                 Text(if (item.kind == MediaKind.SERIES) "مسلسل" else "فيلم",
-                    color = LatestAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                    color = LatestAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.align(Alignment.BottomStart).padding(6.dp)
                         .background(Color(0xCC10091B), RoundedCornerShape(5.dp))
                         .padding(horizontal = 7.dp, vertical = 4.dp))
             }
             Column(Modifier.fillMaxWidth().heightIn(min = if (compact) 65.dp else 74.dp)
                 .padding(horizontal = 8.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(item.title, color = Color.White, fontSize = if (compact) 13.sp else 15.sp,
+                Text(item.title, color = WajedInk.text, fontSize = if (compact) 13.sp else 15.sp,
                     fontWeight = FontWeight.SemiBold, lineHeight = if (compact) 18.sp else 21.sp)
                 Text(item.category, color = LatestMuted, fontSize = 11.sp, lineHeight = 15.sp)
                 Text(date, color = LatestMuted, fontSize = 11.sp)
@@ -196,7 +198,7 @@ private fun LatestPoster(
         // A separate favorite control remains usable by touch or D-pad.
         IconButton(onClick = onFavorite, modifier = Modifier.align(Alignment.TopEnd).padding(5.dp)
             .size(32.dp).onFocusChanged { favoriteFocused = it.isFocused }
-            .background(if (favoriteFocused) Color(0xFF6B3886) else Color(0xD0130A1D), RoundedCornerShape(9.dp))
+            .background(if (favoriteFocused) WajedInk.focusPanel else Color(0xD0130A1D), RoundedCornerShape(9.dp))
             .border(if (favoriteFocused) 2.dp else 1.dp, wajedDepthRim(favoriteFocused), RoundedCornerShape(9.dp))) {
             Icon(if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                 if (favorite) "إزالة من المفضلة" else "إضافة إلى المفضلة",

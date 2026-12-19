@@ -1,5 +1,7 @@
 package com.goldeniptv.player.ui.screens
 
+import com.goldeniptv.player.ui.theme.WajedInk
+
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -107,9 +109,9 @@ import com.goldeniptv.player.data.model.MediaKind
 import com.goldeniptv.player.data.model.SavedSource
 import com.goldeniptv.player.data.model.UserProfile
 
-private val SettingsBackground = Color(0xFF08090D)
-private val SettingsPanel = Color(0xFF151922)
-private val SettingsGold = Color(0xFFB52CFF)
+private val SettingsBackground = WajedInk.canvas
+private val SettingsPanel = WajedInk.panel
+private val SettingsGold = WajedInk.violet
 
 private data class SettingsTile(
     val key: String,
@@ -178,9 +180,9 @@ fun SettingsScreen(
             }
             Column(Modifier.weight(1f)) {
                 Text(if (root) stringResource(R.string.settings_title) else currentTile?.title.orEmpty(),
-                    color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                    color = WajedInk.text, fontSize = 21.sp, fontWeight = FontWeight.Bold)
             }
-            Text("WAJED PLAY", color = Color(0xFFFFA74B), fontSize = 12.sp, fontWeight = FontWeight.Black)
+            Text("WAJED PLAY", color = WajedInk.amber, fontSize = 12.sp, fontWeight = FontWeight.Black)
         }
         Spacer(Modifier.height(10.dp))
 
@@ -209,10 +211,10 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically) {
                             WajedRaisedIcon(tile.icon, 36.dp, focused)
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(tile.title, color = Color.White, fontWeight = FontWeight.SemiBold,
+                                Text(tile.title, color = WajedInk.text, fontWeight = FontWeight.SemiBold,
                                     fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Text(tile.description, color = if (focused) Color(0xFFFFBB6C) else Color(0xFFCCC0DF),
-                                    fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(tile.description, color = if (focused) WajedInk.amber else WajedInk.muted,
+                                    fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -238,8 +240,8 @@ fun SettingsScreen(
                 )
                 "history" -> SelectiveHistorySettings(onClearHistoryKind, historyClearStatus)
                 "refresh" -> SettingsPanelCard {
-                    Text("تحديث القنوات والأفلام والمسلسلات", color = Color.White, fontWeight = FontWeight.Bold)
-                    Text("تظل القائمة الحالية متاحة إذا تعذر الاتصال بالمصدر.", color = Color(0xFFCCC0DF), fontSize = 12.sp)
+                    Text("تحديث القنوات والأفلام والمسلسلات", color = WajedInk.text, fontWeight = FontWeight.Bold)
+                    Text("تظل القائمة الحالية متاحة إذا تعذر الاتصال بالمصدر.", color = WajedInk.muted, fontSize = 12.sp)
                     Button(onClick = onRefreshCatalogue, enabled = !refreshing) {
                         if (refreshing) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
@@ -247,7 +249,7 @@ fun SettingsScreen(
                         }
                         Text(if (refreshing) "جارٍ التحديث" else "تحديث الآن")
                     }
-                    if (!refreshStatus.isNullOrBlank()) Text(refreshStatus, color = Color(0xFFD8B8FF), fontSize = 12.sp)
+                    if (!refreshStatus.isNullOrBlank()) Text(refreshStatus, color = WajedInk.violet, fontSize = 12.sp)
                 }
             }
         }
@@ -298,13 +300,13 @@ private fun WajedChoiceDialog(title: String, description: String, options: List<
     WajedInitialFocus(initialFocus, remote)
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF211332),
+        containerColor = WajedInk.raised,
         shape = RoundedCornerShape(20.dp),
-        title = { Text(title, color = Color.White, fontWeight = FontWeight.Bold) },
+        title = { Text(title, color = WajedInk.text, fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.selectableGroup().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(description, color = Color(0xFFD2C5E5), fontSize = 12.sp)
+                Text(description, color = WajedInk.muted, fontSize = 12.sp)
                 options.forEach { (key, label) ->
                     var focused by remember(key) { mutableStateOf(false) }
                     val shape = RoundedCornerShape(10.dp)
@@ -318,7 +320,7 @@ private fun WajedChoiceDialog(title: String, description: String, options: List<
                         verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(selected = selection == key, onClick = null)
                         Spacer(Modifier.width(9.dp))
-                        Text(label, color = Color.White, fontSize = 14.sp)
+                        Text(label, color = WajedInk.text, fontSize = 14.sp)
                     }
                 }
             }
@@ -343,7 +345,7 @@ private fun HiddenCategoriesSettings(catalogue: List<MediaItem>, profileId: Stri
     var query by rememberSaveable { mutableStateOf("") }
     val filtered = remember(categories, query) { categories.filter { it.second.contains(query.trim(), true) } }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("حدد الفئات التي تريد إخفاءها. لن تُحذف من المصدر.", color = Color(0xFFD2C5E5), fontSize = 12.sp)
+        Text("حدد الفئات التي تريد إخفاءها. لن تُحذف من المصدر.", color = WajedInk.muted, fontSize = 12.sp)
         OutlinedTextField(value = query, onValueChange = { query = it }, singleLine = true,
             modifier = Modifier.fillMaxWidth(), label = { Text("بحث عن فئة") })
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -359,7 +361,7 @@ private fun HiddenCategoriesSettings(catalogue: List<MediaItem>, profileId: Stri
                     verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = entry.first in hidden, onCheckedChange = null)
                     Spacer(Modifier.width(10.dp))
-                    Text(entry.second, color = Color.White, modifier = Modifier.weight(1f).padding(vertical = 8.dp),
+                    Text(entry.second, color = WajedInk.text, modifier = Modifier.weight(1f).padding(vertical = 8.dp),
                         fontSize = 15.sp, lineHeight = 20.sp)
                     Text(entry.third.toString(), color = Color(0xFFDAAAFF), fontSize = 12.sp)
                 }
@@ -379,11 +381,11 @@ private fun SelectiveHistorySettings(onClear: (MediaKind) -> Unit, status: Strin
     var confirm by remember { mutableStateOf<MediaKind?>(null) }
     val options = listOf(MediaKind.LIVE to "سجل القنوات", MediaKind.MOVIE to "سجل الأفلام", MediaKind.SERIES to "سجل المسلسلات والحلقات")
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("المسح يزيل سجل المشاهدة وموضع الاستئناف فقط من الحساب الحالي.", color = Color(0xFFD2C5E5), fontSize = 12.sp)
+        Text("المسح يزيل سجل المشاهدة وموضع الاستئناف فقط من الحساب الحالي.", color = WajedInk.muted, fontSize = 12.sp)
         options.forEach { (kind, label) ->
             SettingsPanelCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(label, color = Color.White, modifier = Modifier.weight(1f))
+                    Text(label, color = WajedInk.text, modifier = Modifier.weight(1f))
                     OutlinedButton(onClick = { confirm = kind }) { Text("مسح") }
                 }
             }
@@ -391,7 +393,7 @@ private fun SelectiveHistorySettings(onClear: (MediaKind) -> Unit, status: Strin
         if (!status.isNullOrBlank()) Text(status, color = Color(0xFFDAB4FF))
     }
     confirm?.let { kind ->
-        AlertDialog(onDismissRequest = { confirm = null }, containerColor = Color(0xFF211332),
+        AlertDialog(onDismissRequest = { confirm = null }, containerColor = WajedInk.raised,
             title = { Text("تأكيد المسح", color = Color.White) },
             text = { Text("هل تريد مسح ${options.first { it.first == kind }.second}؟ لا يمكن التراجع.", color = Color.White) },
             confirmButton = { Button(onClick = { confirm = null; onClear(kind) }) { Text("مسح") } },
@@ -411,8 +413,8 @@ private fun SourcesSettings(
         SettingsPanelCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.saved_playlists), color = Color.White, fontWeight = FontWeight.Bold)
-                    Text(stringResource(R.string.source_saved), color = Color(0xFF9DA3AE), fontSize = 10.sp)
+                    Text(stringResource(R.string.saved_playlists), color = WajedInk.text, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.source_saved), color = WajedInk.muted, fontSize = 11.sp)
                 }
                 Button(onClick = onAddSource) { Text(stringResource(R.string.add_source)) }
             }
@@ -423,11 +425,11 @@ private fun SourcesSettings(
                 SettingsPanelCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(source.name, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                            Text(source.type, color = SettingsGold, fontSize = 9.sp)
+                            Text(source.name, color = WajedInk.text, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text(source.type, color = SettingsGold, fontSize = 11.sp)
                         }
                         if (source.id == activeSourceId) {
-                            Text(stringResource(R.string.source_active), color = SettingsGold, fontSize = 10.sp)
+                            Text(stringResource(R.string.source_active), color = SettingsGold, fontSize = 11.sp)
                         } else {
                             TextButton(onClick = { onSelectSource(source.id) }) { Text(stringResource(R.string.connect)) }
                         }
@@ -451,18 +453,18 @@ private fun PlayerSettings() {
     )
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SettingsPanelCard {
-            Text(stringResource(R.string.default_video_size), color = Color.White, fontWeight = FontWeight.Bold)
-            Text(stringResource(R.string.default_video_size_desc), color = Color(0xFF9DA3AE), fontSize = 10.sp)
+            Text(stringResource(R.string.default_video_size), color = WajedInk.text, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.default_video_size_desc), color = WajedInk.muted, fontSize = 11.sp)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 options.forEach { (key, label) ->
                     FilterChip(
                         selected = resizeMode == key,
                         onClick = { resizeMode = key; PlayerPreferences.saveResizeMode(context, key) },
-                        label = { Text(stringResource(label), fontSize = 10.sp) }
+                        label = { Text(stringResource(label), fontSize = 11.sp) }
                     )
                 }
             }
-            Text(stringResource(R.string.original_ratio_note), color = Color(0xFF9DA3AE), fontSize = 9.sp)
+            Text(stringResource(R.string.original_ratio_note), color = WajedInk.muted, fontSize = 11.sp)
         }
     }
 }
@@ -479,8 +481,8 @@ private fun SubtitleSettings() {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = enabled, onCheckedChange = { enabled = it; saved = false })
                 Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.enable_subtitles), color = Color.White, fontWeight = FontWeight.Bold)
-                    Text(stringResource(R.string.enable_subtitles_desc), color = Color(0xFF9DA3AE), fontSize = 9.sp)
+                    Text(stringResource(R.string.enable_subtitles), color = WajedInk.text, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.enable_subtitles_desc), color = WajedInk.muted, fontSize = 11.sp)
                 }
             }
             OutlinedTextField(
@@ -495,7 +497,7 @@ private fun SubtitleSettings() {
                 PlayerPreferences.saveSubtitleSettings(context, enabled, language)
                 saved = true
             }) { Text(stringResource(R.string.save_settings)) }
-            if (saved) Text(stringResource(R.string.settings_saved), color = SettingsGold, fontSize = 10.sp)
+            if (saved) Text(stringResource(R.string.settings_saved), color = SettingsGold, fontSize = 11.sp)
         }
     }
 }
@@ -507,8 +509,8 @@ private fun AudioSettings() {
     var saved by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SettingsPanelCard {
-            Text(stringResource(R.string.preferred_audio_language), color = Color.White, fontWeight = FontWeight.Bold)
-            Text(stringResource(R.string.preferred_audio_language_desc), color = Color(0xFF9DA3AE), fontSize = 10.sp)
+            Text(stringResource(R.string.preferred_audio_language), color = WajedInk.text, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.preferred_audio_language_desc), color = WajedInk.muted, fontSize = 11.sp)
             OutlinedTextField(
                 value = language,
                 onValueChange = { language = it; saved = false },
@@ -520,7 +522,7 @@ private fun AudioSettings() {
             Button(onClick = { PlayerPreferences.saveAudioLanguage(context, language); saved = true }) {
                 Text(stringResource(R.string.save_settings))
             }
-            if (saved) Text(stringResource(R.string.settings_saved), color = SettingsGold, fontSize = 10.sp)
+            if (saved) Text(stringResource(R.string.settings_saved), color = SettingsGold, fontSize = 11.sp)
         }
     }
 }
@@ -544,9 +546,9 @@ private fun ParentalSettings(
         SettingsPanelCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Security, null, tint = SettingsGold)
-                Text(stringResource(R.string.parental_control), color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
+                Text(stringResource(R.string.parental_control), color = WajedInk.text, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
             }
-            Text(stringResource(R.string.parental_description), color = Color(0xFF9DA3AE), fontSize = 10.sp)
+            Text(stringResource(R.string.parental_description), color = WajedInk.muted, fontSize = 11.sp)
             if (!parentalPinSet) {
                 OutlinedTextField(
                     value = newPin,
@@ -571,7 +573,7 @@ private fun ParentalSettings(
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = requestedEnabled, onCheckedChange = { requestedEnabled = it })
-                    Text(stringResource(R.string.enable_parental), color = Color.White, fontSize = 11.sp)
+                    Text(stringResource(R.string.enable_parental), color = WajedInk.text, fontSize = 11.sp)
                     Spacer(Modifier.weight(1f))
                     Button(onClick = {
                         val ok = onToggleParental(requestedEnabled, currentPin)
@@ -580,7 +582,7 @@ private fun ParentalSettings(
                     }, enabled = currentPin.length in 4..8) { Text(stringResource(R.string.confirm)) }
                 }
             }
-            if (feedback.isNotBlank()) Text(feedback, color = SettingsGold, fontSize = 10.sp)
+            if (feedback.isNotBlank()) Text(feedback, color = SettingsGold, fontSize = 11.sp)
         }
     }
 }
@@ -628,8 +630,8 @@ private fun BackupSettings(
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SettingsPanelCard {
-            Text(stringResource(R.string.backup_encrypted_title), color = Color.White, fontWeight = FontWeight.Bold)
-            Text(stringResource(R.string.backup_encrypted_desc), color = Color(0xFF9DA3AE), fontSize = 10.sp)
+            Text(stringResource(R.string.backup_encrypted_title), color = WajedInk.text, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.backup_encrypted_desc), color = WajedInk.muted, fontSize = 11.sp)
             OutlinedTextField(
                 value = passphrase,
                 onValueChange = { passphrase = it; feedback = "" },
@@ -649,11 +651,11 @@ private fun BackupSettings(
                     else importLauncher.launch(arrayOf("application/json", "application/octet-stream", "text/plain"))
                 }) { Text(stringResource(R.string.import_backup)) }
             }
-            if (feedback.isNotBlank()) Text(feedback, color = SettingsGold, fontSize = 10.sp)
+            if (feedback.isNotBlank()) Text(feedback, color = SettingsGold, fontSize = 11.sp)
         }
         SettingsPanelCard {
-            Text(stringResource(R.string.backup_scope_title), color = Color.White, fontWeight = FontWeight.Bold)
-            Text(stringResource(R.string.backup_scope_desc), color = Color(0xFF9DA3AE), fontSize = 10.sp)
+            Text(stringResource(R.string.backup_scope_title), color = WajedInk.text, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.backup_scope_desc), color = WajedInk.muted, fontSize = 11.sp)
         }
     }
 }
@@ -663,12 +665,12 @@ private fun InterfaceSettings() {
     val context = LocalContext.current
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SettingsPanelCard {
-            Text(stringResource(R.string.golden_theme_title), color = Color.White, fontWeight = FontWeight.Bold)
-            Text(stringResource(R.string.golden_theme_desc), color = Color(0xFF9DA3AE), fontSize = 10.sp)
+            Text(stringResource(R.string.golden_theme_title), color = WajedInk.text, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.golden_theme_desc), color = WajedInk.muted, fontSize = 11.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(34.dp).background(Color(0xFF08090D), RoundedCornerShape(8.dp)))
+                Box(Modifier.size(34.dp).background(WajedInk.canvas, RoundedCornerShape(8.dp)))
                 Box(Modifier.size(34.dp).background(SettingsGold, RoundedCornerShape(8.dp)))
-                Text("#08090D  ·  #B52CFF", color = Color.White, fontSize = 10.sp)
+                Text("#0D111D  ·  #C1ADFF", color = WajedInk.text, fontSize = 11.sp)
             }
             Button(onClick = {
                 val intent = if (Build.VERSION.SDK_INT >= 33) {
@@ -689,10 +691,10 @@ private fun GeneralSettings() {
         SettingsPanelCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Info, null, tint = SettingsGold)
-                Text(stringResource(R.string.app_information), color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
+                Text(stringResource(R.string.app_information), color = WajedInk.text, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
             }
-            Text(stringResource(R.string.app_version_label, BuildConfig.VERSION_NAME), color = Color(0xFFB8BBC3), fontSize = 11.sp)
-            Text(stringResource(R.string.app_security_note), color = Color(0xFF9DA3AE), fontSize = 10.sp)
+            Text(stringResource(R.string.app_version_label, BuildConfig.VERSION_NAME), color = WajedInk.muted, fontSize = 11.sp)
+            Text(stringResource(R.string.app_security_note), color = WajedInk.muted, fontSize = 11.sp)
             OutlinedButton(onClick = {
                 val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).setData(Uri.fromParts("package", context.packageName, null))
                 runCatching { context.startActivity(intent) }

@@ -1,5 +1,7 @@
 package com.goldeniptv.player.ui.screens
 
+import com.goldeniptv.player.ui.theme.WajedInk
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -76,12 +78,12 @@ import com.goldeniptv.player.data.model.MediaRecency
 import com.goldeniptv.player.data.model.WatchHistoryEntry
 import com.goldeniptv.player.data.model.shouldOfferResume
 
-private val BrowserBg = Color(0xFF0D0814)
-private val BrowserPanel = Color(0xFF171022)
-private val BrowserLine = Color(0xFF422A54)
-private val BrowserAccent = Color(0xFFD696FF)
-private val BrowserOrange = Color(0xFFFF8A00)
-private val BrowserMuted = Color(0xFFBAACC8)
+private val BrowserBg = WajedInk.canvas
+private val BrowserPanel = WajedInk.panel
+private val BrowserLine = WajedInk.line
+private val BrowserAccent = WajedInk.violet
+private val BrowserOrange = WajedInk.amber
+private val BrowserMuted = WajedInk.muted
 private const val ALL = "__wajed_browser_all__"
 private const val FAV = "__wajed_browser_favorite__"
 
@@ -204,7 +206,7 @@ internal fun WajedCatalogBrowser(
                 if (wide) {
                     Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Column(Modifier.weight(categoryFraction).fillMaxHeight()
-                            .clip(RoundedCornerShape(9.dp)).background(Color(0xFF130D22))
+                            .clip(RoundedCornerShape(9.dp)).background(WajedInk.panel)
                             .border(1.dp, wajedDepthRim(), RoundedCornerShape(9.dp)).padding(4.dp)) {
                             CategoryRailHeader("التصنيفات", categories.size) { categoryPickerOpen = true }
                             LazyColumn(Modifier.fillMaxWidth().weight(1f)
@@ -361,7 +363,7 @@ private fun CatalogIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, l
 private fun CategoryRailHeader(label: String, count: Int, onSearch: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 7.dp, top = 2.dp, bottom = 3.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, modifier = Modifier.weight(1f), color = Color.White,
+        Text(label, modifier = Modifier.weight(1f), color = WajedInk.text,
             fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         Text(count.toString(), color = BrowserMuted, fontSize = 11.sp)
         IconButton(onClick = onSearch, modifier = Modifier.size(34.dp)) {
@@ -384,7 +386,7 @@ private fun CategoryPickerButton(category: BrowserCategory?, modifier: Modifier 
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f)) {
                 Text("التصنيف", color = BrowserAccent, fontSize = 11.sp)
-                Text(category?.name ?: "الجميع", color = Color.White, fontSize = 15.sp,
+                Text(category?.name ?: "الجميع", color = WajedInk.text, fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold, lineHeight = 20.sp)
             }
             Text(category?.count?.toString().orEmpty(), color = BrowserMuted, fontSize = 12.sp)
@@ -415,7 +417,7 @@ private fun CategoryChooser(categories: List<BrowserCategory>, selected: String,
             border = BorderStroke(1.dp, wajedDepthRim(selected = true))) {
             Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("اختر التصنيف", color = Color.White, fontSize = 19.sp,
+                    Text("اختر التصنيف", color = WajedInk.text, fontSize = 19.sp,
                         fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     Text(matches.size.toString(), color = BrowserAccent, fontSize = 13.sp)
                 }
@@ -444,22 +446,22 @@ private fun CategoryLine(category: BrowserCategory, selected: Boolean, compact: 
     var focused by remember { mutableStateOf(false) }
     Card(onClick = onClick, modifier = modifier.fillMaxWidth()
         .onFocusChanged { focused = it.isFocused },
-        shape = RoundedCornerShape(6.dp),
+        shape = RoundedCornerShape(10.dp),
         border = BorderStroke(if (focused) 2.dp else 1.dp, wajedDepthRim(focused, selected)),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent)) {
         Row(Modifier.fillMaxWidth().heightIn(min = if (compact) 46.dp else 54.dp)
-            .background(wajedDepthFace(focused, selected)).wajedBevel(6.dp, focused)
+            .background(wajedDepthFace(focused, selected)).wajedBevel(10.dp, focused)
             .padding(horizontal = 7.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             Box(Modifier.width(3.dp).height(22.dp)
-                .background(if (focused) Color(0xFFFFB468) else if (selected) BrowserAccent else Color.Transparent,
+                .background(if (focused) WajedInk.amber else if (selected) BrowserAccent else Color.Transparent,
                     RoundedCornerShape(2.dp)))
             Text(category.name, Modifier.weight(1f),
-                color = if (selected && !focused) Color(0xFFFFBB72) else Color.White,
+                color = if (selected && !focused) WajedInk.amber else Color.White,
                 fontSize = if (compact) 14.sp else 16.sp,
                 lineHeight = if (compact) 19.sp else 22.sp,
                 fontWeight = if (selected || focused) FontWeight.SemiBold else FontWeight.Normal)
-            Text(category.count.toString(), color = if (selected && !focused) Color(0xFFFFBB72) else Color(0xFFE0D2EF),
+            Text(category.count.toString(), color = if (selected && !focused) WajedInk.amber else WajedInk.muted,
                 fontSize = if (compact) 11.sp else 12.sp,
                 modifier = Modifier.background(Color(0x550A0613), RoundedCornerShape(5.dp))
                     .padding(horizontal = 4.dp, vertical = 3.dp))
@@ -477,7 +479,7 @@ private fun CatalogueItems(
 ) {
     if (items.isEmpty()) {
         Box(Modifier.fillMaxSize().background(BrowserPanel), contentAlignment = Alignment.Center) { Text("لا يوجد محتوى", color = BrowserMuted) }
-    } else LazyColumn(Modifier.fillMaxSize().clip(RoundedCornerShape(9.dp)).background(Color(0xFF130D22))
+    } else LazyColumn(Modifier.fillMaxSize().clip(RoundedCornerShape(9.dp)).background(WajedInk.panel)
         .border(1.dp, wajedDepthRim(), RoundedCornerShape(9.dp)).padding(3.dp).focusRequester(contentFocus)
         .focusRestorer().focusGroup(), state = listState, verticalArrangement = Arrangement.spacedBy(3.dp),
         contentPadding = PaddingValues(bottom = 4.dp)) {
@@ -487,19 +489,19 @@ private fun CatalogueItems(
             Card(onClick = { onClick(item) }, modifier = Modifier.fillMaxWidth()
                     .focusProperties { if (categoryFocus != null) left = categoryFocus }
                     .onFocusChanged { focused = it.isFocused },
-                shape = RoundedCornerShape(6.dp), border = BorderStroke(if (focused) 2.dp else 1.dp,
+                shape = RoundedCornerShape(10.dp), border = BorderStroke(if (focused) 2.dp else 1.dp,
                     wajedDepthRim(focused, active)),
                 colors = CardDefaults.cardColors(containerColor = Color.Transparent)) {
                 Row(Modifier.fillMaxWidth().heightIn(min = if (compact) 48.dp else 58.dp)
-                    .background(wajedDepthFace(focused, active)).wajedBevel(6.dp, focused)
+                    .background(wajedDepthFace(focused, active)).wajedBevel(10.dp, focused)
                     .padding(horizontal = 7.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text((i + 1).toString(), color = BrowserMuted, fontSize = 10.sp, modifier = Modifier.widthIn(min = 19.dp))
+                    Text((i + 1).toString(), color = if (active) BrowserOrange else BrowserMuted, fontSize = 11.sp, modifier = Modifier.widthIn(min = 19.dp))
                     val artwork = item.logoUrl.ifBlank { item.posterUrl }
-                    if (artwork.isNotBlank()) AsyncImage(artwork, null, Modifier.size(if (compact) 24.dp else 34.dp), contentScale = ContentScale.Fit)
+                    if (artwork.isNotBlank()) AsyncImage(artwork, null, Modifier.size(if (compact) 28.dp else 36.dp).background(Color(0x14FFFFFF), RoundedCornerShape(8.dp)).padding(2.dp), contentScale = ContentScale.Fit)
                     else WajedRaisedIcon(if (item.kind == MediaKind.LIVE) Icons.Rounded.LiveTv else if (item.kind == MediaKind.SERIES) Icons.Rounded.Tv else Icons.Rounded.Movie,
                         if (compact) 24.dp else 33.dp, focused, plate = false)
-                    Text(item.title, Modifier.weight(1f), color = if (active && !focused) Color(0xFFFFBB72) else Color.White,
+                    Text(item.title, Modifier.weight(1f), color = if (active && !focused) WajedInk.amber else WajedInk.text,
                         fontSize = if (compact) 14.sp else 16.sp, lineHeight = if (compact) 19.sp else 22.sp,
                         fontWeight = if (active || focused) FontWeight.SemiBold else FontWeight.Normal)
                     if (favoriteKey(item) in favorites) Icon(Icons.Rounded.Favorite, "مفضل", tint = BrowserAccent, modifier = Modifier.size(13.dp))
@@ -525,7 +527,7 @@ private fun CatalogDetails(
             when {
                 item == null -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     WajedRaisedIcon(Icons.Rounded.LiveTv, 49.dp, false)
-                    Text("اختر قناة للمعاينة", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    Text("اختر قناة للمعاينة", color = WajedInk.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                 }
                 live && item.streamUrl.isNotBlank() -> {
                     StreamPreview(item, muted, slot, onOpen)
@@ -553,7 +555,7 @@ private fun CatalogDetails(
         if (item != null) {
             Column(Modifier.fillMaxWidth().heightIn(max = if (compact) 76.dp else 112.dp)
                 .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(item.title, color = Color.White, fontWeight = FontWeight.Bold,
+                Text(item.title, color = WajedInk.text, fontWeight = FontWeight.Bold,
                     fontSize = if (compact) 15.sp else 19.sp, lineHeight = if (compact) 20.sp else 25.sp)
                 Text(item.category, color = BrowserMuted, fontSize = 12.sp, lineHeight = 16.sp)
                 if (program != null) Text(program.title, color = BrowserAccent, fontSize = 12.sp, lineHeight = 16.sp)
@@ -740,7 +742,7 @@ private fun WajedVodBrowser(
                             }
                             Text("$section  (${filtered.size})", modifier = Modifier.weight(1f).heightIn(max = if (compact) 72.dp else 100.dp)
                                     .verticalScroll(rememberScrollState()).padding(vertical = 4.dp),
-                                color = Color.White, fontWeight = FontWeight.SemiBold,
+                                color = WajedInk.text, fontWeight = FontWeight.SemiBold,
                                 textAlign = TextAlign.End, fontSize = if (wide) 15.sp else 13.sp,
                                 lineHeight = 20.sp)
                         }
@@ -778,7 +780,7 @@ private fun WajedVodBrowser(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Column(
                             Modifier.weight(categoryFraction).fillMaxHeight().clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFF130D22)).border(1.dp,
+                                .background(WajedInk.panel).border(1.dp,
                                     wajedDepthRim(), RoundedCornerShape(10.dp)).padding(5.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
@@ -863,19 +865,19 @@ private fun VodPosterCard(
     onClick: () -> Unit, onOptions: () -> Unit, modifier: Modifier = Modifier, showDate: Boolean = false
 ) {
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(14.dp)
     Column(
         modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }
             .wajedLift(focused, shape, compactMotion = true)
-            .border(if (focused) 3.dp else 1.5.dp, wajedDepthRim(focused), shape)
-            .clip(shape).background(wajedDepthFace(focused)).wajedBevel(10.dp, focused)
+            .border(if (focused) 3.dp else 1.dp, wajedDepthRim(focused), shape)
+            .clip(shape).background(wajedDepthFace(focused)).wajedBevel(14.dp, focused)
             .combinedClickable(onClick = onClick, onLongClick = onOptions,
                 onClickLabel = if (item.kind == MediaKind.SERIES) "عرض الحلقات" else "تشغيل",
                 onLongClickLabel = "خيارات المفضلة"),
     ) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(2f / 3f).padding(2.dp)
-                .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
+                .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
                 .background(wajedDepthFace(focused, selected = true)),
             contentAlignment = Alignment.Center
         ) {
@@ -886,20 +888,21 @@ private fun VodPosterCard(
                 AsyncImage(poster, item.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
             if (favorite) {
-                Box(Modifier.align(Alignment.TopEnd).padding(5.dp).background(Color(0xD9171022), RoundedCornerShape(6.dp)).padding(5.dp)) {
-                    Icon(Icons.Rounded.Favorite, "مفضل", tint = BrowserAccent, modifier = Modifier.size(14.dp))
+                Box(Modifier.align(Alignment.TopEnd).padding(5.dp).background(Color(0xEA0D111D), RoundedCornerShape(6.dp)).padding(5.dp)) {
+                    Icon(Icons.Rounded.Favorite, "مفضل", tint = Color(0xFFFFB4CA), modifier = Modifier.size(16.dp))
                 }
             }
             if (focused) {
-                Box(Modifier.align(Alignment.Center)) {
-                    WajedRaisedIcon(Icons.Rounded.PlayArrow, 37.dp, true)
+                Box(Modifier.align(Alignment.Center).background(Color(0xED111525),
+                    androidx.compose.foundation.shape.CircleShape).padding(5.dp)) {
+                    WajedRaisedIcon(Icons.Rounded.PlayArrow, 37.dp, true, plate = false)
                 }
             }
             val progress = if (history != null && history.durationMs > 0L) {
                 (history.positionMs.toFloat() / history.durationMs.toFloat()).coerceIn(0f, 1f)
             } else 0f
             if (progress > 0f) {
-                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(4.dp).background(Color(0xFF422A54))) {
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(4.dp).background(WajedInk.line)) {
                     Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(BrowserOrange))
                 }
             }
@@ -907,16 +910,16 @@ private fun VodPosterCard(
         Column(Modifier.fillMaxWidth().heightIn(min = if (compact) 48.dp else 55.dp)
             .padding(horizontal = 7.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center) {
-            Text(item.title, color = Color.White, fontSize = if (compact) 13.sp else 15.sp,
-                lineHeight = if (compact) 18.sp else 20.sp,
+            Text(item.title, color = WajedInk.text, fontSize = if (compact) 13.sp else 15.sp,
+                lineHeight = if (compact) 19.sp else 22.sp,
                 fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Medium,
-                textAlign = TextAlign.Center)
+                maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             if (showDate && item.catalogueTimestampMs > 0L) {
                 val date = remember(item.catalogueTimestampMs) {
                     java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
                         .format(java.util.Date(item.catalogueTimestampMs))
                 }
-                Text(date, color = BrowserMuted, fontSize = 10.sp, maxLines = 1)
+                Text(date, color = BrowserMuted, fontSize = 11.sp, maxLines = 1)
             }
         }
     }

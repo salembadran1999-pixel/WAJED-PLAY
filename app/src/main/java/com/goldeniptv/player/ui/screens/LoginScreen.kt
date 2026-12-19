@@ -1,5 +1,7 @@
 package com.goldeniptv.player.ui.screens
 
+import com.goldeniptv.player.ui.theme.WajedInk
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -75,11 +77,11 @@ import com.goldeniptv.player.R
 import com.goldeniptv.player.core.enrollment.DeviceEnrollment
 import androidx.compose.material3.TextButton
 
-private val WajedViolet = Color(0xFFB52CFF)
-private val WajedVioletBright = Color(0xFFD65BFF)
-private val WajedOrange = Color(0xFFFF8A00)
-private val WajedMuted = Color(0xFFC7C0D0)
-private val WajedField = Color(0xD91B1425)
+private val WajedViolet = WajedInk.violet
+private val WajedVioletBright = WajedInk.violet
+private val WajedOrange = WajedInk.amber
+private val WajedMuted = WajedInk.muted
+private val WajedField = Color(0xF222293B)
 
 @Composable
 fun LoginScreen(
@@ -111,7 +113,7 @@ fun LoginScreen(
         unfocusedContainerColor = WajedField,
         disabledContainerColor = WajedField.copy(alpha = 0.72f),
         focusedBorderColor = WajedVioletBright,
-        unfocusedBorderColor = Color(0xFF59436C),
+        unfocusedBorderColor = Color(0xFF67708C),
         focusedLabelColor = WajedVioletBright,
         unfocusedLabelColor = WajedMuted,
         cursorColor = WajedVioletBright
@@ -133,7 +135,7 @@ fun LoginScreen(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF090510))
+            .background(WajedInk.canvas)
     ) {
         val landscape = maxWidth > maxHeight * 1.12f && maxWidth >= 600.dp
         val compact = maxHeight < 500.dp
@@ -275,7 +277,7 @@ private fun BrandShowcase(modifier: Modifier, compact: Boolean) {
                 contentScale = ContentScale.Fit
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("WAJED", color = Color.White, fontSize = if (compact) 25.sp else 32.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                Text("WAJED", color = WajedInk.text, fontSize = if (compact) 25.sp else 32.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
                 Spacer(Modifier.width(7.dp))
                 Text("PLAY", color = WajedOrange, fontSize = if (compact) 25.sp else 32.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
             }
@@ -297,11 +299,11 @@ private fun BrandShowcase(modifier: Modifier, compact: Boolean) {
         val context = LocalContext.current
         val link = remember(context) { DeviceEnrollment.supportLink(DeviceEnrollment.supportReference(context)) }
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-            .background(Color(0xDB160D20)).border(1.dp, Color(0xFF704D8A), RoundedCornerShape(16.dp)).padding(10.dp),
+            .background(Color(0xEB191F30)).border(1.dp, WajedInk.line, RoundedCornerShape(16.dp)).padding(10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             SupportQr(link, Modifier.size(if (compact) 78.dp else 100.dp))
             Column(Modifier.weight(1f)) {
-                Text("تواصل مع الدعم", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text("تواصل مع الدعم", color = WajedInk.text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 Text("امسح الرمز للتواصل عبر واتساب", color = WajedMuted, fontSize = 11.sp)
             }
         }
@@ -318,14 +320,14 @@ private fun ShowcaseTile(
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xB5120B1D))
+            .background(Color(0xD9191F30))
             .border(1.dp, WajedViolet.copy(alpha = 0.48f), RoundedCornerShape(14.dp))
             .padding(horizontal = 3.dp, vertical = if (compact) 7.dp else 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 6.dp)
     ) {
         Icon(icon, contentDescription = null, tint = WajedVioletBright, modifier = Modifier.size(if (compact) 20.dp else 27.dp))
-        Text(label, color = Color.White, fontSize = if (compact) 8.sp else 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, textAlign = TextAlign.Center)
+        Text(label, color = WajedInk.text, fontSize = if (compact) 8.sp else 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, textAlign = TextAlign.Center)
     }
 }
 
@@ -334,7 +336,7 @@ private fun BrandMarkCompact() {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
         Image(painterResource(R.drawable.wajed_brand_mark), contentDescription = null, modifier = Modifier.size(44.dp))
         Spacer(Modifier.width(8.dp))
-        Text("WAJED", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
+        Text("WAJED", color = WajedInk.text, fontSize = 22.sp, fontWeight = FontWeight.Black)
         Spacer(Modifier.width(5.dp))
         Text("PLAY", color = WajedOrange, fontSize = 22.sp, fontWeight = FontWeight.Black)
     }
@@ -367,12 +369,12 @@ private fun LoginGlassCard(
             .clip(shape)
             .background(
                 Brush.linearGradient(
-                    listOf(Color(0xF21A1025), Color(0xE90D0917), Color(0xF51B1026))
+                    listOf(Color(0xF21F2639), Color(0xF2131929), Color(0xF5191F30))
                 )
             )
             .border(
                 1.2.dp,
-                Brush.linearGradient(listOf(WajedVioletBright, Color(0xFF654078), Color(0xFF301C42), WajedViolet)),
+                wajedDepthRim(selected = true),
                 shape
             )
             .padding(horizontal = if (compact) 17.dp else 28.dp, vertical = if (compact) 5.dp else 16.dp)
@@ -384,7 +386,7 @@ private fun LoginGlassCard(
         ) {
             Text(
                 stringResource(R.string.golden_login_welcome),
-                color = Color.White,
+                color = WajedInk.text,
                 fontSize = if (compact) 20.sp else 27.sp,
                 fontWeight = FontWeight.ExtraBold
             )
@@ -484,13 +486,13 @@ private fun LoginGlassCard(
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = WajedOrange,
-                    contentColor = Color(0xFF160A02),
+                    contentColor = WajedInk.onAccent,
                     disabledContainerColor = WajedOrange.copy(alpha = 0.55f)
                 ),
                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 7.dp, pressedElevation = 1.dp)
             ) {
                 if (isLoading) {
-                    CircularProgressIndicator(Modifier.size(19.dp), color = Color(0xFF160A02), strokeWidth = 2.dp)
+                    CircularProgressIndicator(Modifier.size(19.dp), color = WajedInk.onAccent, strokeWidth = 2.dp)
                     Spacer(Modifier.width(9.dp))
                     Text(loadingMessage ?: stringResource(R.string.golden_login_connecting), fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 } else {

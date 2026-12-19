@@ -1,5 +1,7 @@
 package com.goldeniptv.player.ui.screens
 
+import com.goldeniptv.player.ui.theme.WajedInk
+
 import android.app.Activity
 import android.content.res.Configuration
 import androidx.compose.foundation.background
@@ -269,16 +271,16 @@ fun GoldenApp(viewModel: GoldenViewModel) {
         AlertDialog(
             onDismissRequest = { showExitDialog = false },
             shape = RoundedCornerShape(22.dp),
-            containerColor = Color(0xFF151922),
-            titleContentColor = Color(0xFF9E20E8),
-            textContentColor = Color(0xFFD7DAE0),
+            containerColor = WajedInk.panel,
+            titleContentColor = WajedInk.violet,
+            textContentColor = WajedInk.text,
             title = { Text(stringResource(R.string.app_name), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) },
             text = { Text("هل تريد الخروج من التطبيق؟ ستظل حساباتك وبيانات اشتراكك محفوظة.") },
             confirmButton = {
                 TextButton(onClick = {
                     showExitDialog = false
                     (context as? Activity)?.finish()
-                }) { Text("خروج", color = Color(0xFF9E20E8)) }
+                }) { Text("خروج", color = WajedInk.violet) }
             },
             dismissButton = {
                 TextButton(onClick = { showExitDialog = false }) {

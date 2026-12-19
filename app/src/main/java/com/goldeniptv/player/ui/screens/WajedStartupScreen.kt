@@ -1,5 +1,7 @@
 package com.goldeniptv.player.ui.screens
 
+import com.goldeniptv.player.ui.theme.WajedInk
+
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -31,11 +33,11 @@ import kotlin.math.sin
 /** Branded indeterminate startup; it goes away only when the real work completes. */
 @Composable
 internal fun WajedStartupScreen(message: String?) {
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF07040D))) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(WajedInk.canvas)) {
         val compact = maxHeight < 420.dp
         Canvas(Modifier.matchParentSize()) {
             drawRect(Brush.radialGradient(
-                colors = listOf(Color(0xFF34174E), Color(0xFF11091E), Color(0xFF07040D)),
+                colors = listOf(WajedInk.selected, WajedInk.canvas, WajedInk.canvas),
                 center = Offset(size.width * .5f, size.height * .27f),
                 radius = maxOf(size.width * .55f, size.height * .65f)
             ))
@@ -50,13 +52,13 @@ internal fun WajedStartupScreen(message: String?) {
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("WAJED", fontWeight = FontWeight.Black, color = Color.White,
                     fontSize = if (compact) 23.sp else 30.sp, letterSpacing = 1.sp)
-                Text("PLAY", fontWeight = FontWeight.Black, color = Color(0xFFFFA53A),
+                Text("PLAY", fontWeight = FontWeight.Black, color = WajedInk.amber,
                     fontSize = if (compact) 23.sp else 30.sp, letterSpacing = 1.sp)
             }
             Spacer(Modifier.height(if (compact) 1.dp else 8.dp))
             WajedDotLoader(Modifier.size(if (compact) 40.dp else 52.dp))
             Text(message?.takeIf { it.isNotBlank() } ?: "جارٍ تحميل القنوات والأفلام والمسلسلات…",
-                color = Color(0xFFD9C5EA), fontSize = if (compact) 12.sp else 15.sp,
+                color = WajedInk.muted, fontSize = if (compact) 12.sp else 15.sp,
                 textAlign = TextAlign.Center, maxLines = 2)
         }
     }
@@ -74,8 +76,8 @@ private fun WajedDotLoader(modifier: Modifier) {
         val topLeft = Offset((size.width - diameter) / 2, (size.height - diameter) / 2)
         val arcSize = androidx.compose.ui.geometry.Size(diameter, diameter)
         val style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-        drawCircle(Color(0xFF42265A), radius = diameter / 2, style = style)
-        drawArc(Color(0xFFD58CFF), phase, 250f, false, topLeft = topLeft, size = arcSize, style = style)
-        drawArc(Color(0xFFFFA53A), phase + 250f, 28f, false, topLeft = topLeft, size = arcSize, style = style)
+        drawCircle(WajedInk.line, radius = diameter / 2, style = style)
+        drawArc(WajedInk.violet, phase, 250f, false, topLeft = topLeft, size = arcSize, style = style)
+        drawArc(WajedInk.amber, phase + 250f, 28f, false, topLeft = topLeft, size = arcSize, style = style)
     }
 }

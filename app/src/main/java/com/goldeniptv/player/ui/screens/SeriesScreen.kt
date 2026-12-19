@@ -1,5 +1,7 @@
 package com.goldeniptv.player.ui.screens
 
+import com.goldeniptv.player.ui.theme.WajedInk
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.focusGroup
@@ -56,7 +58,7 @@ import coil.compose.AsyncImage
 import com.goldeniptv.player.R
 import com.goldeniptv.player.data.model.MediaItem
 
-private val SeriesGold = Color(0xFFB52CFF)
+private val SeriesGold = WajedInk.violet
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -91,13 +93,13 @@ fun SeriesScreen(
                 Text(
                     stringResource(R.string.series).uppercase(),
                     color = SeriesGold,
-                    fontSize = 9.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.5.sp
                 )
                 Text(
                     series.title,
-                    color = Color.White,
+                    color = WajedInk.text,
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     maxLines = 2,
@@ -106,7 +108,7 @@ fun SeriesScreen(
             }
             Text(
                 stringResource(R.string.episodes) + "  ·  " + episodes.size,
-                color = Color(0xFF9DA3AE),
+                color = WajedInk.muted,
                 style = MaterialTheme.typography.labelMedium
             )
         }
@@ -125,7 +127,7 @@ fun SeriesScreen(
                 modifier = Modifier
                     .size(width = if (compact) 49.dp else 82.dp, height = if (compact) 68.dp else 112.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFF242832)),
+                    .background(WajedInk.raised),
                 contentAlignment = Alignment.Center
             ) {
                 if (series.posterUrl.isNotBlank()) {
@@ -140,9 +142,9 @@ fun SeriesScreen(
                 }
             }
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                Text(series.title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(series.title, color = WajedInk.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(5.dp))
-                Text(series.category, color = Color(0xFF9DA3AE), style = MaterialTheme.typography.bodySmall)
+                Text(series.category, color = WajedInk.muted, style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(8.dp))
                 Text(
                     if (loading) stringResource(R.string.series_loading) else stringResource(R.string.episodes) + "  ·  " + episodes.size,
@@ -204,7 +206,7 @@ fun SeriesScreen(
                                 modifier = Modifier
                                     .size(34.dp)
                                     .clip(RoundedCornerShape(9.dp))
-                                    .background(Color(0xFF2B1115)),
+                                    .background(WajedInk.raised),
                                 contentAlignment = Alignment.Center
                             ) {
                                 WajedRaisedIcon(Icons.Rounded.PlayArrow, 31.dp, episodeFocused)
@@ -212,20 +214,20 @@ fun SeriesScreen(
                             Column(Modifier.weight(1f).padding(start = 11.dp)) {
                                 Text(
                                     episode.title,
-                                    color = Color.White,
+                                    color = WajedInk.text,
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 15.sp,
                                     lineHeight = 20.sp
                                 )
                                 Text(
                                     episode.category,
-                                    color = Color(0xFF9299A6),
+                                    color = WajedInk.muted,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontSize = 12.sp,
                                     lineHeight = 16.sp
                                 )
                             }
-                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color(0xFF9DA3AE))
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = WajedInk.muted)
                         }
                     }
                 }

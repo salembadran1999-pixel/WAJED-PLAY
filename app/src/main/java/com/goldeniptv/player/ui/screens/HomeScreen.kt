@@ -1,5 +1,7 @@
 package com.goldeniptv.player.ui.screens
 
+import com.goldeniptv.player.ui.theme.WajedInk
+
 import android.widget.Toast
 import android.content.Intent
 import android.net.Uri
@@ -115,11 +117,11 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val GoldenBackground = Color(0xFF100719)
-private val GoldenPanel = Color(0xFF181020)
-private val GoldenPanelRaised = Color(0xFF21162B)
-private val AccentGold = Color(0xFFB52CFF)
-private val BrandGold = Color(0xFFB52CFF)
+private val GoldenBackground = WajedInk.canvas
+private val GoldenPanel = WajedInk.panel
+private val GoldenPanelRaised = WajedInk.raised
+private val AccentGold = WajedInk.violet
+private val BrandGold = WajedInk.violet
 private const val ALL_CATEGORIES = "__GOLDEN_ALL_CATEGORIES__"
 
 @Composable
@@ -332,9 +334,9 @@ fun HomeScreen(
                                 )
                                 Spacer(Modifier.weight(1f))
                                 if (state.isLoading) {
-                                    Text(stringResource(R.string.loading), color = Color(0xFF9BA1AE), fontSize = 10.sp)
+                                    Text(stringResource(R.string.loading), color = WajedInk.muted, fontSize = 11.sp)
                                 } else {
-                                    Text("WAJED PLAY", color = Color(0xFF777D89), fontSize = 9.sp, letterSpacing = 1.2.sp)
+                                    Text("WAJED PLAY", color = WajedInk.muted, fontSize = 11.sp, letterSpacing = 1.2.sp)
                                 }
                             }
 
@@ -463,23 +465,23 @@ private fun HomeTopBar(
                     modifier = Modifier.size(if (compact) 34.dp else 42.dp).clip(RoundedCornerShape(10.dp))
                 )
                 Column {
-                    Text(stringResource(R.string.app_name), color = Color.White, fontSize = if (compact) 17.sp else 21.sp, fontWeight = FontWeight.Black, letterSpacing = 1.2.sp)
-                    Text(stringResource(R.string.home_tagline), color = BrandGold, fontSize = 9.sp, maxLines = 1)
+                    Text(stringResource(R.string.app_name), color = WajedInk.text, fontSize = if (compact) 17.sp else 21.sp, fontWeight = FontWeight.Black, letterSpacing = 1.2.sp)
+                    Text(stringResource(R.string.home_tagline), color = BrandGold, fontSize = 11.sp, maxLines = 1)
                 }
             }
         } else {
             Column(Modifier.weight(1f)) {
-                Text(title, color = Color.White, fontSize = if (compact) 18.sp else 23.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                Text(sourceName, color = Color(0xFF9297A2), fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title, color = WajedInk.text, fontSize = if (compact) 18.sp else 23.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(sourceName, color = WajedInk.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         OutlinedTextField(
             value = search,
             onValueChange = onSearchChange,
             modifier = Modifier.width(if (compact) 108.dp else 180.dp).height(52.dp)
-                .clip(RoundedCornerShape(18.dp)).background(Color(0xFF15101F)),
+                .clip(RoundedCornerShape(18.dp)).background(WajedInk.panel),
             singleLine = true,
-            placeholder = { Text(stringResource(R.string.search), maxLines = 1, fontSize = 10.sp) },
+            placeholder = { Text(stringResource(R.string.search), maxLines = 1, fontSize = 11.sp) },
             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(17.dp)) },
             shape = RoundedCornerShape(12.dp),
             textStyle = MaterialTheme.typography.bodySmall
@@ -493,8 +495,8 @@ private fun HomeTopBar(
             }
         }
         if (!compact) Column(horizontalAlignment = Alignment.End) {
-            Text(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(currentTimeMs)), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Text(SimpleDateFormat("EEE, dd MMM", Locale.getDefault()).format(Date(currentTimeMs)), color = Color(0xFF9DA3AE), fontSize = 9.sp)
+            Text(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(currentTimeMs)), color = WajedInk.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(SimpleDateFormat("EEE, dd MMM", Locale.getDefault()).format(Date(currentTimeMs)), color = WajedInk.muted, fontSize = 11.sp)
         }
     }
 }
@@ -524,12 +526,12 @@ private fun LiveChannelRow(
             )
             .border(
                 width = if (focused) 2.dp else 1.dp,
-                color = if (focused) Color(0xFFF2D6FF) else Color(0xFF292F3A),
+                color = if (focused) WajedInk.text else WajedInk.line,
                 shape = rowShape
             ),
         shape = rowShape,
         colors = CardDefaults.cardColors(
-            containerColor = if (focused) Color(0xFF28251E) else Color(0xFF141922)
+            containerColor = if (focused) WajedInk.selected else WajedInk.panel
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
@@ -540,12 +542,12 @@ private fun LiveChannelRow(
             Box(
                 Modifier.size(39.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Brush.linearGradient(listOf(Color(0xFF514126), Color(0xFF292217)))),
+                    .background(Brush.linearGradient(listOf(WajedInk.selected, WajedInk.selected))),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     String.format(Locale.ROOT, "%03d", number),
-                    color = Color(0xFFE9B7FF),
+                    color = WajedInk.violet,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
@@ -554,8 +556,8 @@ private fun LiveChannelRow(
             Box(
                 Modifier.size(54.dp)
                     .clip(RoundedCornerShape(15.dp))
-                    .background(Color(0xFF222936))
-                    .border(1.dp, Color(0xFF3A414D), RoundedCornerShape(15.dp)),
+                    .background(WajedInk.raised)
+                    .border(1.dp, WajedInk.line, RoundedCornerShape(15.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 val logo = item.logoUrl.ifBlank { item.posterUrl }
@@ -581,7 +583,7 @@ private fun LiveChannelRow(
             ) {
                 Text(
                     item.title,
-                    color = Color.White,
+                    color = WajedInk.text,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -590,21 +592,21 @@ private fun LiveChannelRow(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFF48C78E)))
                     Spacer(Modifier.width(5.dp))
-                    Text("مباشر", color = Color(0xFF73D9A7), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Text("مباشر", color = Color(0xFF73D9A7), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     if (!nowPlaying.isNullOrBlank()) {
-                        Text("  •  ", color = Color(0xFF687181), fontSize = 9.sp)
+                        Text("  •  ", color = Color(0xFF687181), fontSize = 11.sp)
                         Text(
                             nowPlaying,
-                            color = Color(0xFFAEB6C3),
-                            fontSize = 9.sp,
+                            color = WajedInk.muted,
+                            fontSize = 11.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     } else {
                         Text(
                             "  •  ${item.category}",
-                            color = Color(0xFF8993A2),
-                            fontSize = 9.sp,
+                            color = WajedInk.muted,
+                            fontSize = 11.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -615,20 +617,20 @@ private fun LiveChannelRow(
                 Icon(
                     if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                     contentDescription = stringResource(R.string.favorites),
-                    tint = if (isFavorite) BrandGold else Color(0xFF9DA7B5),
+                    tint = if (isFavorite) BrandGold else WajedInk.muted,
                     modifier = Modifier.size(20.dp)
                 )
             }
             Box(
                 Modifier.size(37.dp)
                     .clip(CircleShape)
-                    .background(if (focused) Color(0xFFE9B7FF) else Color(0xFF3A3020)),
+                    .background(if (focused) WajedInk.violet else Color(0xFF3A3020)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     Icons.Rounded.PlayArrow,
                     contentDescription = stringResource(R.string.play_now),
-                    tint = if (focused) Color(0xFF08090D) else BrandGold,
+                    tint = if (focused) WajedInk.canvas else BrandGold,
                     modifier = Modifier.size(23.dp)
                 )
             }
@@ -647,7 +649,7 @@ private fun SubscriptionMetric(
         modifier.background(Color(0xFF20232B), RoundedCornerShape(12.dp)).padding(horizontal = 9.dp, vertical = 11.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Text(label, color = Color(0xFFB9B3A6), fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, color = Color(0xFFB9B3A6), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(value, color = valueColor, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
     }
 }
@@ -818,7 +820,7 @@ private fun DashboardContent(
                         },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 230.dp, max = 310.dp).aspectRatio(2.65f)
                             .onFocusChanged { goldenAdFocused = it.isFocused }
-                            .border(if (goldenAdFocused) 3.dp else 2.dp, Brush.linearGradient(listOf(Color(0xFFE9B7FF), Color(0xFF9E20E8), Color(0xFFFFA52A), Color(0xFF6A3190))), adShape),
+                            .border(if (goldenAdFocused) 3.dp else 2.dp, Brush.linearGradient(listOf(WajedInk.violet, WajedInk.violet, WajedInk.amber, Color(0xFF6A3190))), adShape),
                         shape = adShape,
                         colors = CardDefaults.cardColors(containerColor = GoldenPanelRaised)
                     ) {
@@ -838,15 +840,15 @@ private fun DashboardContent(
                             ) {
                                 Text(
                                     "إعلان",
-                                    color = Color(0xFF08090D),
-                                    fontSize = 10.sp,
+                                    color = WajedInk.canvas,
+                                    fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.clip(RoundedCornerShape(6.dp))
                                         .background(BrandGold).padding(horizontal = 10.dp, vertical = 5.dp)
                                 )
                                 if (ad.title.isNotBlank()) {
                                     Spacer(Modifier.height(8.dp))
-                                    Text(ad.title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(ad.title, color = WajedInk.text, fontSize = 22.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 }
                                 if (ad.description.isNotBlank()) {
                                     Spacer(Modifier.height(4.dp))
@@ -878,7 +880,7 @@ private fun DashboardContent(
                     onClick = { onSelect(featured) },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 230.dp, max = 310.dp).aspectRatio(2.65f)
                         .onFocusChanged { featuredFocused = it.isFocused }
-                        .border(if (featuredFocused) 3.dp else 0.dp, if (featuredFocused) Color(0xFFF2D6FF) else Color.Transparent, featuredShape),
+                        .border(if (featuredFocused) 3.dp else 0.dp, if (featuredFocused) WajedInk.text else Color.Transparent, featuredShape),
                     shape = featuredShape,
                     colors = CardDefaults.cardColors(containerColor = GoldenPanelRaised)
                 ) {
@@ -900,20 +902,20 @@ private fun DashboardContent(
                         )
                         Column(Modifier.align(Alignment.CenterStart).padding(start = 22.dp, end = 100.dp, top = 14.dp, bottom = 14.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(stringResource(R.string.featured_content), color = BrandGold, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                                Text(stringResource(R.string.featured_content), color = BrandGold, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
                                 if (featured.catalogueTimestampMs > 0L && currentTimeMs - featured.catalogueTimestampMs in 0L..(30L * 24L * 60L * 60L * 1000L)) {
                                     Text(
                                         stringResource(R.string.new_badge),
-                                        color = Color.White,
-                                        fontSize = 9.sp,
+                                        color = WajedInk.text,
+                                        fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(start = 9.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFFB21F2D)).padding(horizontal = 8.dp, vertical = 4.dp)
                                     )
                                 }
                             }
                             Spacer(Modifier.height(6.dp))
-                            Text(featured.title, color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(featured.category, color = Color(0xFFD0D2D8), fontSize = 10.sp, maxLines = 1)
+                            Text(featured.title, color = WajedInk.text, fontSize = 23.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(featured.category, color = Color(0xFFD0D2D8), fontSize = 11.sp, maxLines = 1)
                             Spacer(Modifier.height(9.dp))
                             Button(onClick = { onSelect(featured) }) {
                                 Icon(Icons.Rounded.PlayArrow, contentDescription = null)
@@ -973,7 +975,7 @@ private fun DashboardContent(
                             onClick = { onSelect(entry.item) },
                             modifier = Modifier.width(190.dp).height(128.dp)
                                 .onFocusChanged { historyFocused = it.isFocused }
-                                .border(if (historyFocused) 2.dp else 0.dp, if (historyFocused) Color(0xFFF2D6FF) else Color.Transparent, historyShape),
+                                .border(if (historyFocused) 2.dp else 0.dp, if (historyFocused) WajedInk.text else Color.Transparent, historyShape),
                             shape = historyShape,
                             colors = CardDefaults.cardColors(containerColor = GoldenPanelRaised)
                         ) {
@@ -981,7 +983,7 @@ private fun DashboardContent(
                                 AsyncImage(model = entry.item.posterUrl, contentDescription = entry.item.title, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF008090D)))))
                                 Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(9.dp)) {
-                                    Text(entry.item.title, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(entry.item.title, color = WajedInk.text, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Box(Modifier.fillMaxWidth().padding(top = 5.dp).height(3.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFF51545B))) {
                                         Box(Modifier.fillMaxWidth(progress).height(3.dp).background(AccentGold))
                                     }
@@ -1040,7 +1042,7 @@ private fun CategoryDashboardTiles(
     // Compose follows the Arabic RTL layout direction: the first tile appears on the right.
     val tiles = listOf(
         DashboardTileData("LIVE", "القنوات المباشرة", "$liveCount قناة", Icons.Rounded.LiveTv,
-            listOf(Color(0xFF231332), Color(0xFF4D2366)), Color(0xFFD99AFF), R.drawable.tile_live_tv),
+            listOf(Color(0xFF231332), Color(0xFF4D2366)), WajedInk.violet, R.drawable.tile_live_tv),
         DashboardTileData("MOVIES", "الأفلام", "$movieCount فيلم", Icons.Rounded.Movie,
             listOf(Color(0xFF1B132A), Color(0xFF35224E)), Color(0xFFBA8DFF), R.drawable.tile_movies),
         DashboardTileData("SERIES", "المسلسلات", "$seriesCount مسلسل", Icons.Rounded.Tv,
@@ -1048,7 +1050,7 @@ private fun CategoryDashboardTiles(
         DashboardTileData("FAVORITES", "المفضلة", "$favoriteCount عنصر", Icons.Rounded.Favorite,
             listOf(Color(0xFF2D1924), Color(0xFF3D2532)), Color(0xFFFFAA51), null),
         DashboardTileData("LATEST", "أحدث الإضافات", "", Icons.Rounded.History,
-            listOf(Color(0xFF251932), Color(0xFF3D2653)), Color(0xFFD99AFF), null)
+            listOf(Color(0xFF251932), Color(0xFF3D2653)), WajedInk.violet, null)
     )
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val spacing = if (maxWidth < 600.dp) 9.dp else 12.dp
@@ -1129,11 +1131,11 @@ private fun DashboardCategoryTile(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                Text(tile.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(tile.title, color = WajedInk.text, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (tile.count.isNotBlank()) Text(
                     tile.count,
-                    color = Color.White,
-                    fontSize = 10.sp,
+                    color = WajedInk.text,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.24f))
                         .border(1.dp, tile.glow.copy(alpha = 0.8f), RoundedCornerShape(50))
@@ -1179,7 +1181,7 @@ private fun SubscriptionStatusStrip(state: GoldenUiState) {
                 ) { Icon(part.third, contentDescription = null, tint = if (index == 2 && active) Color(0xFF19D69A) else Color.White, modifier = Modifier.size(17.dp)) }
                 Spacer(Modifier.width(6.dp))
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(part.first, color = Color(0xFFB8A9C5), fontSize = 9.sp, maxLines = 1)
+                    Text(part.first, color = Color(0xFFB8A9C5), fontSize = 11.sp, maxLines = 1)
                     Text(part.second, color = if (index == 2 && active) Color(0xFF19D69A) else Color.White,
                         fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -1194,7 +1196,7 @@ private fun SubscriptionDetailsScreen(state: GoldenUiState) {
         calculateSubscriptionDaysRemaining(state.subscriptionExpiryDate)
     }
     val username = state.xtreamUsername.ifBlank { "غير متاح" }
-    val gold = Color(0xFFB52CFF)
+    val gold = WajedInk.violet
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     LazyColumn(
@@ -1203,7 +1205,7 @@ private fun SubscriptionDetailsScreen(state: GoldenUiState) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Text("تفاصيل الاشتراك", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+            Text("تفاصيل الاشتراك", color = WajedInk.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
             Text("بيانات حسابك وحالة اشتراكك", color = Color(0xFF9FA4AE), fontSize = 11.sp)
         }
         item {
@@ -1211,13 +1213,13 @@ private fun SubscriptionDetailsScreen(state: GoldenUiState) {
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF11141B)),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF66512C))
+                border = androidx.compose.foundation.BorderStroke(1.dp, WajedInk.selected)
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("اسم المستخدم", color = Color(0xFFBDA6C9), fontSize = 11.sp)
-                            Text(username, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            Text(username, color = WajedInk.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         }
                         IconButton(onClick = {
                             if (username != "غير متاح") {
@@ -1250,7 +1252,7 @@ private fun SubscriptionDetailsScreen(state: GoldenUiState) {
 
 @Composable
 private fun DashboardSectionTitle(title: String) {
-    Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+    Text(title, color = WajedInk.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
 }
 
 @Composable
@@ -1290,8 +1292,8 @@ private fun BottomPrimaryNavigation(
                 colors = CardDefaults.cardColors(
                     containerColor = if (activeTab == tab) Color(0xFF321447) else Color.Transparent
                 ),
-                border = if (focused) BorderStroke(2.dp, Color(0xFFE9B7FF))
-                    else if (activeTab == tab) BorderStroke(1.dp, Color(0xFFB52CFF)) else null
+                border = if (focused) BorderStroke(2.dp, WajedInk.violet)
+                    else if (activeTab == tab) BorderStroke(1.dp, WajedInk.violet) else null
             ) {
                 Column(
                     Modifier.fillMaxSize().padding(vertical = 5.dp),
@@ -1301,13 +1303,13 @@ private fun BottomPrimaryNavigation(
                     Icon(
                         imageVector = icon,
                         contentDescription = label,
-                        tint = if (activeTab == tab) Color(0xFFE5A7FF) else Color(0xFFB8B1C2),
+                        tint = if (activeTab == tab) WajedInk.violet else Color(0xFFB8B1C2),
                         modifier = Modifier.size(21.dp)
                     )
                     Text(
                         text = label,
                         color = if (activeTab == tab) Color.White else Color(0xFFB8B1C2),
-                        fontSize = 9.sp,
+                        fontSize = 11.sp,
                         maxLines = 1,
                         fontWeight = if (activeTab == tab) FontWeight.Bold else FontWeight.Medium
                     )
@@ -1321,8 +1323,8 @@ private fun BottomPrimaryNavigation(
             colors = CardDefaults.cardColors(containerColor = if (showMore) Color(0xFF321447) else Color.Transparent)
         ) {
             Column(Modifier.fillMaxSize().padding(vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Icon(Icons.Rounded.MoreHoriz, contentDescription = "المزيد", tint = Color(0xFFE5A7FF), modifier = Modifier.size(21.dp))
-                Text("المزيد", color = Color.White, fontSize = 9.sp, maxLines = 1)
+                Icon(Icons.Rounded.MoreHoriz, contentDescription = "المزيد", tint = WajedInk.violet, modifier = Modifier.size(21.dp))
+                Text("المزيد", color = WajedInk.text, fontSize = 11.sp, maxLines = 1)
             }
         }
     }
@@ -1330,7 +1332,7 @@ private fun BottomPrimaryNavigation(
         AlertDialog(
             onDismissRequest = { showMore = false },
             containerColor = Color(0xFF17121F),
-            title = { Text("المزيد من WAJED PLAY", color = Color.White, fontWeight = FontWeight.Bold) },
+            title = { Text("المزيد من WAJED PLAY", color = WajedInk.text, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf(
@@ -1342,7 +1344,7 @@ private fun BottomPrimaryNavigation(
                         "ACCOUNT" to "تفاصيل الاشتراك"
                     ).forEach { (tab, label) ->
                         TextButton(onClick = { showMore = false; onTab(tab) }, modifier = Modifier.fillMaxWidth()) {
-                            Text(label, color = Color(0xFFE9B7FF))
+                            Text(label, color = WajedInk.violet)
                         }
                     }
                 }
@@ -1384,8 +1386,8 @@ private fun PrimaryNavigation(
             )
             if (!compact) {
                 Column(Modifier.padding(start = 8.dp)) {
-                    Text(stringResource(R.string.app_name), color = Color.White, fontWeight = FontWeight.Black, fontSize = 13.sp)
-                    Text("PLAYER VIP", color = BrandGold, fontWeight = FontWeight.Bold, fontSize = 10.sp, letterSpacing = 2.sp)
+                    Text(stringResource(R.string.app_name), color = WajedInk.text, fontWeight = FontWeight.Black, fontSize = 13.sp)
+                    Text("PLAYER VIP", color = BrandGold, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 2.sp)
                 }
             }
         }
@@ -1465,7 +1467,7 @@ private fun PrimaryNavigation(
             onClick = { onTab("SETTINGS") }
         )
         Spacer(Modifier.height(5.dp))
-        Divider(color = Color(0xFF66512C))
+        Divider(color = WajedInk.selected)
         Spacer(Modifier.height(5.dp))
         NavigationItem(
             label = "تفاصيل الاشتراك",
@@ -1483,7 +1485,7 @@ private fun PrimaryNavigation(
         AlertDialog(
             onDismissRequest = { showLogoutDialog = false },
             containerColor = Color(0xFF17191F),
-            title = { Text("تسجيل الخروج", color = Color.White, fontWeight = FontWeight.Bold) },
+            title = { Text("تسجيل الخروج", color = WajedInk.text, fontWeight = FontWeight.Bold) },
             text = { Text("هل تريد تسجيل الخروج والعودة لاختيار حساب آخر؟", color = Color(0xFFD0D2D8)) },
             confirmButton = { TextButton(onClick = { showLogoutDialog = false; onLogout() }) { Text("تسجيل الخروج", color = Color(0xFFFF8585)) } },
             dismissButton = { TextButton(onClick = { showLogoutDialog = false }) { Text("إلغاء", color = Color.White) } }
@@ -1506,7 +1508,7 @@ private fun LogoutNavigationCard(
             .onFocusChanged { focused = it.isFocused }
             .border(
                 width = if (focused) 2.dp else 1.dp,
-                color = if (focused) Color(0xFFF2D6FF) else Color(0xFF9A7040),
+                color = if (focused) WajedInk.text else Color(0xFF9A7040),
                 shape = shape
             ),
         shape = shape,
@@ -1522,7 +1524,7 @@ private fun LogoutNavigationCard(
                 verticalArrangement = Arrangement.Center
             ) {
                 Icon(Icons.Rounded.Logout, contentDescription = "تسجيل الخروج", tint = Color(0xFFFF9A91))
-                Text("خروج", color = Color(0xFFFFB0A8), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Text("خروج", color = Color(0xFFFFB0A8), fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
         } else {
             Row(
@@ -1533,11 +1535,11 @@ private fun LogoutNavigationCard(
                     Modifier.size(39.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF49391F)).border(1.dp, Color(0xFFB88B42), RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Rounded.Logout, contentDescription = null, tint = Color(0xFFFFA52A), modifier = Modifier.size(20.dp))
+                    Icon(Icons.Rounded.Logout, contentDescription = null, tint = WajedInk.amber, modifier = Modifier.size(20.dp))
                 }
                 Column(Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("تسجيل الخروج", color = Color(0xFFFFD98B), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Text("العودة لاختيار الحساب", color = Color(0xFFB68D91), fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("العودة لاختيار الحساب", color = Color(0xFFB68D91), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -1570,8 +1572,8 @@ private fun CategoryNavigation(
     ) {
         Text(
             title.uppercase(),
-            color = Color(0xFF8F96A4),
-            fontSize = 10.sp,
+            color = WajedInk.muted,
+            fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.4.sp,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)
@@ -1580,15 +1582,15 @@ private fun CategoryNavigation(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFF1A1E27))
+                .background(WajedInk.raised)
                 .border(1.dp, Color(0xFF343A46), RoundedCornerShape(10.dp))
                 .padding(horizontal = 7.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Rounded.Search, contentDescription = null, tint = Color(0xFF8F96A4), modifier = Modifier.size(14.dp))
+            Icon(Icons.Rounded.Search, contentDescription = null, tint = WajedInk.muted, modifier = Modifier.size(14.dp))
             Box(Modifier.weight(1f).padding(start = 5.dp)) {
                 if (categoryQuery.isEmpty()) {
-                    Text(stringResource(R.string.filter_categories), color = Color(0xFF8F96A4), fontSize = 9.sp, maxLines = 1)
+                    Text(stringResource(R.string.filter_categories), color = WajedInk.muted, fontSize = 11.sp, maxLines = 1)
                 }
                 BasicTextField(
                     value = categoryQuery,
@@ -1617,8 +1619,8 @@ private fun CategoryNavigation(
                 item(key = "no-category-match") {
                     Text(
                         stringResource(R.string.no_categories_match),
-                        color = Color(0xFF9297A2),
-                        fontSize = 9.sp,
+                        color = WajedInk.muted,
+                        fontSize = 11.sp,
                         modifier = Modifier.padding(8.dp)
                     )
                 }
@@ -1666,7 +1668,7 @@ private fun CategoryItem(
             .onFocusChanged { focused = it.isFocused }
             .border(
                 width = if (focused) 2.dp else if (selected) 1.dp else 0.dp,
-                color = if (focused) Color(0xFFF2D6FF) else if (selected) Color(0xFFB52CFF) else Color.Transparent,
+                color = if (focused) WajedInk.text else if (selected) WajedInk.violet else Color.Transparent,
                 shape = itemShape
             ),
         shape = itemShape,
@@ -1683,12 +1685,12 @@ private fun CategoryItem(
             Icon(
                 imageVector = categoryIcon(label),
                 contentDescription = null,
-                tint = if (selected) Color(0xFF08090D) else Color(0xFF9DA5B2),
+                tint = if (selected) WajedInk.canvas else Color(0xFF9DA5B2),
                 modifier = Modifier.size(16.dp)
             )
             Text(
                 label,
-                color = if (selected) Color(0xFF08090D) else Color(0xFFB9BFCA),
+                color = if (selected) WajedInk.canvas else Color(0xFFB9BFCA),
                 fontSize = if (compact) 10.sp else 11.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 softWrap = true,
@@ -1698,8 +1700,8 @@ private fun CategoryItem(
             )
             Text(
                 count.toString(),
-                color = if (selected) Color(0xFF08090D) else Color(0xFF777F8D),
-                fontSize = 9.sp,
+                color = if (selected) WajedInk.canvas else Color(0xFF777F8D),
+                fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold
             )
         }
@@ -1740,7 +1742,7 @@ private fun NavigationItem(
         shape = shape,
         colors = CardDefaults.cardColors(
             containerColor = when {
-                selected -> Color(0xFF2A1836)
+                selected -> WajedInk.selected
                 danger -> Color(0xFF24171B)
                 focused -> Color(0xFF24232B)
                 else -> Color(0xFF141821)
@@ -1759,13 +1761,13 @@ private fun NavigationItem(
                 Box(
                     Modifier.size(32.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (selected) gold else Color(0xFF242A34)),
+                        .background(if (selected) gold else WajedInk.raised),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         icon,
                         contentDescription = label,
-                        tint = if (selected) Color(0xFF08090D) else gold,
+                        tint = if (selected) WajedInk.canvas else gold,
                         modifier = Modifier.size(19.dp)
                     )
                 }
@@ -1787,19 +1789,19 @@ private fun NavigationItem(
                 Box(
                     Modifier.size(35.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (selected) gold else Color(0xFF242A34)),
+                        .background(if (selected) gold else WajedInk.raised),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         icon,
                         contentDescription = label,
-                        tint = if (selected) Color(0xFF08090D) else gold,
+                        tint = if (selected) WajedInk.canvas else gold,
                         modifier = Modifier.size(20.dp)
                     )
                 }
                 Text(
                     label,
-                    color = if (selected) Color(0xFFE9B7FF)
+                    color = if (selected) WajedInk.violet
                         else if (danger) Color(0xFFFF9A91)
                         else Color(0xFFE8D8F5),
                     fontSize = 12.sp,
@@ -1891,7 +1893,7 @@ private fun MediaCard(
                             .fillMaxSize()
                             .background(
                                 Brush.linearGradient(
-                                    listOf(Color(0xFF33203F), Color(0xFF1C2029))
+                                    listOf(WajedInk.selected, Color(0xFF1C2029))
                                 )
                             ),
                         contentAlignment = Alignment.Center
@@ -1908,7 +1910,7 @@ private fun MediaCard(
                 if (isNew && !isLive) {
                     Text(
                         stringResource(R.string.new_badge),
-                        color = Color.White,
+                        color = WajedInk.text,
                         fontSize = 8.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
@@ -1928,7 +1930,7 @@ private fun MediaCard(
                     Icon(
                         if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                         contentDescription = "Favorite",
-                        tint = if (isFavorite) Color(0xFF9E20E8) else Color.White,
+                        tint = if (isFavorite) WajedInk.violet else Color.White,
                         modifier = Modifier.size(17.dp)
                     )
                 }
@@ -1951,7 +1953,7 @@ private fun MediaCard(
                     item.title,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    color = Color.White,
+                    color = WajedInk.text,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 12.sp
                 )
@@ -1959,8 +1961,8 @@ private fun MediaCard(
                     item.category,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    color = Color(0xFF9DA3AE),
-                    fontSize = 10.sp
+                    color = WajedInk.muted,
+                    fontSize = 11.sp
                 )
                 if (!nowPlaying.isNullOrBlank()) {
                     Text(
@@ -1968,7 +1970,7 @@ private fun MediaCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         color = AccentGold,
-                        fontSize = 9.sp
+                        fontSize = 11.sp
                     )
                 }
             }

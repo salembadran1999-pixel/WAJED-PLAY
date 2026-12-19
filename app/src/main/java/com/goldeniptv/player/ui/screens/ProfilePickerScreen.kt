@@ -1,5 +1,7 @@
 package com.goldeniptv.player.ui.screens
 
+import com.goldeniptv.player.ui.theme.WajedInk
+
 import androidx.compose.foundation.border
 
 import androidx.compose.foundation.BorderStroke
@@ -36,10 +38,10 @@ import androidx.compose.ui.unit.sp
 import com.goldeniptv.player.R
 import com.goldeniptv.player.data.model.UserProfile
 
-private val ProfileGold = Color(0xFFB52CFF)
-private val ProfileGoldBright = Color(0xFFE9B7FF)
-private val ProfileCard = Color(0xD9141A25)
-private val ProfileMuted = Color(0xFFB4BAC5)
+private val ProfileGold = WajedInk.violet
+private val ProfileGoldBright = WajedInk.violet
+private val ProfileCard = Color(0xED191F30)
+private val ProfileMuted = WajedInk.muted
 
 private val AvatarOptions = listOf(
     "👨", "👩", "🧔", "👨‍💻",
@@ -66,7 +68,7 @@ private fun AvatarGrid(
                     .onFocusChanged { focused = it.isFocused },
                 shape = RoundedCornerShape(14.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = if (selected == index) Color(0xFF33203F) else Color(0xFF202630)
+                    containerColor = if (selected == index) WajedInk.selected else Color(0xFF202630)
                 ),
                 border = BorderStroke(
                     when {
@@ -134,7 +136,7 @@ fun ProfilePickerScreen(
             Box(
                 Modifier.align(Alignment.BottomEnd).size(280.dp).background(
                     Brush.radialGradient(
-                        listOf(Color(0x25B77A25), Color.Transparent),
+                        listOf(Color(0x156762AD), Color.Transparent),
                         radius = 420f
                     ),
                     CircleShape
@@ -167,7 +169,7 @@ fun ProfilePickerScreen(
                         )
                         Text(
                             "اختر ملفك الشخصي",
-                            color = Color.White,
+                            color = WajedInk.text,
                             fontSize = 27.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
@@ -181,7 +183,7 @@ fun ProfilePickerScreen(
                     Surface(
                         color = Color(0xA51A1E27),
                         shape = RoundedCornerShape(50),
-                        border = BorderStroke(1.dp, Color(0x66E4BE68))
+                        border = BorderStroke(1.dp, Color(0x66887BAD))
                     ) {
                         Row(
                             Modifier.padding(horizontal = 15.dp, vertical = 10.dp),
@@ -193,7 +195,7 @@ fun ProfilePickerScreen(
                             )
                             Text(
                                 "${profiles.size} ملفات",
-                                color = Color.White,
+                                color = WajedInk.text,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -232,7 +234,7 @@ fun ProfilePickerScreen(
                                     .onFocusChanged { cardFocused = it.isFocused },
                                 shape = RoundedCornerShape(24.dp),
                                 colors = CardDefaults.cardColors(
-                                    containerColor = if (active) Color(0xE52B2418) else ProfileCard
+                                    containerColor = if (active) Color(0xF2342E51) else ProfileCard
                                 ),
                                 border = BorderStroke(
                                     when {
@@ -256,7 +258,7 @@ fun ProfilePickerScreen(
                                         Row(
                                             Modifier.align(Alignment.TopEnd)
                                                 .clip(RoundedCornerShape(50))
-                                                .background(Color(0x33E4BE68))
+                                                .background(Color(0x22C1ADFF))
                                                 .padding(horizontal = 9.dp, vertical = 5.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -270,7 +272,7 @@ fun ProfilePickerScreen(
                                             Text(
                                                 "نشط الآن",
                                                 color = ProfileGold,
-                                                fontSize = 9.sp,
+                                                fontSize = 11.sp,
                                                 fontWeight = FontWeight.Bold
                                             )
                                         }
@@ -302,7 +304,7 @@ fun ProfilePickerScreen(
                                         Box(
                                             Modifier.size(76.dp).clip(CircleShape).background(
                                                 Brush.linearGradient(
-                                                    listOf(Color(0xFF51286A), Color(0xFF25152E), Color(0xFF171B24))
+                                                    listOf(WajedInk.focusPanel, WajedInk.selected, WajedInk.panel)
                                                 )
                                             ),
                                             contentAlignment = Alignment.Center
@@ -315,7 +317,7 @@ fun ProfilePickerScreen(
                                         Spacer(Modifier.height(9.dp))
                                         Text(
                                             profile.name,
-                                            color = Color.White,
+                                            color = WajedInk.text,
                                             fontSize = 17.sp,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
@@ -329,13 +331,13 @@ fun ProfilePickerScreen(
                                                 else -> "أكمل بيانات الدخول لهذا الملف"
                                             },
                                             color = if (active) ProfileGold else ProfileMuted,
-                                            fontSize = 10.sp,
+                                            fontSize = 11.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Spacer(Modifier.height(10.dp))
                                         Surface(
-                                            color = if (active) Color(0xFFB52CFF) else Color(0x332B3442),
+                                            color = if (active) WajedInk.violet else Color(0x332B3442),
                                             shape = RoundedCornerShape(50)
                                         ) {
                                             Row(
@@ -346,13 +348,13 @@ fun ProfilePickerScreen(
                                                 Icon(
                                                     Icons.Rounded.PlayArrow,
                                                     contentDescription = null,
-                                                    tint = if (active) Color(0xFF08090D) else ProfileGold,
+                                                    tint = if (active) WajedInk.canvas else ProfileGold,
                                                     modifier = Modifier.size(14.dp)
                                                 )
                                                 Text(
                                                     if (active) "الملف الحالي" else "اختيار الملف",
-                                                    color = if (active) Color(0xFF08090D) else ProfileGold,
-                                                    fontSize = 10.sp,
+                                                    color = if (active) WajedInk.canvas else ProfileGold,
+                                                    fontSize = 11.sp,
                                                     fontWeight = FontWeight.Bold
                                                 )
                                             }
@@ -377,19 +379,19 @@ fun ProfilePickerScreen(
                                     .onFocusChanged { addFocused = it.isFocused }
                                     .border(
                                         if (addFocused) 2.dp else 1.dp,
-                                        if (addFocused) ProfileGoldBright else Color(0x997D6339),
+                                        if (addFocused) ProfileGoldBright else Color(0x995B657F),
                                         addShape
                                     ),
                                 shape = addShape,
                                 colors = CardDefaults.cardColors(
-                                    containerColor = if (addFocused) Color(0xFF2A1836) else Color(0xE5121822)
+                                    containerColor = if (addFocused) WajedInk.selected else Color(0xEE191F30)
                                 ),
                                 elevation = CardDefaults.cardElevation(defaultElevation = if (addFocused) 10.dp else 3.dp)
                             ) {
                                 Box(
                                     Modifier.fillMaxSize().background(
                                         Brush.linearGradient(
-                                            listOf(Color(0xB84C3B20), Color(0xB81B202A), Color(0xF20B1019))
+                                            listOf(Color(0xB8342E51), Color(0xB81B202A), Color(0xF20B1019))
                                         )
                                     ).padding(18.dp)
                                 ) {
@@ -400,7 +402,7 @@ fun ProfilePickerScreen(
                                             .background(Color(0x332EBD8A))
                                             .padding(horizontal = 10.dp, vertical = 5.dp),
                                         color = Color(0xFF9BE0BE),
-                                        fontSize = 9.sp,
+                                        fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Column(
@@ -410,7 +412,7 @@ fun ProfilePickerScreen(
                                     ) {
                                         Box(
                                             Modifier.size(76.dp).clip(CircleShape)
-                                                .background(Brush.linearGradient(listOf(Color(0xFF673184), Color(0xFF34291A))))
+                                                .background(Brush.linearGradient(listOf(WajedInk.focusPanel, WajedInk.line)))
                                                 .border(1.dp, Color(0x88FFE3A0), CircleShape),
                                             contentAlignment = Alignment.Center
                                         ) {
@@ -419,7 +421,7 @@ fun ProfilePickerScreen(
                                         Spacer(Modifier.height(13.dp))
                                         Text(
                                             "إضافة ملف شخصي",
-                                            color = Color.White,
+                                            color = WajedInk.text,
                                             fontWeight = FontWeight.ExtraBold,
                                             fontSize = 16.sp
                                         )
@@ -427,20 +429,20 @@ fun ProfilePickerScreen(
                                         Text(
                                             "حساب مستقل · مكتبة واشتراك خاص",
                                             color = ProfileMuted,
-                                            fontSize = 10.sp,
+                                            fontSize = 11.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Spacer(Modifier.height(12.dp))
                                         Row(
                                             Modifier.clip(RoundedCornerShape(50))
-                                                .background(if (addFocused) ProfileGoldBright else Color(0xFF3B3020))
+                                                .background(if (addFocused) ProfileGoldBright else WajedInk.line)
                                                 .padding(horizontal = 15.dp, vertical = 7.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
-                                            Text("ابدأ الآن", color = if (addFocused) Color(0xFF08090D) else ProfileGold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = if (addFocused) Color(0xFF08090D) else ProfileGold, modifier = Modifier.size(14.dp))
+                                            Text("ابدأ الآن", color = if (addFocused) WajedInk.canvas else ProfileGold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = if (addFocused) WajedInk.canvas else ProfileGold, modifier = Modifier.size(14.dp))
                                         }
                                     }
                                 }
@@ -463,7 +465,7 @@ fun ProfilePickerScreen(
                         Spacer(Modifier.width(9.dp))
                         Text(
                             loadingMessage ?: "جارٍ تأمين الاتصال بالحساب…",
-                            color = Color.White,
+                            color = WajedInk.text,
                             fontSize = 11.sp
                         )
                     }
@@ -486,8 +488,8 @@ fun ProfilePickerScreen(
     if (showAddDialog) {
         AlertDialog(
             onDismissRequest = { showAddDialog = false },
-            containerColor = Color(0xFF171B23),
-            title = { Text("إنشاء ملف شخصي", color = Color.White, fontWeight = FontWeight.Bold) },
+            containerColor = WajedInk.panel,
+            title = { Text("إنشاء ملف شخصي", color = WajedInk.text, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedTextField(
@@ -533,8 +535,8 @@ fun ProfilePickerScreen(
     if (showAvatarDialog) {
         AlertDialog(
             onDismissRequest = { showAvatarDialog = false },
-            containerColor = Color(0xFF171B23),
-            title = { Text("تغيير الصورة الشخصية", color = Color.White, fontWeight = FontWeight.Bold) },
+            containerColor = WajedInk.panel,
+            title = { Text("تغيير الصورة الشخصية", color = WajedInk.text, fontWeight = FontWeight.Bold) },
             text = {
                 AvatarGrid(selected = selectedAvatar, onSelect = { selectedAvatar = it })
             },

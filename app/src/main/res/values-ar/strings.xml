@@ -176,7 +176,7 @@
     <string name="backup_failed">تعذرت عملية النسخ الاحتياطي.</string>
     <string name="backup_passphrase_short">استخدم كلمة مرور لا تقل عن 10 أحرف.</string>
     <string name="golden_theme_title">هوية WAJED PLAY البنفسجية والبرتقالية</string>
-    <string name="golden_theme_desc">تعتمد الهوية على الأسود العميق والبنفسجي النيون ولمسات برتقالية. يمكن تغيير لغة التطبيق من إعدادات أندرويد.</string>
+    <string name="golden_theme_desc">تعتمد الهوية على الكحلي الداكن والبنفسجي الهادئ ولمسات برتقالية. يمكن تغيير لغة التطبيق من إعدادات أندرويد.</string>
     <string name="app_language_settings">إعدادات لغة التطبيق</string>
     <string name="app_information">معلومات التطبيق</string>
     <string name="app_version_label">الإصدار %1$s</string>

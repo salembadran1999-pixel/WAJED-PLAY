@@ -1,5 +1,7 @@
 package com.goldeniptv.player.ui.screens
 
+import com.goldeniptv.player.ui.theme.WajedInk
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -39,9 +41,9 @@ import com.goldeniptv.player.data.model.EpgProgram
 import com.goldeniptv.player.core.settings.PlayerPreferences
 import com.goldeniptv.player.core.settings.resolveLiveFormat
 
-private val Panel = Color(0xFF181020)
-private val Violet = Color(0xFFCB83FA)
-private val Orange = Color(0xFFFF8A00)
+private val Panel = WajedInk.panel
+private val Violet = WajedInk.violet
+private val Orange = WajedInk.amber
 
 @Composable
 internal fun LiveBrowser(
@@ -66,16 +68,16 @@ internal fun LiveBrowser(
                 Card(onClick = { if (active) { selected = null; onFullScreen(item) } else selected = key(item) },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp).onFocusChanged { focused = it.isFocused },
                     shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = if (active) Color(0xFF352044) else Panel),
+                    colors = CardDefaults.cardColors(containerColor = if (active) WajedInk.selected else Panel),
                     border = androidx.compose.foundation.BorderStroke(if (focused) 2.dp else 1.dp,
-                        if (focused) Color.White else if (active) Violet else Color(0xFF382941))) {
+                        if (focused) Color.White else if (active) Violet else WajedInk.line)) {
                     Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (item.logoUrl.isNotBlank()) AsyncImage(item.logoUrl, null, Modifier.size(34.dp), contentScale = ContentScale.Fit)
                         else Icon(Icons.Rounded.LiveTv, null, tint = Violet, modifier = Modifier.size(28.dp))
                         Column(Modifier.weight(1f)) {
                             Text(item.title, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
-                            Text(current(item)?.title ?: item.category, color = Color(0xFFB9ADCA), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 10.sp)
+                            Text(current(item)?.title ?: item.category, color = WajedInk.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 11.sp)
                         }
                         if (favoriteKey(item) in favorites) Icon(Icons.Rounded.Favorite, null, tint = Violet, modifier = Modifier.size(16.dp))
                     }
@@ -84,7 +86,7 @@ internal fun LiveBrowser(
         }
         Column(Modifier.weight(.56f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(15.dp))
-                .background(Color.Black).border(1.dp, Color(0xFF4B345C), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
+                .background(Color.Black).border(1.dp, WajedInk.line, RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
                 if (channel != null && channel.streamUrl.isNotBlank()) StreamPreview(channel)
                 else Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Rounded.LiveTv, null, tint = Violet, modifier = Modifier.size(40.dp))
@@ -222,7 +224,7 @@ internal fun StreamPreview(
             target.isFocusable = false
             target.isFocusableInTouchMode = false
         }, modifier = Modifier.fillMaxSize())
-    if (failed) Box(Modifier.fillMaxSize().background(Color(0xEE100719)), contentAlignment = Alignment.Center) {
+    if (failed) Box(Modifier.fillMaxSize().background(Color(0xEE0D111D)), contentAlignment = Alignment.Center) {
         Text("تعذرت المعاينة • جرّب ملء الشاشة", color = Color.White)
     } else if (buffering) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         CircularProgressIndicator(color = Violet, modifier = Modifier.size(32.dp))

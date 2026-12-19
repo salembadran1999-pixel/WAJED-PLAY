@@ -175,8 +175,8 @@
     <string name="backup_restored">Backup restored. Reconnect to one of your restored sources.</string>
     <string name="backup_failed">Backup operation failed.</string>
     <string name="backup_passphrase_short">Use a passphrase with at least 10 characters.</string>
-    <string name="golden_theme_title">WAJED PLAY neon violet and orange identity</string>
-    <string name="golden_theme_desc">The WAJED PLAY palette uses deep black, neon violet and orange accents. App language follows Android app-language settings.</string>
+    <string name="golden_theme_title">WAJED PLAY violet and orange theme</string>
+    <string name="golden_theme_desc">The WAJED PLAY palette uses midnight blue, soft violet and warm orange accents. App language follows Android app-language settings.</string>
     <string name="app_language_settings">App language settings</string>
     <string name="app_information">Application information</string>
     <string name="app_version_label">Version %1$s</string>

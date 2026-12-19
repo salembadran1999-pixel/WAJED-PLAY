@@ -1,5 +1,7 @@
 package com.goldeniptv.player.ui.screens
 
+import com.goldeniptv.player.ui.theme.WajedInk
+
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -38,10 +40,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -62,10 +62,10 @@ import com.goldeniptv.player.data.model.MediaItem
 import com.goldeniptv.player.ui.viewmodel.GoldenUiState
 import kotlinx.coroutines.delay
 
-private val Neon = Color(0xFFD775F7)
-private val NeonWhite = Color(0xFFF6E7FF)
-private val NeonPanel = Color(0xFF180B23)
-private val NeonMuted = Color(0xFFE0CBEA)
+private val HomeAccent = WajedInk.violet
+private val HomeText = WajedInk.text
+private val HomePanel = WajedInk.panel
+private val HomeMuted = WajedInk.muted
 
 /**
  * Physical card positioning follows the WAJED owner-provided landscape reference.
@@ -112,15 +112,16 @@ internal fun WajedReferenceHome(
     WajedInitialFocus(firstFocus, tv)
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF08040E))) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(WajedInk.canvas)) {
             val wide = maxWidth >= 590.dp && maxWidth > maxHeight * 1.16f
-            val compact = maxHeight < 440.dp
-            val gap = if (compact) 10.dp else 15.dp
+            val compact = maxHeight < 480.dp || maxWidth < 840.dp
+            val short = wide && maxHeight < 365.dp
+            val gap = if (short) 6.dp else if (compact) 9.dp else 14.dp
             val pad = if (wide) (maxWidth * .026f).coerceIn(12.dp, 38.dp) else 14.dp
-            val headerHeight = if (wide) (maxHeight * .23f).coerceIn(60.dp, 116.dp) else 128.dp
+            val headerHeight = if (wide) (maxHeight * .23f).coerceIn(72.dp, 116.dp) else 132.dp
             val footerHeight = if (wide) (maxHeight * .075f).coerceIn(23.dp, 34.dp) else 35.dp
 
-            NeonBackdrop(Modifier.matchParentSize())
+            HomeBackdrop(Modifier.matchParentSize())
             if (wide) {
                 Column(Modifier.fillMaxSize().padding(horizontal = pad, vertical = 3.dp)) {
                     ReferenceHeader(
@@ -133,20 +134,20 @@ internal fun WajedReferenceHome(
                             iconSize = if (compact) 69.dp else 96.dp, labelSize = if (compact) 21 else 30, onClick = { onTab("LIVE") })
                         Column(Modifier.weight(.36f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
                             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                                ReferenceTile("أفلام", Icons.Rounded.Movie, Modifier.weight(1f).fillMaxHeight().focusRequester(movieFocus).focusProperties { left = firstFocus; right = seriesFocus; down = favoriteFocus }, if (compact) 45.dp else 65.dp, if (compact) 15 else 22) { onTab("MOVIES") }
-                                ReferenceTile("مسلسلات", Icons.Rounded.Tv, Modifier.weight(1f).fillMaxHeight().focusRequester(seriesFocus).focusProperties { left = movieFocus; down = latestFocus }, if (compact) 45.dp else 65.dp, if (compact) 15 else 22) { onTab("SERIES") }
+                                ReferenceTile("أفلام", Icons.Rounded.Movie, Modifier.weight(1f).fillMaxHeight().focusRequester(movieFocus).focusProperties { left = firstFocus; right = seriesFocus; down = favoriteFocus }, if (short) 32.dp else if (compact) 45.dp else 65.dp, if (compact) 15 else 22) { onTab("MOVIES") }
+                                ReferenceTile("مسلسلات", Icons.Rounded.Tv, Modifier.weight(1f).fillMaxHeight().focusRequester(seriesFocus).focusProperties { left = movieFocus; down = latestFocus }, if (short) 32.dp else if (compact) 45.dp else 65.dp, if (compact) 15 else 22) { onTab("SERIES") }
                             }
                             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                                ReferenceTile("المفضلة", Icons.Rounded.FavoriteBorder, Modifier.weight(1f).fillMaxHeight().focusRequester(favoriteFocus).focusProperties { left = firstFocus; right = latestFocus; up = movieFocus }, if (compact) 45.dp else 65.dp, if (compact) 15 else 22) { onTab("FAVORITES") }
-                                ReferenceTile("أحدث الإضافات", null, Modifier.weight(1f).fillMaxHeight().focusRequester(latestFocus).focusProperties { left = favoriteFocus; up = seriesFocus }, if (compact) 45.dp else 65.dp, if (compact) 14 else 20) { onTab("LATEST") }
+                                ReferenceTile("المفضلة", Icons.Rounded.FavoriteBorder, Modifier.weight(1f).fillMaxHeight().focusRequester(favoriteFocus).focusProperties { left = firstFocus; right = latestFocus; up = movieFocus }, if (short) 32.dp else if (compact) 45.dp else 65.dp, if (compact) 15 else 22) { onTab("FAVORITES") }
+                                ReferenceTile("أحدث الإضافات", null, Modifier.weight(1f).fillMaxHeight().focusRequester(latestFocus).focusProperties { left = favoriteFocus; up = seriesFocus }, if (short) 32.dp else if (compact) 45.dp else 65.dp, if (compact) 14 else 20) { onTab("LATEST") }
                             }
                         }
                         Column(Modifier.weight(.42f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
                             ReferenceAd(ads, adIndex, { adFocused = it }, Modifier.weight(.70f).fillMaxWidth())
                             Row(Modifier.weight(.30f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                                ReferenceTile("الإعدادات", Icons.Rounded.Settings, Modifier.weight(1f).fillMaxHeight(), if (compact) 25.dp else 34.dp, if (compact) 10 else 14, control = true) { onTab("SETTINGS") }
-                                ReferenceTile("إعادة التشغيل", Icons.Rounded.Refresh, Modifier.weight(1f).fillMaxHeight(), if (compact) 25.dp else 34.dp, if (compact) 10 else 14, control = true) { confirmation = "restart" }
-                                ReferenceTile("تسجيل الخروج", Icons.Rounded.Logout, Modifier.weight(1f).fillMaxHeight(), if (compact) 25.dp else 34.dp, if (compact) 10 else 14, control = true) { confirmation = "logout" }
+                                ReferenceTile("الإعدادات", Icons.Rounded.Settings, Modifier.weight(1f).fillMaxHeight(), if (short) 17.dp else if (compact) 21.dp else 31.dp, if (compact) 10 else 14, control = true) { onTab("SETTINGS") }
+                                ReferenceTile("إعادة التشغيل", Icons.Rounded.Refresh, Modifier.weight(1f).fillMaxHeight(), if (short) 17.dp else if (compact) 21.dp else 31.dp, if (compact) 10 else 14, control = true) { confirmation = "restart" }
+                                ReferenceTile("تسجيل الخروج", Icons.Rounded.Logout, Modifier.weight(1f).fillMaxHeight(), if (short) 17.dp else if (compact) 21.dp else 31.dp, if (compact) 10 else 14, control = true) { confirmation = "logout" }
                             }
                         }
                     }
@@ -194,46 +195,13 @@ internal fun WajedReferenceHome(
 }
 
 @Composable
-private fun NeonBackdrop(modifier: Modifier = Modifier) {
+private fun HomeBackdrop(modifier: Modifier = Modifier) {
     Canvas(modifier) {
-        val w = size.width
-        val h = size.height
         drawRect(wajedStageBrush())
         drawRect(Brush.radialGradient(
-            colors = listOf(Color(0x704A258D), Color(0x262D0C4C), Color.Transparent),
-            center = Offset(w * .50f, h * .32f), radius = w * .60f
+            colors = listOf(WajedInk.violet.copy(alpha = .075f), Color.Transparent),
+            center = Offset(size.width * .50f, 0f), radius = size.maxDimension * .52f
         ))
-        // Perspective stage/floor is static, with a soft reflected purple light.
-        drawOval(
-            brush = Brush.radialGradient(
-                colors = listOf(Color(0x675E249B), Color(0x142F1261), Color.Transparent),
-                center = Offset(w * .50f, h * .96f), radius = w * .52f
-            ),
-            topLeft = Offset(0f, h * .76f), size = Size(w, h * .24f)
-        )
-        val vanishing = Offset(w * .50f, h * .72f)
-        for (i in 0..10) {
-            drawLine(Color(0x224C2C76), start = vanishing,
-                end = Offset(w * i / 10f, h), strokeWidth = .7.dp.toPx())
-        }
-        for (fraction in listOf(.84f, .90f, .97f)) {
-            drawLine(Color(0x294C2C76), start = Offset(0f, h * fraction),
-                end = Offset(w, h * fraction), strokeWidth = .7.dp.toPx())
-        }
-        val top = Path().apply {
-            moveTo(w * .26f, h * .30f)
-            cubicTo(w * .39f, h * -.01f, w * .65f, h * -.01f, w * .79f, h * .30f)
-        }
-        val bottom = Path().apply {
-            moveTo(-w * .04f, h * .82f)
-            cubicTo(w * .26f, h * 1.08f, w * .75f, h * 1.07f, w * 1.04f, h * .84f)
-        }
-        for (p in listOf(top, bottom)) {
-            drawPath(p, Color(0x553F0D8D), style = Stroke(width = 10.dp.toPx()))
-            drawPath(p, Color(0x779C12CF), style = Stroke(width = 4.dp.toPx()))
-            drawPath(p, Color(0xFFB86AF2), style = Stroke(width = 1.8.dp.toPx()))
-            drawPath(p, Color(0xBBF3D9FF), style = Stroke(width = .55.dp.toPx()))
-        }
     }
 }
 
@@ -248,23 +216,22 @@ private fun ReferenceHeader(
     onParental: (() -> Unit)?,
     portrait: Boolean = false
 ) {
-    val logoSize = if (compact) 49.dp else 70.dp
-    val headerActionSize = if (compact) 42.dp else 45.dp
+    val logoSize = if (compact) 46.dp else 66.dp
+    val headerActionSize = if (portrait) 36.dp else if (compact) 42.dp else 46.dp
     Box(modifier, contentAlignment = Alignment.Center) {
         Column(Modifier.align(if (portrait) Alignment.TopCenter else Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(logoSize).background(wajedDepthFace(selected = true), CircleShape)
-                .border(2.dp, wajedDepthRim(selected = true), CircleShape).wajedBevel(logoSize / 2).padding(5.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(logoSize).padding(3.dp), contentAlignment = Alignment.Center) {
                 Image(painterResource(R.drawable.wajed_brand_mark), "WAJED PLAY", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("WAJED", color = NeonWhite, fontSize = if (compact) 16.sp else 24.sp,
-                    fontWeight = FontWeight.Black, letterSpacing = 1.sp, maxLines = 1)
-                Text("PLAY", color = Color(0xFFFFA64D), fontSize = if (compact) 16.sp else 24.sp,
-                    fontWeight = FontWeight.Black, letterSpacing = 1.sp, maxLines = 1)
+                Text("WAJED", color = HomeText, fontSize = if (compact) 16.sp else 24.sp,
+                    fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1)
+                Text("PLAY", color = WajedInk.amber, fontSize = if (compact) 16.sp else 24.sp,
+                    fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1)
             }
         }
-        Row(Modifier.align(Alignment.TopStart).padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        Row(Modifier.align(Alignment.TopStart).padding(top = if (portrait) 1.dp else 6.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (portrait) 3.dp else 7.dp)) {
             HeaderAction(Icons.Rounded.NotificationsNone, "الإشعارات", headerActionSize, onNotifications)
             HeaderAction(Icons.Rounded.Search, "البحث", headerActionSize, onSearch)
             if (onParental != null) HeaderAction(Icons.Rounded.Lock, "الرقابة الأبوية", headerActionSize, onParental)
@@ -275,13 +242,13 @@ private fun ReferenceHeader(
         var focused by remember { mutableStateOf(false) }
         TextButton(onClick = onAccount,
             modifier = expiryModifier.onFocusChanged { focused = it.isFocused }
-                .border(if (focused) 2.dp else 0.dp, if (focused) NeonWhite else Color.Transparent, RoundedCornerShape(9.dp)),
+                .border(if (focused) 2.dp else 0.dp, if (focused) HomeText else Color.Transparent, RoundedCornerShape(9.dp)),
             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)) {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Icon(Icons.Rounded.Star, null, tint = Neon, modifier = Modifier.size(if (compact) 15.dp else 19.dp))
-                    Text("انتهاء الاشتراك:", modifier = Modifier.weight(1f, fill = false), color = NeonMuted, fontSize = if (compact) 10.sp else 13.sp, maxLines = if (portrait) 1 else 2, overflow = TextOverflow.Ellipsis)
-                    Text(expiry, color = Neon, fontSize = if (compact) 11.sp else 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Icon(Icons.Rounded.Star, null, tint = HomeAccent, modifier = Modifier.size(if (compact) 15.dp else 19.dp))
+                    Text("ينتهي الاشتراك", modifier = Modifier.weight(1f, fill = false), color = HomeMuted, fontSize = if (compact) 11.sp else 13.sp, maxLines = if (portrait) 1 else 2, overflow = TextOverflow.Ellipsis)
+                    Text(expiry, color = HomeAccent, fontSize = if (compact) 11.sp else 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -304,7 +271,16 @@ private fun ReferenceTile(
     iconSize: Dp, labelSize: Int, control: Boolean = false, onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
-    val radius = if (control) 15.dp else 20.dp
+    val radius = if (control) 14.dp else 19.dp
+    val live = icon == Icons.Rounded.LiveTv
+    val accent = when {
+        focused || live -> WajedInk.focus
+        icon == Icons.Rounded.FavoriteBorder -> Color(0xFFF1AAC4)
+        icon == Icons.Rounded.Tv -> Color(0xFFA6C9FF)
+        icon == null -> Color(0xFF98D9CB)
+        control -> WajedInk.muted
+        else -> WajedInk.violet
+    }
     val shape = RoundedCornerShape(radius)
     Card(
         onClick = onClick,
@@ -312,20 +288,38 @@ private fun ReferenceTile(
             .wajedLift(focused, shape, compactMotion = control),
         shape = shape,
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-        border = BorderStroke(if (focused) 2.5.dp else 1.5.dp, wajedDepthRim(focused, selected = false))
+        border = BorderStroke(if (focused) 2.5.dp else 1.dp, wajedDepthRim(focused, selected = false))
     ) {
         Box(Modifier.fillMaxSize().background(wajedDepthFace(focused))
             .wajedBevel(radius, focused), contentAlignment = Alignment.Center) {
-            // Specular light at the upper edge gives the glass a distinct depth.
-            Box(Modifier.fillMaxSize().background(Brush.radialGradient(
-                colors = listOf(if (focused) Color(0x558D41C9) else Color(0x226C31A5), Color.Transparent)
-            )))
+            if (live) {
+                Canvas(Modifier.matchParentSize()) {
+                    val origin = Offset(size.width * .12f, size.height * .92f)
+                    drawRect(Brush.linearGradient(listOf(Color(0xFF554580), Color(0xFF2A264A))))
+                    for (n in 1..3) drawCircle(
+                        color = Color.White.copy(alpha = .069f), center = origin,
+                        radius = size.minDimension * (.36f + n * .12f),
+                        style = Stroke(width = 1.dp.toPx())
+                    )
+                }
+            } else if (!control) {
+                Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                    listOf(accent.copy(alpha = .06f), Color.Transparent))))
+            }
             Column(Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = if (control) 2.dp else 5.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                WajedRaisedIcon(icon ?: Icons.Rounded.NewReleases, iconSize, focused, plate = !control)
-                Spacer(Modifier.height(if (control) 2.dp else 7.dp))
-                Text(label, color = Color.White, fontSize = labelSize.sp, fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center, maxLines = if (control) 1 else 2, overflow = TextOverflow.Ellipsis)
+                Box(Modifier.size(iconSize).then(
+                    if (control) Modifier else Modifier.background(accent.copy(alpha = .115f),
+                        RoundedCornerShape(iconSize * .32f))
+                ), contentAlignment = Alignment.Center) {
+                    Icon(icon ?: Icons.Rounded.NewReleases, null,
+                        modifier = Modifier.size(iconSize * (if (control) .73f else .60f)), tint = accent)
+                }
+                Spacer(Modifier.height(if (control) 2.dp else 6.dp))
+                Text(label, color = WajedInk.text, fontSize = labelSize.coerceAtLeast(11).sp,
+                    lineHeight = (labelSize + if (control) 4 else 6).sp,
+                    fontWeight = if (control) FontWeight.Medium else FontWeight.SemiBold,
+                    textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -347,8 +341,8 @@ private fun ReferenceAd(ads: List<GoldenAd>, index: Int, onFocus: (Boolean) -> U
         modifier = modifier.onFocusChanged { focused = it.isFocused; onFocus(focused) }
             .wajedLift(focused, shape, compactMotion = true),
         shape = shape,
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF150C20), disabledContainerColor = Color(0xFF150C20)),
-        border = BorderStroke(if (focused) 3.dp else 1.5.dp, wajedDepthRim(focused, selected = true))
+        colors = CardDefaults.cardColors(containerColor = WajedInk.panel, disabledContainerColor = WajedInk.panel),
+        border = BorderStroke(if (focused) 3.dp else 1.dp, wajedDepthRim(focused))
     ) {
         Box(Modifier.fillMaxSize().wajedBevel(21.dp, focused), contentAlignment = Alignment.Center) {
             if (ad != null) {
@@ -357,14 +351,14 @@ private fun ReferenceAd(ads: List<GoldenAd>, index: Int, onFocus: (Boolean) -> U
             } else {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Image(painterResource(R.drawable.wajed_brand_mark), null, Modifier.size(42.dp), contentScale = ContentScale.Fit)
-                    Text("WAJED PLAY", color = NeonWhite, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    Text("WAJED PLAY", color = HomeText, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 }
             }
-            Text("المنطقة الإعلانية", color = NeonWhite, fontWeight = FontWeight.Medium, fontSize = 10.sp,
+            if (ad != null) Text("إعلان", color = HomeText, fontWeight = FontWeight.Medium, fontSize = 10.sp,
                 modifier = Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(20.dp))
-                    .background(Color(0xD9160B21)).border(1.dp, Color(0xFF7A438E), RoundedCornerShape(20.dp)).padding(horizontal = 10.dp, vertical = 5.dp))
+                    .background(Color(0xD90D111D)).border(1.dp, WajedInk.line, RoundedCornerShape(20.dp)).padding(horizontal = 10.dp, vertical = 5.dp))
             if (ads.size > 1) Row(Modifier.align(Alignment.TopEnd).padding(7.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                ads.forEachIndexed { i, _ -> Box(Modifier.size(if (i == index) 7.dp else 5.dp).clip(CircleShape).background(if (i == index) Neon else Color(0x99FFFFFF))) }
+                ads.forEachIndexed { i, _ -> Box(Modifier.size(if (i == index) 7.dp else 5.dp).clip(CircleShape).background(if (i == index) HomeAccent else Color(0x99FFFFFF))) }
             }
         }
     }
@@ -373,7 +367,7 @@ private fun ReferenceAd(ads: List<GoldenAd>, index: Int, onFocus: (Boolean) -> U
 @Composable
 private fun ReferenceFooter(modifier: Modifier) {
     Box(modifier) {
-        Text("v${BuildConfig.VERSION_NAME.substringBefore('-')}", color = NeonWhite, fontSize = 12.sp,
+        Text("v${BuildConfig.VERSION_NAME.substringBefore('-')}", color = HomeText, fontSize = 12.sp,
             modifier = Modifier.align(Alignment.CenterEnd).background(wajedDepthFace(), RoundedCornerShape(16.dp)).border(1.dp, wajedDepthRim(), RoundedCornerShape(16.dp)).padding(horizontal = 11.dp, vertical = 2.dp))
     }
 }
@@ -397,10 +391,10 @@ private fun ReferenceSearch(items: List<MediaItem>, onDismiss: () -> Unit, onSel
                 if (query.isNotBlank() && found.isEmpty()) Text("لا توجد نتائج")
                 if (found.isNotEmpty()) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 245.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     items(found, key = { "${it.sourceKey}:${it.kind}:${it.id}" }) { item ->
-                        Card(onClick = { onSelect(item) }, modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = NeonPanel)) {
+                        Card(onClick = { onSelect(item) }, modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = HomePanel)) {
                             Column(Modifier.fillMaxWidth().padding(10.dp)) {
-                                Text(item.title, color = Color.White, fontSize = 15.sp, lineHeight = 20.sp)
-                                Text(item.category, color = NeonMuted, fontSize = 12.sp, lineHeight = 16.sp)
+                                Text(item.title, color = WajedInk.text, fontSize = 15.sp, lineHeight = 20.sp)
+                                Text(item.category, color = HomeMuted, fontSize = 12.sp, lineHeight = 16.sp)
                             }
                         }
                     }

@@ -1,5 +1,7 @@
 package com.goldeniptv.player.ui.screens
 
+import com.goldeniptv.player.ui.theme.WajedInk
+
 import androidx.compose.foundation.border
 
 import androidx.compose.foundation.layout.PaddingValues
@@ -85,9 +87,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val ToolsBackground = Color(0xFF08090D)
-private val ToolsPanel = Color(0xFF151820)
-private val ToolsGold = Color(0xFFB52CFF)
+private val ToolsBackground = WajedInk.canvas
+private val ToolsPanel = WajedInk.panel
+private val ToolsGold = WajedInk.violet
 
 @Composable
 fun EpgScreen(
@@ -112,8 +114,8 @@ fun EpgScreen(
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, stringResource(R.string.back), tint = Color.White) }
             Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.epg_title), color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                Text(status ?: "${programs.size} برنامج · ${matchedChannels.size} قناة", color = Color(0xFF9DA3AE), fontSize = 10.sp)
+                Text(stringResource(R.string.epg_title), color = WajedInk.text, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                Text(status ?: "${programs.size} برنامج · ${matchedChannels.size} قناة", color = WajedInk.muted, fontSize = 11.sp)
             }
             IconButton(onClick = onRefresh) { Icon(Icons.Rounded.Refresh, stringResource(R.string.refresh_epg), tint = ToolsGold) }
         }
@@ -130,7 +132,7 @@ fun EpgScreen(
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
                     status ?: stringResource(if (programs.isEmpty()) R.string.no_epg else R.string.no_epg_matches),
-                    color = Color(0xFF9DA3AE)
+                    color = WajedInk.muted
                 )
             }
         } else {
@@ -154,8 +156,8 @@ fun EpgScreen(
                                     contentScale = ContentScale.Crop
                                 )
                                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                                    Text(channel.title, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
-                                    Text(channel.epgId, color = Color(0xFF858C99), fontSize = 9.sp, maxLines = 1)
+                                    Text(channel.title, color = WajedInk.text, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    Text(channel.epgId, color = Color(0xFF858C99), fontSize = 11.sp, maxLines = 1)
                                 }
                                 IconButton(onClick = { onPlay(channel) }) {
                                     Icon(Icons.Rounded.PlayArrow, "Play ${channel.title}", tint = ToolsGold)
@@ -163,32 +165,32 @@ fun EpgScreen(
                             }
                             if (current != null) {
                                 Spacer(Modifier.height(9.dp))
-                                Text(stringResource(R.string.now_playing), color = ToolsGold, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                                Text(current.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text(stringResource(R.string.now_playing), color = ToolsGold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text(current.title, color = WajedInk.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 Text(
                                     "${clock(current.startEpochMs)} – ${clock(current.endEpochMs)}",
-                                    color = Color(0xFF9DA3AE),
-                                    fontSize = 9.sp
+                                    color = WajedInk.muted,
+                                    fontSize = 11.sp
                                 )
                                 val progress = ((now - current.startEpochMs).toFloat() / (current.endEpochMs - current.startEpochMs).coerceAtLeast(1L)).coerceIn(0f, 1f)
-                                Box(Modifier.fillMaxWidth().padding(top = 5.dp).height(4.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF30343D))) {
+                                Box(Modifier.fillMaxWidth().padding(top = 5.dp).height(4.dp).clip(RoundedCornerShape(4.dp)).background(WajedInk.line)) {
                                     Box(Modifier.fillMaxWidth(progress).height(4.dp).background(ToolsGold))
                                 }
                             }
                             if (upcoming.isNotEmpty()) {
                                 Spacer(Modifier.height(9.dp))
-                                Text(stringResource(R.string.up_next), color = ToolsGold, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                Text(stringResource(R.string.up_next), color = ToolsGold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                                     upcoming.forEach { programme ->
                                         Card(
                                             onClick = { selectedProgram = programme },
-                                            colors = CardDefaults.cardColors(containerColor = Color(0xFF20242D)),
+                                            colors = CardDefaults.cardColors(containerColor = WajedInk.raised),
                                             shape = RoundedCornerShape(10.dp),
                                             modifier = Modifier.width(180.dp)
                                         ) {
                                             Column(Modifier.padding(9.dp)) {
-                                                Text(clock(programme.startEpochMs), color = ToolsGold, fontSize = 9.sp)
-                                                Text(programme.title, color = Color.White, fontSize = 10.sp, maxLines = 2, fontWeight = FontWeight.SemiBold)
+                                                Text(clock(programme.startEpochMs), color = ToolsGold, fontSize = 11.sp)
+                                                Text(programme.title, color = WajedInk.text, fontSize = 11.sp, maxLines = 2, fontWeight = FontWeight.SemiBold)
                                             }
                                         }
                                     }
@@ -229,15 +231,15 @@ fun HistoryScreen(
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, stringResource(R.string.back), tint = Color.White) }
             Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.history_title), color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                Text("${history.size} items", color = Color(0xFF9DA3AE), fontSize = 10.sp)
+                Text(stringResource(R.string.history_title), color = WajedInk.text, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                Text("${history.size} items", color = WajedInk.muted, fontSize = 11.sp)
             }
             TextButton(onClick = { confirmClear = true }, enabled = history.isNotEmpty()) { Text(stringResource(R.string.clear_history), color = ToolsGold) }
         }
         Spacer(Modifier.height(10.dp))
         if (history.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(stringResource(R.string.no_history), color = Color(0xFF9DA3AE))
+                Text(stringResource(R.string.no_history), color = WajedInk.muted)
             }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -257,21 +259,21 @@ fun HistoryScreen(
                                 contentScale = ContentScale.Crop
                             )
                             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                                Text(entry.item.title, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
-                                Text(entry.item.category, color = Color(0xFF9DA3AE), fontSize = 10.sp, maxLines = 1)
+                                Text(entry.item.title, color = WajedInk.text, fontWeight = FontWeight.Bold, maxLines = 1)
+                                Text(entry.item.category, color = WajedInk.muted, fontSize = 11.sp, maxLines = 1)
                                 Spacer(Modifier.height(8.dp))
-                                Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF30343D))) {
+                                Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(4.dp)).background(WajedInk.line)) {
                                     Box(Modifier.fillMaxWidth(progress).height(4.dp).background(ToolsGold))
                                 }
                                 Text(
                                     "${(progress * 100).toInt()}% · ${clock(entry.updatedAt)}",
                                     color = ToolsGold,
-                                    fontSize = 9.sp,
+                                    fontSize = 11.sp,
                                     modifier = Modifier.padding(top = 5.dp)
                                 )
                             }
                             IconButton(onClick = { onRemove(entry.item) }) {
-                                Icon(Icons.Rounded.DeleteOutline, stringResource(R.string.remove), tint = Color(0xFF9DA3AE))
+                                Icon(Icons.Rounded.DeleteOutline, stringResource(R.string.remove), tint = WajedInk.muted)
                             }
                         }
                     }
@@ -344,19 +346,19 @@ fun ProfilesScreen(
                         Text(
                             stringResource(R.string.app_name),
                             color = ToolsGold,
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Black,
                             letterSpacing = 1.8.sp
                         )
                         Text(
                             stringResource(R.string.profiles_title),
-                            color = Color.White,
+                            color = WajedInk.text,
                             fontSize = 25.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
                         Text(
                             "إدارة حساباتك وملفات المشاهدة بشكل مستقل",
-                            color = Color(0xFFADB4C0),
+                            color = WajedInk.muted,
                             fontSize = 11.sp
                         )
                     }
@@ -368,7 +370,7 @@ fun ProfilesScreen(
                         Text(
                             "${profiles.size} ملفات",
                             modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
-                            color = Color.White,
+                            color = WajedInk.text,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -382,7 +384,7 @@ fun ProfilesScreen(
                         shape = RoundedCornerShape(14.dp),
                         colors = androidx.compose.material3.ButtonDefaults.buttonColors(
                             containerColor = ToolsGold,
-                            contentColor = Color(0xFF08090D)
+                            contentColor = WajedInk.canvas
                         )
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -416,7 +418,7 @@ fun ProfilesScreen(
                                 modifier = Modifier.fillMaxWidth().height(205.dp),
                                 shape = RoundedCornerShape(22.dp),
                                 colors = CardDefaults.cardColors(
-                                    containerColor = if (active) Color(0xE52B2418) else Color(0xD9141A25)
+                                    containerColor = if (active) Color(0xF2342E51) else Color(0xED191F30)
                                 ),
                                 border = BorderStroke(
                                     if (active) 2.dp else 1.dp,
@@ -442,7 +444,7 @@ fun ProfilesScreen(
                                                 tint = ToolsGold,
                                                 modifier = Modifier.size(13.dp)
                                             )
-                                            Text("نشط", color = ToolsGold, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                            Text("نشط", color = ToolsGold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                         }
                                     }
                                     if (!profile.isDefault) {
@@ -467,7 +469,7 @@ fun ProfilesScreen(
                                         Box(
                                             Modifier.size(66.dp).clip(CircleShape).background(
                                                 Brush.linearGradient(
-                                                    listOf(Color(0xFF51286A), Color(0xFF25152E), Color(0xFF171B24))
+                                                    listOf(WajedInk.focusPanel, WajedInk.selected, WajedInk.panel)
                                                 )
                                             ),
                                             contentAlignment = Alignment.Center
@@ -480,7 +482,7 @@ fun ProfilesScreen(
                                         Spacer(Modifier.height(8.dp))
                                         Text(
                                             profile.name,
-                                            color = Color.White,
+                                            color = WajedInk.text,
                                             fontSize = 16.sp,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
@@ -493,8 +495,8 @@ fun ProfilesScreen(
                                                 profile.username.isNotBlank() -> "حساب مرتبط · ${profile.username}"
                                                 else -> "لم تتم إضافة بيانات الدخول"
                                             },
-                                            color = if (active) ToolsGold else Color(0xFFADB4C0),
-                                            fontSize = 10.sp,
+                                            color = if (active) ToolsGold else WajedInk.muted,
+                                            fontSize = 11.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -506,8 +508,8 @@ fun ProfilesScreen(
                                             Text(
                                                 if (active) "الملف الحالي" else "تبديل إلى هذا الملف",
                                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                                color = if (active) Color(0xFF08090D) else ToolsGold,
-                                                fontSize = 10.sp,
+                                                color = if (active) WajedInk.canvas else ToolsGold,
+                                                fontSize = 11.sp,
                                                 fontWeight = FontWeight.Bold
                                             )
                                         }
@@ -528,18 +530,18 @@ fun ProfilesScreen(
                                     .onFocusChanged { addFocused = it.isFocused }
                                     .border(
                                         if (addFocused) 2.dp else 1.dp,
-                                        if (addFocused) Color(0xFFE9B7FF) else Color(0x997D6339),
+                                        if (addFocused) WajedInk.violet else Color(0x995B657F),
                                         addShape
                                     ),
                                 shape = addShape,
                                 colors = CardDefaults.cardColors(
-                                    containerColor = if (addFocused) Color(0xFF2A1836) else Color(0xE5121822)
+                                    containerColor = if (addFocused) WajedInk.selected else Color(0xEE191F30)
                                 ),
                                 elevation = CardDefaults.cardElevation(defaultElevation = if (addFocused) 9.dp else 2.dp)
                             ) {
                                 Box(
                                     Modifier.fillMaxSize().background(
-                                        Brush.linearGradient(listOf(Color(0xB84C3B20), Color(0xB81B202A), Color(0xF20B1019)))
+                                        Brush.linearGradient(listOf(Color(0xB8342E51), Color(0xB81B202A), Color(0xF20B1019)))
                                     ).padding(15.dp)
                                 ) {
                                     Text(
@@ -549,7 +551,7 @@ fun ProfilesScreen(
                                             .background(Color(0x332EBD8A))
                                             .padding(horizontal = 9.dp, vertical = 4.dp),
                                         color = Color(0xFF9BE0BE),
-                                        fontSize = 9.sp,
+                                        fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Column(
@@ -559,26 +561,26 @@ fun ProfilesScreen(
                                     ) {
                                         Box(
                                             Modifier.size(68.dp).clip(CircleShape)
-                                                .background(Brush.linearGradient(listOf(Color(0xFF673184), Color(0xFF34291A))))
+                                                .background(Brush.linearGradient(listOf(WajedInk.focusPanel, WajedInk.line)))
                                                 .border(1.dp, Color(0x88FFE3A0), CircleShape),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            Icon(Icons.Rounded.Add, contentDescription = null, tint = Color(0xFFE9B7FF), modifier = Modifier.size(34.dp))
+                                            Icon(Icons.Rounded.Add, contentDescription = null, tint = WajedInk.violet, modifier = Modifier.size(34.dp))
                                         }
                                         Spacer(Modifier.height(10.dp))
-                                        Text("إضافة ملف شخصي", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                                        Text("إضافة ملف شخصي", color = WajedInk.text, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                                         Spacer(Modifier.height(4.dp))
-                                        Text("مساحة مستقلة للمشاهدة", color = Color(0xFFADB4C0), fontSize = 10.sp)
+                                        Text("مساحة مستقلة للمشاهدة", color = WajedInk.muted, fontSize = 11.sp)
                                         Spacer(Modifier.height(11.dp))
                                         Row(
                                             Modifier.clip(RoundedCornerShape(50))
-                                                .background(if (addFocused) Color(0xFFE9B7FF) else Color(0xFF3B3020))
+                                                .background(if (addFocused) WajedInk.violet else WajedInk.line)
                                                 .padding(horizontal = 14.dp, vertical = 6.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                                         ) {
-                                            Text("إضافة الآن", color = if (addFocused) Color(0xFF08090D) else ToolsGold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                            Icon(Icons.Rounded.Add, contentDescription = null, tint = if (addFocused) Color(0xFF08090D) else ToolsGold, modifier = Modifier.size(13.dp))
+                                            Text("إضافة الآن", color = if (addFocused) WajedInk.canvas else ToolsGold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            Icon(Icons.Rounded.Add, contentDescription = null, tint = if (addFocused) WajedInk.canvas else ToolsGold, modifier = Modifier.size(13.dp))
                                         }
                                     }
                                 }
@@ -594,7 +596,7 @@ fun ProfilesScreen(
         AlertDialog(
             onDismissRequest = { showAdd = false },
             containerColor = ToolsPanel,
-            title = { Text("إضافة ملف شخصي", color = Color.White, fontWeight = FontWeight.Bold) },
+            title = { Text("إضافة ملف شخصي", color = WajedInk.text, fontWeight = FontWeight.Bold) },
             text = {
                 OutlinedTextField(
                     value = name,
@@ -627,7 +629,7 @@ fun ProfilesScreen(
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
             containerColor = ToolsPanel,
-            title = { Text("حذف الملف الشخصي؟", color = Color.White, fontWeight = FontWeight.Bold) },
+            title = { Text("حذف الملف الشخصي؟", color = WajedInk.text, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
                     "سيتم إزالة ملف «${profile.name}» من قائمة الملفات على هذا الجهاز.",

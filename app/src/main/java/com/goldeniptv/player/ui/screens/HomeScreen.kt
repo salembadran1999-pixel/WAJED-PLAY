@@ -234,6 +234,7 @@ fun HomeScreen(
                 now = currentTimeMs,
                 favorites = state.favoriteKeys,
                 favoriteKey = favoriteKey,
+                history = history,
                 onTab = onTab,
                 onSelect = onSelect,
                 onFavorite = onFavorite,

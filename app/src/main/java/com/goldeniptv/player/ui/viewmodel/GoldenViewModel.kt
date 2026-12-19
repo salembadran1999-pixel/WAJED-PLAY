@@ -10,8 +10,8 @@ import com.goldeniptv.player.notifications.GoldenDeviceRegistrar
 import com.goldeniptv.player.core.backup.GoldenBackupPayload
 import com.goldeniptv.player.data.model.EpgProgram
 import com.goldeniptv.player.data.model.MediaItem
-import com.goldeniptv.player.data.model.MediaKind
 import com.goldeniptv.player.data.model.MediaRecency
+import com.goldeniptv.player.data.model.MediaKind
 import com.goldeniptv.player.data.model.SavedSource
 import com.goldeniptv.player.data.model.UserProfile
 import com.goldeniptv.player.data.model.WatchHistoryEntry
@@ -505,7 +505,10 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private var playRequestGeneration = 0L
+
     fun setTab(tab: String) {
+        playRequestGeneration++
         uiState.value = uiState.value.copy(activeTab = tab)
         if (tab == "HISTORY") refreshHistory()
     }
@@ -521,9 +524,16 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun play(item: MediaItem) {
+        val request = ++playRequestGeneration
+        // Live streams have no resume position; open immediately, without a Room read.
+        if (item.kind == MediaKind.LIVE) {
+            uiState.value = uiState.value.copy(selectedItem = item, resumePositionMs = 0L, error = null)
+            return
+        }
         viewModelScope.launch {
             val profileId = uiState.value.activeProfileId
-            val savedPosition = repository.getProgress(item, profileId)
+            val savedPosition = withContext(Dispatchers.IO) { repository.getProgress(item, profileId) }
+            if (request != playRequestGeneration || uiState.value.activeProfileId != profileId || !uiState.value.connected) return@launch
             uiState.value = uiState.value.copy(
                 selectedItem = item,
                 resumePositionMs = savedPosition,
@@ -536,7 +546,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
         if (durationMs > 0L && positionMs >= 0L) {
             val profileId = uiState.value.activeProfileId
             viewModelScope.launch {
-                repository.saveProgress(item, positionMs, durationMs, profileId)
+                withContext(Dispatchers.IO) { repository.saveProgress(item, positionMs, durationMs, profileId) }
                 val entry = WatchHistoryEntry(item, positionMs, durationMs, System.currentTimeMillis())
                 val current = uiState.value
                 if (current.activeProfileId != profileId) return@launch
@@ -565,10 +575,12 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun closePlayer() {
+        playRequestGeneration++
         uiState.value = uiState.value.copy(selectedItem = null, resumePositionMs = 0L)
     }
 
     fun openSeries(item: MediaItem) {
+        playRequestGeneration++
         val credentials = activeXtreamCredentials ?: run {
             uiState.value = uiState.value.copy(error = "Series details require an Xtream connection.")
             return
@@ -867,7 +879,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
             "MOVIES" -> state.items.filter { it.kind == MediaKind.MOVIE }
             "SERIES" -> state.items.filter { it.kind == MediaKind.SERIES }
             "LATEST" -> MediaRecency.newestFirst(state.items.filter {
-                it.kind in setOf(MediaKind.MOVIE, MediaKind.SERIES) && it.catalogueTimestampMs > 0L
+                (it.kind == MediaKind.MOVIE || it.kind == MediaKind.SERIES) && it.catalogueTimestampMs > 0L
             })
             // Favorites are read directly from Room; never hash/scan the full catalogue here.
             "FAVORITES" -> state.favoriteItems

@@ -23,6 +23,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -81,6 +83,9 @@ fun GoldenApp(viewModel: GoldenViewModel) {
         }
     }
 
+    val liveHandoff = remember(state.activeProfileId, state.connected) { LivePlayerHandoff() }
+    DisposableEffect(liveHandoff) { onDispose { liveHandoff.clear() } }
+    CompositionLocalProvider(LocalLivePlayerHandoff provides liveHandoff) {
     Box(Modifier.fillMaxSize().background(wajedStageBrush())
         .then(if (playing) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing))) {
     when {
@@ -223,6 +228,8 @@ fun GoldenApp(viewModel: GoldenViewModel) {
     }
 
     }
+
+    } // Live player handoff provider
 
     if (showExitDialog) {
         AlertDialog(

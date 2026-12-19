@@ -128,19 +128,32 @@ fun PlayerScreen(
     val activity = context.findActivity()
     val view = LocalView.current
     val preferences = remember(context) { PlayerPreferences.read(context) }
-    val playback = remember(item.streamUrl) { createPlayback(context) }
+    val liveHandoff = LocalLivePlayerHandoff.current
+    val isLive = item.kind == MediaKind.LIVE
+    val warm = remember(item.sourceKey, item.id, item.streamUrl) { liveHandoff?.take(item) }
+    val playback = remember(item.sourceKey, item.id, item.streamUrl) {
+        createPlayback(context, warm?.player, isLive)
+    }
     val player = playback.player
+    val reuseWarm = remember(playback) {
+        warm?.player === playback.localPlayer && player.deviceInfo.playbackType == 0 &&
+            playback.localPlayer.currentMediaItem?.localConfiguration?.uri?.toString() == item.streamUrl &&
+            playback.localPlayer.playbackState in listOf(Player.STATE_READY, Player.STATE_BUFFERING) &&
+            playback.localPlayer.playerError == null
+    }
 
     var playbackError by remember(item.streamUrl) { mutableStateOf(false) }
-    var muted by remember(player) { mutableStateOf(false) }
-    var audioWarning by remember(player) { mutableStateOf<String?>(null) }
+    var muted by remember(player) { mutableStateOf(reuseWarm && warm?.muted == true) }
+    var audioWarning by remember(player) { mutableStateOf(currentAudioWarning(player)) }
     var resizeMode by remember(item.streamUrl) { mutableStateOf(preferences.resizeMode) }
     var resizeMenuExpanded by remember { mutableStateOf(false) }
     var fullscreen by remember { mutableStateOf(true) }
-    var controlsVisible by remember { mutableStateOf(true) }
+    var controlsVisible by remember(player) { mutableStateOf(!reuseWarm) }
     var controlsLocked by remember { mutableStateOf(false) }
-    var isPlaying by remember { mutableStateOf(false) }
-    var isBuffering by remember { mutableStateOf(true) }
+    var isPlaying by remember(player) { mutableStateOf(player.isPlaying) }
+    var isBuffering by remember(player) {
+        mutableStateOf(player.playbackState == Player.STATE_BUFFERING || player.playbackState == Player.STATE_IDLE)
+    }
     var positionMs by remember { mutableStateOf(0L) }
     var durationMs by remember { mutableStateOf(0L) }
     var showResumePrompt by remember(item.sourceKey, item.id, item.streamUrl) {
@@ -159,8 +172,7 @@ fun PlayerScreen(
         mutableStateOf(false)
     }
 
-    // Back is deliberately staged: reveal playback controls first, exit fullscreen second,
-    // and only then let the user leave the player.
+    // Live Back returns immediately to browsing; VOD keeps its staged controls.
     BackHandler(enabled = true) {
         when {
             showResumePrompt -> onBack()
@@ -168,6 +180,7 @@ fun PlayerScreen(
                 showNextEpisodePrompt = false
                 autoPlayCancelled = true
             }
+            isLive -> onBack()
             !controlsVisible -> controlsVisible = true
             fullscreen -> fullscreen = false
             else -> onBack()
@@ -202,7 +215,7 @@ fun PlayerScreen(
             .build()
         val mediaBuilder = Media3Item.Builder().setUri(item.streamUrl).setMediaMetadata(metadata)
         mimeTypeFor(item.extension, item.streamUrl)?.let(mediaBuilder::setMimeType)
-        player.setMediaItem(mediaBuilder.build())
+        if (!reuseWarm) player.setMediaItem(mediaBuilder.build())
         player.repeatMode = Player.REPEAT_MODE_OFF
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setPreferredAudioLanguage(preferences.audioLanguage.ifBlank { null })
@@ -210,11 +223,12 @@ fun PlayerScreen(
             .setPreferredTextLanguage(preferences.subtitleLanguage.ifBlank { null })
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !preferences.subtitlesEnabled)
             .build()
-        if (player.deviceInfo.playbackType == 0 && player.isCommandAvailable(Player.COMMAND_SET_VOLUME)) player.volume = 1f
-        muted = false
-        if (resumePositionMs > 5_000L) player.seekTo(resumePositionMs)
+        if (player.deviceInfo.playbackType == 0 && player.isCommandAvailable(Player.COMMAND_SET_VOLUME)) {
+            player.volume = if (muted) 0f else 1f
+        }
+        if (!reuseWarm && !isLive && resumePositionMs > 5_000L) player.seekTo(resumePositionMs)
         player.playWhenReady = !showResumePrompt
-        player.prepare()
+        if (!reuseWarm) player.prepare()
     }
 
     // Observe the local ExoPlayer, not the Cast receiver: playback elsewhere
@@ -373,18 +387,19 @@ fun PlayerScreen(
         }
     }
 
-    LaunchedEffect(player, item.streamUrl) {
+    LaunchedEffect(player, item.streamUrl, controlsVisible) {
+        // No rapid Compose timeline updates while the user is watching without controls.
+        if (!controlsVisible) return@LaunchedEffect
         while (isActive) {
             positionMs = player.currentPosition.coerceAtLeast(0L)
             durationMs = player.duration.takeIf { it > 0L } ?: 0L
-            isPlaying = player.isPlaying
-            delay(400L)
+            delay(if (isLive) 1_000L else 500L)
         }
     }
 
     LaunchedEffect(player, item.streamUrl) {
         while (isActive) {
-            delay(5_000L)
+            delay(if (isLive) 30_000L else 5_000L)
             if (player.duration > 0L) onProgress(player.currentPosition, player.duration)
         }
     }
@@ -459,8 +474,14 @@ fun PlayerScreen(
                         } else when (keyCode) {
                             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
                             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
-                                if (player.isPlaying) player.pause() else player.play()
-                                controlsVisible = true
+                                if (event.repeatCount > 0) return@setOnKeyListener true
+                                if (isLive && keyCode != KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
+                                    // OK in live fullscreen only reveals controls; don't pause the stream.
+                                    controlsVisible = true
+                                } else {
+                                    if (player.isPlaying) player.pause() else player.play()
+                                    controlsVisible = true
+                                }
                                 true
                             }
                             KeyEvent.KEYCODE_MEDIA_PLAY -> { player.play(); controlsVisible = true; true }
@@ -815,36 +836,26 @@ fun PlayerScreen(
 }
 
 @OptIn(UnstableApi::class)
-private fun createPlayback(context: Context): PlaybackBundle {
-    return try {
-        val appContext = context.applicationContext
-        val localPlayer = createWajedLocalPlayer(appContext)
-        val remotePlayer = try {
-            RemoteCastPlayer.Builder(appContext).build()
-        } catch (error: Exception) {
-            localPlayer.release()
-            throw error
-        }
-        val castPlayer = try {
-            CastPlayer.Builder(appContext).setLocalPlayer(localPlayer).setRemotePlayer(remotePlayer).build()
-        } catch (error: Exception) {
-            remotePlayer.release()
-            localPlayer.release()
-            throw error
-        }
-        PlaybackBundle(
-            player = castPlayer,
-            localPlayer = localPlayer,
-            castEnabled = true,
-            release = {
-                castPlayer.stop()
-                remotePlayer.release()
-                localPlayer.release()
-            }
-        )
+private fun createPlayback(context: Context, warmed: ExoPlayer?, live: Boolean): PlaybackBundle {
+    val app = context.applicationContext
+    val local = warmed ?: createWajedLocalPlayer(app, live)
+    val remote = try {
+        RemoteCastPlayer.Builder(app).build()
     } catch (_: Exception) {
-        val localPlayer = createWajedLocalPlayer(context.applicationContext)
-        PlaybackBundle(player = localPlayer, localPlayer = localPlayer, castEnabled = false, release = { localPlayer.release() })
+        // If Cast isn't present, keep the already-running local decoder.
+        return PlaybackBundle(local, local, false) { local.release() }
+    }
+    return try {
+        val cast = CastPlayer.Builder(app).setLocalPlayer(local).setRemotePlayer(remote).build()
+        PlaybackBundle(cast, local, true) {
+            runCatching { cast.stop() }
+            runCatching { remote.release() }
+            local.release()
+        }
+    } catch (_: Exception) {
+        runCatching { remote.release() }
+        // Fall back to the same local player rather than restart the live connection.
+        PlaybackBundle(local, local, false) { local.release() }
     }
 }
 

@@ -42,7 +42,6 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.goldeniptv.player.data.model.MediaItem
 import com.goldeniptv.player.data.model.MediaKind
-import com.goldeniptv.player.data.model.MediaRecency
 import kotlinx.coroutines.launch
 
 private val LatestMuted = Color(0xFFD1BEDF)
@@ -63,10 +62,11 @@ internal fun WajedLatestScreen(
     var query by rememberSaveable { mutableStateOf("") }
     val shelves = remember(library, query) {
         val dated = library.asSequence().filter {
-            it.kind in setOf(MediaKind.MOVIE, MediaKind.SERIES) && it.catalogueTimestampMs > 0L &&
+            (it.kind == MediaKind.MOVIE || it.kind == MediaKind.SERIES) && it.catalogueTimestampMs > 0L &&
                 (query.isBlank() || it.title.contains(query.trim(), true) || it.category.contains(query.trim(), true))
         }.distinctBy(::latestKey).toList()
-        val recent = MediaRecency.newestFirst(dated)
+        // GoldenViewModel supplies newest-first items; filtering preserves that order.
+        val recent = dated
         listOf(
             LatestShelf("أحدث الإضافات", "all", recent),
             LatestShelf("أحدث الأفلام", "movies", recent.filter { it.kind == MediaKind.MOVIE }),

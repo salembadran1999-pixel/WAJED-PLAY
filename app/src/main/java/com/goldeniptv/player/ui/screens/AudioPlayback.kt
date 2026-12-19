@@ -5,19 +5,30 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 
 /** One local playback configuration for full screen and inline previews. */
 @OptIn(UnstableApi::class)
-internal fun createWajedLocalPlayer(context: Context): ExoPlayer {
+internal fun createWajedLocalPlayer(context: Context, live: Boolean = false): ExoPlayer {
     val app = context.applicationContext
     val renderers = DefaultRenderersFactory(app).setEnableDecoderFallback(true)
     val audio = AudioAttributes.Builder()
         .setUsage(C.USAGE_MEDIA)
         .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
         .build()
+    // Start promptly, but keep a useful rolling buffer to absorb short network stalls.
+    val loadControl = DefaultLoadControl.Builder()
+        .setBufferDurationsMs(
+            if (live) 12_000 else 15_000,
+            if (live) 30_000 else 45_000,
+            if (live) 1_500 else 1_200,
+            3_500
+        )
+        .build()
     return ExoPlayer.Builder(app, renderers)
+        .setLoadControl(loadControl)
         .setAudioAttributes(audio, true)
         .setHandleAudioBecomingNoisy(true)
         .build()

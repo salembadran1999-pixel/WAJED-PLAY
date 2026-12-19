@@ -153,16 +153,17 @@ fun HomeScreen(
         }
     }
 
-    val categories = remember(visibleItems) {
-        CategoryOrdering.build(visibleItems)
+    val legacyCatalogue = state.activeTab !in setOf("HOME", "LIVE", "MOVIES", "SERIES", "FAVORITES", "LATEST")
+    val categories = remember(visibleItems, legacyCatalogue) {
+        if (legacyCatalogue) CategoryOrdering.build(visibleItems) else emptyList()
     }
     LaunchedEffect(categories, selectedCategory) {
         if (selectedCategory != ALL_CATEGORIES && categories.none { it.key == selectedCategory }) {
             selectedCategory = ALL_CATEGORIES
         }
     }
-    val filtered = remember(visibleItems, search, selectedCategory) {
-        visibleItems.filter { item ->
+    val filtered = remember(visibleItems, search, selectedCategory, legacyCatalogue) {
+        if (!legacyCatalogue) emptyList() else visibleItems.filter { item ->
             val category = item.category.trim().ifBlank { "Uncategorized" }
             val matchesCategory = selectedCategory == ALL_CATEGORIES || item.categoryKey == selectedCategory
             val matchesSearch = search.isBlank() ||
@@ -171,7 +172,7 @@ fun HomeScreen(
             matchesCategory && matchesSearch
         }
     }
-    val epgByChannel = remember(epgPrograms) { epgPrograms.groupBy { it.channelId } }
+    val epgByChannel = remember(epgPrograms, legacyCatalogue) { if (legacyCatalogue) epgPrograms.groupBy { it.channelId } else emptyMap() }
     val currentTime = currentTimeMs
 
     val title = when (state.activeTab) {

@@ -97,9 +97,11 @@ internal fun Modifier.wajedBevel(radius: Dp, focused: Boolean = false): Modifier
 internal fun Modifier.wajedLift(focused: Boolean, surfaceShape: Shape, compactMotion: Boolean = false): Modifier {
     val lift by animateFloatAsState(
         targetValue = if (focused) 1f else 0f,
-        animationSpec = tween(durationMillis = 150),
+        animationSpec = tween(durationMillis = 100),
         label = "wajedFocusLift"
     )
+    // Keep idle rows flat at the GPU layer level; their painted bevel still gives depth.
+    if (!focused && lift < .001f) return this
     val amount = if (compactMotion) .028f else .038f
     return this.zIndex(if (focused || lift > .02f) 1f else 0f)
         .graphicsLayer {
@@ -108,7 +110,7 @@ internal fun Modifier.wajedLift(focused: Boolean, surfaceShape: Shape, compactMo
             rotationX = -1.6f * lift
             rotationY = 2.2f * lift
             cameraDistance = 28.dp.toPx()
-            shadowElevation = (2f + 9f * lift).dp.toPx()
+            shadowElevation = (7f * lift).dp.toPx()
             this.shape = surfaceShape
             clip = false
         }

@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
@@ -100,6 +101,7 @@ internal fun WajedCatalogBrowser(
         return
     }
     val previewSlot = remember(tab) { PreviewSlot() }
+    val liveHandoff = LocalLivePlayerHandoff.current
     var chosenCategory by rememberSaveable(tab) { mutableStateOf(ALL) }
     var query by rememberSaveable(tab) { mutableStateOf("") }
     var selectedKey by remember(tab) { mutableStateOf<String?>(null) }
@@ -138,7 +140,9 @@ internal fun WajedCatalogBrowser(
             if (filtered.isNotEmpty()) channelState.scrollToItem(0)
         }
     }
-    val selected = filtered.firstOrNull { itemKey(it) == selectedKey }
+    val selected = remember(filtered, selectedKey) {
+        selectedKey?.let { key -> filtered.firstOrNull { itemKey(it) == key } }
+    }
     val epgMap = remember(epg) { epg.groupBy { it.channelId } }
     val program = selected?.let { item ->
         epgMap[item.epgId].orEmpty().firstOrNull { it.startEpochMs <= now && it.endEpochMs > now }
@@ -147,7 +151,7 @@ internal fun WajedCatalogBrowser(
         if (categories.none { it.key == chosenCategory }) chosenCategory = ALL
     }
     fun open(item: MediaItem) {
-        previewSlot.stop()
+        if (!previewSlot.handoff(item, liveHandoff, muted)) previewSlot.stop()
         selectedKey = null
         returnToLiveItems = true
         onSelect(item)
@@ -408,7 +412,19 @@ private fun CatalogDetails(
                     WajedRaisedIcon(Icons.Rounded.LiveTv, 49.dp, false)
                     Text("اختر قناة للمعاينة", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                 }
-                live && item.streamUrl.isNotBlank() -> StreamPreview(item, muted, slot)
+                live && item.streamUrl.isNotBlank() -> {
+                    StreamPreview(item, muted, slot, onOpen)
+                    // A Compose hit target over the video works for both touch and TV OK.
+                    var previewFocused by remember { mutableStateOf(false) }
+                    Box(Modifier.matchParentSize()
+                        .onFocusChanged { previewFocused = it.isFocused }
+                        .clickable(onClickLabel = "ملء الشاشة", onClick = onOpen)
+                        .then(if (previewFocused) Modifier.border(2.dp, Color.White, RoundedCornerShape(6.dp)) else Modifier),
+                        contentAlignment = Alignment.BottomEnd) {
+                        if (previewFocused) Icon(Icons.Rounded.Fullscreen, null, tint = Color.White,
+                            modifier = Modifier.padding(8.dp).size(28.dp))
+                    }
+                }
                 item.posterUrl.isNotBlank() || item.logoUrl.isNotBlank() ->
                     AsyncImage(item.posterUrl.ifBlank { item.logoUrl }, item.title, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                 else -> Icon(if (item.kind == MediaKind.LIVE) Icons.Rounded.LiveTv else if (item.kind == MediaKind.SERIES) Icons.Rounded.Tv else Icons.Rounded.Movie,

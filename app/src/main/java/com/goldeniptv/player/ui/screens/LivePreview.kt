@@ -26,6 +26,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.MediaItem as PlayerMediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Tracks
@@ -109,18 +110,62 @@ internal fun LiveBrowser(
     }
 }
 
-/** Lets the catalogue stop the inline decoder before opening the full player. */
+/** The preview owns its decoder until the matching fullscreen route accepts it. */
+@OptIn(UnstableApi::class)
 internal class PreviewSlot {
     var player: ExoPlayer? = null
+        private set
+    private var item: MediaItem? = null
+    private var view: PlayerView? = null
+    private var transferred: ExoPlayer? = null
+
+    fun bind(channel: MediaItem, decoder: ExoPlayer) {
+        item = channel
+        player = decoder
+    }
+
+    fun attachView(decoder: ExoPlayer, target: PlayerView) {
+        if (player === decoder) view = target
+    }
+
+    fun handoff(channel: MediaItem, bridge: LivePlayerHandoff?, muted: Boolean): Boolean {
+        val decoder = player ?: return false
+        if (item?.sameLiveStream(channel) != true) return false
+        if (bridge?.offer(channel, decoder, muted) != true) return false
+        view?.player = null
+        view = null
+        transferred = decoder
+        player = null
+        item = null
+        return true
+    }
+
+    // True means ownership has already moved; the old composition must not release it.
+    fun dispose(decoder: ExoPlayer): Boolean {
+        if (transferred === decoder) {
+            transferred = null
+            return true
+        }
+        if (player === decoder) {
+            view?.player = null
+            view = null
+            player = null
+            item = null
+        }
+        return false
+    }
+
     fun stop() { player?.stop() }
 }
 
 @OptIn(UnstableApi::class)
 @Composable
-internal fun StreamPreview(channel: MediaItem, muted: Boolean = false, slot: PreviewSlot? = null) {
+internal fun StreamPreview(
+    channel: MediaItem, muted: Boolean = false, slot: PreviewSlot? = null, onOpen: (() -> Unit)? = null
+) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
-    val player = remember(channel.streamUrl) { createWajedLocalPlayer(context) }
+    val player = remember(channel.sourceKey, channel.id, channel.streamUrl) { createWajedLocalPlayer(context, live = true) }
     var failed by remember(player) { mutableStateOf(false) }
     var buffering by remember(player) { mutableStateOf(true) }
     var audioWarning by remember(player) { mutableStateOf<String?>(null) }
@@ -141,9 +186,11 @@ internal fun StreamPreview(channel: MediaItem, muted: Boolean = false, slot: Pre
                 else -> Unit
             }
         }
-        slot?.player = player
+        slot?.bind(channel, player)
         player.addListener(listener)
-        val media = PlayerMediaItem.Builder().setUri(channel.streamUrl)
+        val metadata = MediaMetadata.Builder().setTitle(channel.title).setArtist(channel.category)
+            .setMediaType(MediaMetadata.MEDIA_TYPE_TV_SHOW).build()
+        val media = PlayerMediaItem.Builder().setUri(channel.streamUrl).setMediaMetadata(metadata)
         mimeTypeFor(channel.extension, channel.streamUrl)?.let(media::setMimeType)
         player.setMediaItem(media.build())
         val prefs = PlayerPreferences.read(context)
@@ -158,12 +205,21 @@ internal fun StreamPreview(channel: MediaItem, muted: Boolean = false, slot: Pre
         onDispose {
             owner.lifecycle.removeObserver(observer)
             player.removeListener(listener)
-            if (slot != null && slot.player === player) slot.player = null
-            player.release()
+            if (slot?.dispose(player) != true) player.release()
         }
     }
-    AndroidView(factory = { PlayerView(it).apply { useController = false; isFocusable = false; isFocusableInTouchMode = false } },
-        update = { it.player = player }, modifier = Modifier.fillMaxSize())
+    AndroidView(factory = { PlayerView(it).apply {
+            useController = false
+            keepScreenOn = true
+            setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+        } },
+        update = { target ->
+            target.player = player
+            slot?.attachView(player, target)
+            target.setOnClickListener(if (onOpen == null) null else android.view.View.OnClickListener { onOpen() })
+            target.isFocusable = false
+            target.isFocusableInTouchMode = false
+        }, modifier = Modifier.fillMaxSize())
     if (failed) Box(Modifier.fillMaxSize().background(Color(0xEE100719)), contentAlignment = Alignment.Center) {
         Text("تعذرت المعاينة • جرّب ملء الشاشة", color = Color.White)
     } else if (buffering) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

@@ -27,7 +27,6 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
@@ -161,17 +160,21 @@ internal fun WajedCatalogBrowser(
     }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        BoxWithConstraints(Modifier.fillMaxSize().background(BrowserBg)) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(wajedStageBrush())) {
             val wide = maxWidth >= 590.dp && maxWidth > maxHeight * 1.10f
             val smallHeight = maxHeight < 430.dp
             val detailHeight = (maxHeight * .40f).coerceIn(160.dp, 300.dp)
+            // Capture constraint values here; nested RowScope/ColumnScope hide BoxWithConstraintsScope.
+            val widePreviewHeight = minOf(maxWidth * .49f * 9f / 16f, maxHeight * .59f)
             Column(Modifier.fillMaxSize().padding(horizontal = if (wide) 7.dp else 9.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 CatalogTopBar(tab, query, { value -> query = value; previewSlot.stop(); selectedKey = null },
                     ::switchTab, onNotifications, onParental, wide)
                 if (wide) {
                     Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        LazyColumn(Modifier.weight(.23f).fillMaxHeight().background(BrowserPanel)
+                        LazyColumn(Modifier.weight(.23f).fillMaxHeight()
+                            .clip(RoundedCornerShape(9.dp)).background(Color(0xFF130D22))
+                            .border(1.dp, wajedDepthRim(), RoundedCornerShape(9.dp)).padding(3.dp)
                             .focusRequester(categoryFocus).focusRestorer().focusGroup(),
                             state = categoryState, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             items(categories, key = { it.key }) { category ->
@@ -192,7 +195,7 @@ internal fun WajedCatalogBrowser(
                             selected?.let { favoriteKey(it) in favorites } ?: false,
                             { selected?.let(onFavorite) }, { selected?.let(::open) },
                             previewSlot, Modifier.weight(.49f).fillMaxHeight(), smallHeight,
-                            previewHeight = minOf(maxWidth * .49f * 9f / 16f, maxHeight * .59f)
+                            previewHeight = widePreviewHeight
                         )
                     }
                 } else {
@@ -232,16 +235,14 @@ private fun CatalogTopBar(
             items(tabs, key = { it.first }) { (id, label) ->
                 var focused by remember { mutableStateOf(false) }
                 TextButton(onClick = { if (id != tab) onTab(id) },
-                    modifier = Modifier.heightIn(min = 38.dp).onFocusChanged { focused = it.isFocused },
+                    modifier = Modifier.heightIn(min = 38.dp).onFocusChanged { focused = it.isFocused }
+                        .then(if (focused || id == tab) Modifier.background(wajedDepthFace(focused, id == tab), RoundedCornerShape(7.dp))
+                            .wajedBevel(7.dp, focused) else Modifier),
                     contentPadding = PaddingValues(horizontal = if (wide) 5.dp else 8.dp, vertical = 2.dp),
-                    colors = ButtonDefaults.textButtonColors(containerColor = when {
-                        focused -> Color(0xFF63377F)
-                        id == tab -> Color(0xFF30213F)
-                        else -> Color.Transparent
-                    }),
+                    colors = ButtonDefaults.textButtonColors(containerColor = Color.Transparent),
                     border = when {
-                        focused -> BorderStroke(2.dp, Color.White)
-                        id == tab -> BorderStroke(1.dp, BrowserAccent)
+                        focused -> BorderStroke(2.dp, wajedDepthRim(true))
+                        id == tab -> BorderStroke(1.dp, wajedDepthRim(selected = true))
                         else -> null
                     },
                     shape = RoundedCornerShape(7.dp)) {
@@ -255,12 +256,13 @@ private fun CatalogTopBar(
     val searchButton: @Composable (Modifier) -> Unit = { modifier ->
         var focused by remember { mutableStateOf(false) }
         OutlinedButton(onClick = { searchOpen = true },
-            modifier = modifier.onFocusChanged { focused = it.isFocused },
+            modifier = modifier.onFocusChanged { focused = it.isFocused }.background(wajedDepthFace(focused), RoundedCornerShape(9.dp))
+                .wajedBevel(9.dp, focused),
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp),
             shape = RoundedCornerShape(9.dp),
-            border = BorderStroke(if (focused) 2.dp else 1.dp, if (focused) Color.White else BrowserLine),
+            border = BorderStroke(if (focused) 2.dp else 1.dp, wajedDepthRim(focused)),
             colors = ButtonDefaults.outlinedButtonColors(
-                containerColor = if (focused) Color(0xFF482857) else BrowserPanel,
+                containerColor = Color.Transparent,
                 contentColor = BrowserAccent)) {
             Icon(Icons.Rounded.Search, null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(5.dp))
@@ -268,8 +270,9 @@ private fun CatalogTopBar(
         }
     }
     if (wide) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth().background(wajedDepthFace(), RoundedCornerShape(11.dp))
+            .border(1.dp, wajedDepthRim(), RoundedCornerShape(11.dp)).padding(horizontal = 4.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             nav(Modifier.weight(1f))
             searchButton(Modifier.width(106.dp).heightIn(min = 40.dp))
             if (onParental != null) CatalogIcon(Icons.Rounded.Lock, "الرقابة الأبوية", onParental)
@@ -309,8 +312,9 @@ private fun CatalogTopBar(
 private fun CatalogIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     IconButton(onClick = onClick, modifier = Modifier.size(34.dp).onFocusChanged { focused = it.isFocused }
-        .then(if (focused) Modifier.background(Color(0xFF5B2C76), RoundedCornerShape(6.dp)) else Modifier)) {
-        Icon(icon, label, tint = BrowserAccent, modifier = Modifier.size(21.dp))
+        .background(wajedDepthFace(focused), RoundedCornerShape(8.dp))
+        .border(if (focused) 2.dp else 1.dp, wajedDepthRim(focused), RoundedCornerShape(8.dp))) {
+        WajedRaisedIcon(icon, 25.dp, focused, description = label, plate = false)
     }
 }
 
@@ -321,22 +325,22 @@ private fun CategoryLine(category: BrowserCategory, selected: Boolean, compact: 
     var focused by remember { mutableStateOf(false) }
     Card(onClick = onClick, modifier = modifier.fillMaxWidth().height(if (compact) 36.dp else 48.dp)
         .onFocusChanged { focused = it.isFocused },
-        shape = RoundedCornerShape(5.dp),
-        border = BorderStroke(if (focused) 2.dp else 1.dp, if (focused) Color.White else if (selected) BrowserAccent else BrowserLine),
-        colors = CardDefaults.cardColors(containerColor = when {
-            focused -> Color(0xFF63377F)
-            selected -> Color(0xFF352045)
-            else -> BrowserPanel
-        })) {
-        Row(Modifier.fillMaxSize().padding(horizontal = 7.dp), verticalAlignment = Alignment.CenterVertically,
+        shape = RoundedCornerShape(6.dp),
+        border = BorderStroke(if (focused) 2.dp else 1.dp, wajedDepthRim(focused, selected)),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent)) {
+        Row(Modifier.fillMaxSize().background(wajedDepthFace(focused, selected)).wajedBevel(6.dp, focused).padding(horizontal = 7.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            if (selected || focused) Box(Modifier.width(3.dp).height(17.dp)
+                .background(if (focused) Color(0xFFFFB468) else BrowserAccent, RoundedCornerShape(2.dp)))
             Text(category.name, Modifier.weight(1f).then(if (focused) Modifier.basicMarquee(iterations = Int.MAX_VALUE,
                 animationMode = MarqueeAnimationMode.Immediately) else Modifier),
                 color = if (selected && !focused) BrowserOrange else Color.White,
                 fontSize = if (compact) 12.sp else 14.sp, fontWeight = if (selected || focused) FontWeight.Bold else FontWeight.Normal,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(category.count.toString(), color = if (selected && !focused) BrowserOrange else BrowserMuted,
-                fontSize = if (compact) 10.sp else 12.sp)
+            Text(category.count.toString(), color = if (selected && !focused) BrowserOrange else Color(0xFFE0D2EF),
+                fontSize = if (compact) 10.sp else 12.sp,
+                modifier = Modifier.background(Color(0x550A0613), RoundedCornerShape(5.dp))
+                    .padding(horizontal = 5.dp, vertical = 2.dp))
         }
     }
 }
@@ -351,8 +355,9 @@ private fun CatalogueItems(
 ) {
     if (items.isEmpty()) {
         Box(Modifier.fillMaxSize().background(BrowserPanel), contentAlignment = Alignment.Center) { Text("لا يوجد محتوى", color = BrowserMuted) }
-    } else LazyColumn(Modifier.fillMaxSize().background(BrowserPanel).focusRequester(contentFocus)
-        .focusRestorer().focusGroup(), state = listState, verticalArrangement = Arrangement.spacedBy(2.dp),
+    } else LazyColumn(Modifier.fillMaxSize().clip(RoundedCornerShape(9.dp)).background(Color(0xFF130D22))
+        .border(1.dp, wajedDepthRim(), RoundedCornerShape(9.dp)).padding(3.dp).focusRequester(contentFocus)
+        .focusRestorer().focusGroup(), state = listState, verticalArrangement = Arrangement.spacedBy(3.dp),
         contentPadding = PaddingValues(bottom = 4.dp)) {
         itemsIndexed(items, key = { _, item -> itemKey(item) }) { i, item ->
             var focused by remember { mutableStateOf(false) }
@@ -360,16 +365,16 @@ private fun CatalogueItems(
             Card(onClick = { onClick(item) }, modifier = Modifier.fillMaxWidth().height(if (compact) 39.dp else 54.dp)
                     .focusProperties { if (categoryFocus != null) left = categoryFocus }
                     .onFocusChanged { focused = it.isFocused },
-                shape = RoundedCornerShape(5.dp), border = BorderStroke(if (focused) 2.dp else 1.dp,
-                    if (focused) Color.White else if (active) BrowserAccent else BrowserLine),
-                colors = CardDefaults.cardColors(containerColor = if (focused) Color(0xFF63377F) else if (active) Color(0xFF352045) else BrowserPanel)) {
-                Row(Modifier.fillMaxSize().padding(horizontal = 6.dp),
+                shape = RoundedCornerShape(6.dp), border = BorderStroke(if (focused) 2.dp else 1.dp,
+                    wajedDepthRim(focused, active)),
+                colors = CardDefaults.cardColors(containerColor = Color.Transparent)) {
+                Row(Modifier.fillMaxSize().background(wajedDepthFace(focused, active)).wajedBevel(6.dp, focused).padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text((i + 1).toString(), color = BrowserMuted, fontSize = 10.sp, modifier = Modifier.widthIn(min = 19.dp))
                     val artwork = item.logoUrl.ifBlank { item.posterUrl }
                     if (artwork.isNotBlank()) AsyncImage(artwork, null, Modifier.size(if (compact) 24.dp else 34.dp), contentScale = ContentScale.Fit)
-                    else Icon(if (item.kind == MediaKind.LIVE) Icons.Rounded.LiveTv else if (item.kind == MediaKind.SERIES) Icons.Rounded.Tv else Icons.Rounded.Movie,
-                        null, tint = BrowserAccent, modifier = Modifier.size(25.dp))
+                    else WajedRaisedIcon(if (item.kind == MediaKind.LIVE) Icons.Rounded.LiveTv else if (item.kind == MediaKind.SERIES) Icons.Rounded.Tv else Icons.Rounded.Movie,
+                        if (compact) 24.dp else 33.dp, focused, plate = false)
                     Text(item.title, Modifier.weight(1f).then(if (focused) Modifier.basicMarquee(iterations = Int.MAX_VALUE,
                         animationMode = MarqueeAnimationMode.Immediately) else Modifier), color = if (active && !focused) BrowserOrange else Color.White,
                         fontSize = if (compact) 12.sp else 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -387,13 +392,15 @@ private fun CatalogDetails(
     slot: PreviewSlot, modifier: Modifier, compact: Boolean, previewHeight: Dp? = null
 ) {
     val live = item?.kind == MediaKind.LIVE
-    Column(modifier.clip(RoundedCornerShape(7.dp)).background(Color(0xFF100A18)).padding(5.dp),
+    Column(modifier.clip(RoundedCornerShape(12.dp)).background(wajedDepthFace(selected = true))
+        .border(1.dp, wajedDepthRim(selected = true), RoundedCornerShape(12.dp)).wajedBevel(12.dp).padding(6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Box(Modifier.fillMaxWidth().then(if (previewHeight != null) Modifier.height(previewHeight) else Modifier.weight(1f))
+            .border(2.dp, wajedDepthRim(selected = true), RoundedCornerShape(8.dp)).padding(2.dp)
             .clip(RoundedCornerShape(6.dp)).background(Color.Black), contentAlignment = Alignment.Center) {
             when {
                 item == null -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Rounded.LiveTv, null, tint = BrowserAccent, modifier = Modifier.size(37.dp))
+                    WajedRaisedIcon(Icons.Rounded.LiveTv, 49.dp, false)
                     Text("اختر قناة للمعاينة", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                 }
                 live && item.streamUrl.isNotBlank() -> StreamPreview(item, muted, slot)
@@ -534,9 +541,7 @@ private fun WajedVodBrowser(
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         BoxWithConstraints(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(listOf(Color(0xFF21102F), BrowserBg, Color(0xFF090610)))
-            )
+            Modifier.fillMaxSize().background(wajedStageBrush())
         ) {
             val wide = maxWidth >= 590.dp && maxWidth > maxHeight * 1.10f
             val columns = when {
@@ -545,7 +550,7 @@ private fun WajedVodBrowser(
                 maxWidth >= 510.dp -> 3
                 else -> 2
             }
-            val cardGap = if (wide) 7.dp else 8.dp
+            val cardGap = if (wide) 10.dp else 10.dp
             val compact = maxHeight < 440.dp
             Column(
                 Modifier.fillMaxSize().padding(horizontal = if (wide) 10.dp else 8.dp, vertical = 5.dp),
@@ -613,7 +618,7 @@ private fun WajedVodBrowser(
                                 state = gridState,
                                 horizontalArrangement = Arrangement.spacedBy(cardGap),
                                 verticalArrangement = Arrangement.spacedBy(cardGap),
-                                contentPadding = PaddingValues(bottom = 9.dp, start = 2.dp, end = 2.dp, top = 2.dp)
+                                contentPadding = PaddingValues(bottom = 10.dp, start = 4.dp, end = 4.dp, top = 5.dp)
                             ) {
                                 gridItemsIndexed(filtered, key = { _, item -> itemKey(item) }) { index, item ->
                                     VodPosterCard(item, watchedByKey[itemKey(item)], favoriteKey(item) in favorites,
@@ -630,13 +635,14 @@ private fun WajedVodBrowser(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Column(
                             Modifier.weight(.23f).fillMaxHeight().clip(RoundedCornerShape(10.dp))
-                                .background(BrowserPanel).padding(5.dp),
+                                .background(Color(0xFF130D22)).border(1.dp,
+                                    wajedDepthRim(), RoundedCornerShape(10.dp)).padding(5.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                                Icon(if (movies) Icons.Rounded.Movie else Icons.Rounded.Tv,
-                                    null, tint = BrowserAccent, modifier = Modifier.size(if (compact) 19.dp else 28.dp))
+                                WajedRaisedIcon(if (movies) Icons.Rounded.Movie else Icons.Rounded.Tv,
+                                    if (compact) 23.dp else 32.dp, false, plate = false)
                                 Text(if (movies) "تصنيفات الأفلام" else "تصنيفات المسلسلات",
                                     color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp,
                                     maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -701,9 +707,9 @@ private fun LatestChoice(label: String, count: Int, selected: Boolean, modifier:
     var focused by remember { mutableStateOf(false) }
     Card(onClick = onClick, modifier = modifier.height(39.dp).onFocusChanged { focused = it.isFocused },
         shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(if (focused) 2.dp else 1.dp, if (focused) Color.White else if (selected) BrowserAccent else BrowserLine),
-        colors = CardDefaults.cardColors(containerColor = if (focused) Color(0xFF63377F) else if (selected) Color(0xFF352045) else BrowserPanel)) {
-        Row(Modifier.fillMaxSize().padding(horizontal = 9.dp), verticalAlignment = Alignment.CenterVertically,
+        border = BorderStroke(if (focused) 2.dp else 1.dp, wajedDepthRim(focused, selected)),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent)) {
+        Row(Modifier.fillMaxSize().background(wajedDepthFace(focused, selected)).wajedBevel(8.dp, focused).padding(horizontal = 9.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center) {
             Text(label, color = if (selected && !focused) BrowserOrange else Color.White, fontSize = 13.sp,
                 fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -720,22 +726,24 @@ private fun VodPosterCard(
     onClick: () -> Unit, onOptions: () -> Unit, modifier: Modifier = Modifier, showDate: Boolean = false
 ) {
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(9.dp)
+    val shape = RoundedCornerShape(10.dp)
     Column(
         modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }
-            .border(if (focused) 3.dp else 1.dp, if (focused) Color(0xFFEAD0FF) else BrowserLine, shape)
-            .clip(shape).background(if (focused) Color(0xFF47265D) else BrowserPanel)
+            .wajedLift(focused, shape, compactMotion = true)
+            .border(if (focused) 3.dp else 1.5.dp, wajedDepthRim(focused), shape)
+            .clip(shape).background(wajedDepthFace(focused)).wajedBevel(10.dp, focused)
             .combinedClickable(onClick = onClick, onLongClick = onOptions,
                 onClickLabel = if (item.kind == MediaKind.SERIES) "عرض الحلقات" else "تشغيل",
                 onLongClickLabel = "خيارات المفضلة"),
     ) {
         Box(
-            Modifier.fillMaxWidth().aspectRatio(2f / 3f)
-                .background(Brush.verticalGradient(listOf(Color(0xFF39214C), Color(0xFF160D21)))),
+            Modifier.fillMaxWidth().aspectRatio(2f / 3f).padding(2.dp)
+                .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
+                .background(wajedDepthFace(focused, selected = true)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(if (item.kind == MediaKind.SERIES || item.kind == MediaKind.EPISODE) Icons.Rounded.Tv else Icons.Rounded.Movie,
-                null, tint = BrowserMuted, modifier = Modifier.size(if (compact) 30.dp else 42.dp))
+            WajedRaisedIcon(if (item.kind == MediaKind.SERIES || item.kind == MediaKind.EPISODE) Icons.Rounded.Tv else Icons.Rounded.Movie,
+                if (compact) 38.dp else 50.dp, focused)
             val poster = item.posterUrl.ifBlank { item.logoUrl }
             if (poster.isNotBlank()) {
                 AsyncImage(poster, item.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -749,8 +757,8 @@ private fun VodPosterCard(
                 }
             }
             if (focused) {
-                Box(Modifier.align(Alignment.Center).background(Color(0xD9361549), RoundedCornerShape(18.dp)).padding(8.dp)) {
-                    Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(23.dp))
+                Box(Modifier.align(Alignment.Center)) {
+                    WajedRaisedIcon(Icons.Rounded.PlayArrow, 37.dp, true)
                 }
             }
             val progress = if (history != null && history.durationMs > 0L) {

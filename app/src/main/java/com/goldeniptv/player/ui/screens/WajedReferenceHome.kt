@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -36,6 +37,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -112,8 +115,8 @@ internal fun WajedReferenceHome(
         BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF08040E))) {
             val wide = maxWidth >= 590.dp && maxWidth > maxHeight * 1.16f
             val compact = maxHeight < 440.dp
-            val gap = if (compact) 7.dp else 12.dp
-            val pad = if (wide) (maxWidth * .034f).coerceIn(12.dp, 42.dp) else 14.dp
+            val gap = if (compact) 10.dp else 15.dp
+            val pad = if (wide) (maxWidth * .026f).coerceIn(12.dp, 38.dp) else 14.dp
             val headerHeight = if (wide) (maxHeight * .23f).coerceIn(60.dp, 116.dp) else 128.dp
             val footerHeight = if (wide) (maxHeight * .075f).coerceIn(23.dp, 34.dp) else 35.dp
 
@@ -195,7 +198,28 @@ private fun NeonBackdrop(modifier: Modifier = Modifier) {
     Canvas(modifier) {
         val w = size.width
         val h = size.height
-        drawRect(Brush.radialGradient(listOf(Color(0xFF270B3B), Color(0xFF100619), Color(0xFF08040E)), radius = w * .62f))
+        drawRect(wajedStageBrush())
+        drawRect(Brush.radialGradient(
+            colors = listOf(Color(0x805B207C), Color(0x262D0C4C), Color.Transparent),
+            center = Offset(w * .50f, h * .32f), radius = w * .60f
+        ))
+        // Perspective stage/floor is static, with a soft reflected purple light.
+        drawOval(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0x675E249B), Color(0x142F1261), Color.Transparent),
+                center = Offset(w * .50f, h * .96f), radius = w * .52f
+            ),
+            topLeft = Offset(0f, h * .76f), size = Size(w, h * .24f)
+        )
+        val vanishing = Offset(w * .50f, h * .72f)
+        for (i in 0..10) {
+            drawLine(Color(0x224C2C76), start = vanishing,
+                end = Offset(w * i / 10f, h), strokeWidth = .7.dp.toPx())
+        }
+        for (fraction in listOf(.84f, .90f, .97f)) {
+            drawLine(Color(0x294C2C76), start = Offset(0f, h * fraction),
+                end = Offset(w, h * fraction), strokeWidth = .7.dp.toPx())
+        }
         val top = Path().apply {
             moveTo(w * .26f, h * .30f)
             cubicTo(w * .39f, h * -.01f, w * .65f, h * -.01f, w * .79f, h * .30f)
@@ -207,7 +231,8 @@ private fun NeonBackdrop(modifier: Modifier = Modifier) {
         for (p in listOf(top, bottom)) {
             drawPath(p, Color(0x553F0D8D), style = Stroke(width = 10.dp.toPx()))
             drawPath(p, Color(0x779C12CF), style = Stroke(width = 4.dp.toPx()))
-            drawPath(p, Color(0xFFBA30EB), style = Stroke(width = 1.5.dp.toPx()))
+            drawPath(p, Color(0xFFBA30EB), style = Stroke(width = 1.8.dp.toPx()))
+            drawPath(p, Color(0xDDFFD4FF), style = Stroke(width = .55.dp.toPx()))
         }
     }
 }
@@ -227,10 +252,16 @@ private fun ReferenceHeader(
     val headerActionSize = if (compact) 34.dp else 42.dp
     Box(modifier, contentAlignment = Alignment.Center) {
         Column(Modifier.align(if (portrait) Alignment.TopCenter else Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(logoSize).border(1.8.dp, Neon, CircleShape).padding(5.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(logoSize).background(wajedDepthFace(selected = true), CircleShape)
+                .border(2.dp, wajedDepthRim(selected = true), CircleShape).wajedBevel(logoSize / 2).padding(5.dp), contentAlignment = Alignment.Center) {
                 Image(painterResource(R.drawable.wajed_brand_mark), "WAJED PLAY", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
             }
-            Text("WAJED PLAY", color = NeonWhite, fontSize = if (compact) 16.sp else 24.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp, maxLines = 1)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("WAJED", color = NeonWhite, fontSize = if (compact) 16.sp else 24.sp,
+                    fontWeight = FontWeight.Black, letterSpacing = 1.sp, maxLines = 1)
+                Text("PLAY", color = Color(0xFFFFA64D), fontSize = if (compact) 16.sp else 24.sp,
+                    fontWeight = FontWeight.Black, letterSpacing = 1.sp, maxLines = 1)
+            }
         }
         Row(Modifier.align(Alignment.TopStart).padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             HeaderAction(Icons.Rounded.NotificationsNone, "الإشعارات", headerActionSize, onNotifications)
@@ -260,8 +291,9 @@ private fun ReferenceHeader(
 private fun HeaderAction(icon: ImageVector, label: String, size: Dp, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     IconButton(onClick = onClick, modifier = Modifier.size(size).onFocusChanged { focused = it.isFocused }
-        .border(if (focused) 2.dp else 0.dp, if (focused) NeonWhite else Color.Transparent, CircleShape)) {
-        Icon(icon, label, tint = NeonWhite, modifier = Modifier.size(size * .60f))
+        .border(if (focused) 2.dp else 1.dp, wajedDepthRim(focused), CircleShape)
+        .background(wajedDepthFace(focused), CircleShape)) {
+        WajedRaisedIcon(icon, size * .75f, focused, description = label, plate = false)
     }
 }
 
@@ -271,32 +303,27 @@ private fun ReferenceTile(
     iconSize: Dp, labelSize: Int, control: Boolean = false, onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(if (control) 18.dp else 21.dp)
+    val radius = if (control) 15.dp else 20.dp
+    val shape = RoundedCornerShape(radius)
     Card(
         onClick = onClick,
-        modifier = modifier.onFocusChanged { focused = it.isFocused },
+        modifier = modifier.onFocusChanged { focused = it.isFocused }
+            .wajedLift(focused, shape, compactMotion = control),
         shape = shape,
-        colors = CardDefaults.cardColors(containerColor = NeonPanel),
-        border = BorderStroke(if (focused) 3.dp else 1.25.dp,
-            Brush.linearGradient(if (focused) listOf(Color.White, Neon, Color.White) else listOf(Color(0xFFF3B9FF), Color(0xFF9B3DC7), Color(0xFF652377))))
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        border = BorderStroke(if (focused) 2.5.dp else 1.5.dp, wajedDepthRim(focused, selected = false))
     ) {
-        Box(Modifier.fillMaxSize().background(Brush.radialGradient(
-            if (focused) listOf(Color(0xFF51216B), Color(0xFF29123B), Color(0xFF100919))
-            else listOf(Color(0xFF33113D), Color(0xFF1B0B2A), Color(0xFF100919))
-        )), contentAlignment = Alignment.Center) {
-            Column(Modifier.fillMaxSize().padding(horizontal = 3.dp, vertical = if (control) 1.dp else 5.dp),
+        Box(Modifier.fillMaxSize().background(wajedDepthFace(focused))
+            .wajedBevel(radius, focused), contentAlignment = Alignment.Center) {
+            // Specular light at the upper edge gives the glass a distinct depth.
+            Box(Modifier.fillMaxSize().background(Brush.radialGradient(
+                colors = listOf(if (focused) Color(0x558D41C9) else Color(0x226C31A5), Color.Transparent)
+            )))
+            Column(Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = if (control) 2.dp else 5.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                if (icon == null) {
-                    Box(Modifier.size(iconSize).border(2.dp, Neon, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                        Text("NEW", color = NeonWhite, fontSize = (labelSize * .85f).sp, fontWeight = FontWeight.Black, maxLines = 1)
-                    }
-                } else {
-                    Box(Modifier.size(iconSize).background(Brush.radialGradient(listOf(Color(0x779E38C9), Color.Transparent))), contentAlignment = Alignment.Center) {
-                        Icon(icon, null, tint = NeonWhite, modifier = Modifier.fillMaxSize(.87f))
-                    }
-                }
-                Spacer(Modifier.height(if (control) 1.dp else 6.dp))
-                Text(label, color = Color.White, fontSize = labelSize.sp, fontWeight = FontWeight.SemiBold,
+                WajedRaisedIcon(icon ?: Icons.Rounded.NewReleases, iconSize, focused, plate = !control)
+                Spacer(Modifier.height(if (control) 2.dp else 7.dp))
+                Text(label, color = Color.White, fontSize = labelSize.sp, fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center, maxLines = if (control) 1 else 2, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -316,12 +343,13 @@ private fun ReferenceAd(ads: List<GoldenAd>, index: Int, onFocus: (Boolean) -> U
                 .onFailure { Toast.makeText(context, "تعذر فتح رابط الإعلان", Toast.LENGTH_SHORT).show() }
         },
         enabled = ad?.targetUrl?.isNotBlank() == true,
-        modifier = modifier.onFocusChanged { focused = it.isFocused; onFocus(focused) },
+        modifier = modifier.onFocusChanged { focused = it.isFocused; onFocus(focused) }
+            .wajedLift(focused, shape, compactMotion = true),
         shape = shape,
         colors = CardDefaults.cardColors(containerColor = Color(0xFF150C20), disabledContainerColor = Color(0xFF150C20)),
-        border = BorderStroke(if (focused) 3.dp else 1.5.dp, if (focused) Color.White else Neon)
+        border = BorderStroke(if (focused) 3.dp else 1.5.dp, wajedDepthRim(focused, selected = true))
     ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().wajedBevel(21.dp, focused), contentAlignment = Alignment.Center) {
             if (ad != null) {
                 AsyncImage(model = ad.imageUrl, contentDescription = ad.title.ifBlank { "إعلان" },
                     modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
@@ -345,7 +373,7 @@ private fun ReferenceAd(ads: List<GoldenAd>, index: Int, onFocus: (Boolean) -> U
 private fun ReferenceFooter(modifier: Modifier) {
     Box(modifier) {
         Text("v${BuildConfig.VERSION_NAME.substringBefore('-')}", color = NeonWhite, fontSize = 12.sp,
-            modifier = Modifier.align(Alignment.CenterEnd).border(1.dp, Neon, RoundedCornerShape(16.dp)).padding(horizontal = 11.dp, vertical = 2.dp))
+            modifier = Modifier.align(Alignment.CenterEnd).background(wajedDepthFace(), RoundedCornerShape(16.dp)).border(1.dp, wajedDepthRim(), RoundedCornerShape(16.dp)).padding(horizontal = 11.dp, vertical = 2.dp))
     }
 }
 

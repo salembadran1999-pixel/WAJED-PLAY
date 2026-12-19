@@ -1,6 +1,7 @@
 package com.goldeniptv.player.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.focus.FocusRequester
@@ -73,12 +74,11 @@ fun SeriesScreen(
     val episodeFocus = remember(series.id) { FocusRequester() }
     val remote = WajedRemoteMode()
     WajedInitialFocus(episodeFocus, remote && visibleEpisodes.isNotEmpty())
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF100719))) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(wajedStageBrush())) {
     val compact = maxHeight < 440.dp
     Column(
         Modifier
             .fillMaxSize()
-            .background(Color(0xFF100719))
             .padding(horizontal = if (compact) 8.dp else 18.dp, vertical = if (compact) 3.dp else 12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -113,8 +113,9 @@ fun SeriesScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(Color(0xFF1B1028))
+                .clip(RoundedCornerShape(14.dp))
+                .background(wajedDepthFace(selected = true)).border(1.dp, wajedDepthRim(selected = true), RoundedCornerShape(14.dp))
+                .wajedBevel(14.dp)
                 .padding(if (compact) 6.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -133,7 +134,7 @@ fun SeriesScreen(
                         contentScale = ContentScale.Crop
                     )
                 } else {
-                    Icon(Icons.Rounded.Movie, contentDescription = null, tint = SeriesGold, modifier = Modifier.size(34.dp))
+                    WajedRaisedIcon(Icons.Rounded.Movie, 32.dp, false)
                 }
             }
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
@@ -184,17 +185,14 @@ fun SeriesScreen(
                         onClick = { onPlay(episode) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .onFocusChanged { episodeFocused = it.isFocused }
-                            .border(
-                                width = if (episodeFocused) 2.dp else 0.dp,
-                                color = if (episodeFocused) Color(0xFFF2D6FF) else Color.Transparent,
-                                shape = episodeShape
-                            ),
-                        colors = CardDefaults.cardColors(containerColor = if (episodeFocused) Color(0xFF63377F) else Color(0xFF1B1028)),
+                            .onFocusChanged { episodeFocused = it.isFocused },
+                        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                        border = BorderStroke(if (episodeFocused) 2.dp else 1.dp, wajedDepthRim(episodeFocused)),
                         shape = episodeShape
                     ) {
                         Row(
-                            Modifier.padding(horizontal = 10.dp, vertical = if (compact) 5.dp else 11.dp),
+                            Modifier.fillMaxWidth().background(wajedDepthFace(episodeFocused)).wajedBevel(13.dp, episodeFocused)
+                                .padding(horizontal = 10.dp, vertical = if (compact) 5.dp else 11.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
@@ -204,7 +202,7 @@ fun SeriesScreen(
                                     .background(Color(0xFF2B1115)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = SeriesGold)
+                                WajedRaisedIcon(Icons.Rounded.PlayArrow, 31.dp, episodeFocused)
                             }
                             Column(Modifier.weight(1f).padding(start = 11.dp)) {
                                 Text(

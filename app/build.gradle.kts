@@ -14,8 +14,8 @@ android {
         applicationId = "com.wajedplay.player"
         minSdk = 24
         targetSdk = 36
-        versionCode = 21
-        versionName = "0.9.8-3d-ui-preview"
+        versionCode = 22
+        versionName = "0.9.9-ui-preview"
         buildConfigField(
             "String",
             "GOLDEN_PANEL_API",

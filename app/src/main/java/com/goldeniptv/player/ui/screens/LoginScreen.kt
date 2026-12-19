@@ -96,6 +96,12 @@ fun LoginScreen(
     var localError by rememberSaveable { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     fun contextString(resourceId: Int): String = context.getString(resourceId)
+    // Keep the entered password in memory on a failed validation attempt.
+    // Only the form's visual subtree is replaced while loading.
+    if (isLoading) {
+        WajedStartupScreen(loadingMessage)
+        return
+    }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedTextColor = Color.White,

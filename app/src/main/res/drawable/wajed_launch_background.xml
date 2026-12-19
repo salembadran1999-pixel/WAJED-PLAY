@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient android:angle="270" android:startColor="#28133C" android:centerColor="#10071C" android:endColor="#06040A" />
+        </shape>
+    </item>
+    <item android:width="120dp" android:height="120dp" android:gravity="center" android:drawable="@drawable/wajed_brand_mark" />
+</layer-list>

@@ -18,6 +18,7 @@ import com.goldeniptv.player.data.model.WatchHistoryEntry
 import com.goldeniptv.player.data.model.XtreamCredentials
 import com.goldeniptv.player.data.repository.MediaRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -36,6 +37,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
  data class GoldenUiState(
+    val startupReady: Boolean = false,
     val connected: Boolean = false,
     val isLoading: Boolean = false,
     val loadingMessage: String? = null,
@@ -96,21 +98,34 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
 
     init {
         viewModelScope.launch {
-            val profiles = vault.readProfiles()
-            val activeProfile = vault.activeProfileId().takeIf { id -> profiles.any { it.id == id } } ?: "default"
-            vault.setActiveProfile(activeProfile)
-            uiState.value = uiState.value.copy(
-                savedSources = vault.readSources(),
-                activeSourceId = vault.activeSourceId(),
-                profiles = profiles,
-                activeProfileId = activeProfile,
-                parentalEnabled = vault.isParentalEnabled(),
-                parentalPinSet = vault.hasParentalPin()
-            )
-            observeProfile(activeProfile)
-            refreshHistory()
-            // Startup stays local and immediate. Network validation starts only
-            // after the user selects a profile on the profile picker.
+            try {
+                // The splash is shown while storage/credential initialization runs.
+                // The user still selects a profile; this does not bypass sign-in.
+                val local = withContext(Dispatchers.IO) {
+                    val profiles = vault.readProfiles()
+                    val activeProfile = vault.activeProfileId()
+                        .takeIf { id -> profiles.any { it.id == id } } ?: "default"
+                    vault.setActiveProfile(activeProfile)
+                    GoldenUiState(
+                        startupReady = true,
+                        savedSources = vault.readSources(),
+                        activeSourceId = vault.activeSourceId(),
+                        profiles = profiles,
+                        activeProfileId = activeProfile,
+                        parentalEnabled = vault.isParentalEnabled(),
+                        parentalPinSet = vault.hasParentalPin()
+                    )
+                }
+                uiState.value = local
+                observeProfile(local.activeProfileId)
+                refreshHistory()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Never leave the user on an endless splash if local storage fails.
+                uiState.value = uiState.value.copy(startupReady = true, isLoading = false,
+                    error = "تعذر قراءة بيانات الحساب المحفوظة. يرجى المحاولة مرة أخرى.")
+            }
         }
     }
 

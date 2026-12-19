@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.Golden" parent="Theme.Golden.Base">
+        <item name="android:windowSplashScreenBackground">#10071C</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/wajed_brand_mark</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#10071C</item>
+    </style>
+</resources>

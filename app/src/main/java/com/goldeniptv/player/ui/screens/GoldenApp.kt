@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
@@ -43,7 +44,9 @@ fun GoldenApp(viewModel: GoldenViewModel) {
     val tv = context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK) ||
         (configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION
     val playing = state.selectedItem != null
-    val immersive = state.connected && (tv || configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
+    val startupLoading = !state.startupReady || (!state.connected && state.isLoading)
+    val immersive = (state.connected || startupLoading) &&
+        (tv || configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
     // The player owns its own system-bar controller. Restore catalogue policy
     // after leaving the player; preserve status/navigation bars in portrait.
     LaunchedEffect(immersive, playing, view) {
@@ -78,9 +81,12 @@ fun GoldenApp(viewModel: GoldenViewModel) {
         }
     }
 
-    Box(Modifier.fillMaxSize().background(Color(0xFF0D0814))
+    Box(Modifier.fillMaxSize().background(wajedStageBrush())
         .then(if (playing) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing))) {
     when {
+        (!state.startupReady || (startupLoading && !manualLogin)) -> WajedStartupScreen(
+            message = if (!state.startupReady) "جارٍ تجهيز التطبيق" else state.loadingMessage
+        )
         state.selectedItem != null -> {
             val playingItem = requireNotNull(state.selectedItem)
             val currentEpisodeIndex = if (playingItem.kind == MediaKind.EPISODE) {
@@ -151,10 +157,13 @@ fun GoldenApp(viewModel: GoldenViewModel) {
             onToggleParental = viewModel::setParentalEnabled,
             onRestoreBackup = viewModel::restoreBackup
         )
-        state.connected -> catalogueState.SaveableStateProvider(state.activeTab) { HomeScreen(
+        state.connected -> catalogueState.SaveableStateProvider(state.activeTab) {
+            val visibleCatalogue = remember(state.items, state.activeTab, state.favoriteItems,
+                state.parentalEnabled, state.parentalUnlocked) { viewModel.visibleItems() }
+            HomeScreen(
             state = state,
             epgPrograms = viewModel.visibleEpgPrograms(),
-            visibleItems = viewModel.visibleItems(),
+            visibleItems = visibleCatalogue,
             favoriteKey = viewModel::favoriteKey,
             onTab = viewModel::setTab,
             onSelect = { item ->

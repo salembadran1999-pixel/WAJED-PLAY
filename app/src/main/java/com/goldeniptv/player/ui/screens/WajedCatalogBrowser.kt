@@ -89,7 +89,12 @@ internal fun WajedCatalogBrowser(
     onFavorite: (MediaItem) -> Unit, onNotifications: () -> Unit,
     onParental: (() -> Unit)?, history: List<WatchHistoryEntry>
 ) {
-    if (tab == "MOVIES" || tab == "SERIES" || tab == "LATEST") {
+    if (tab == "LATEST") {
+        WajedLatestScreen(library, favorites, favoriteKey, onTab, onSelect,
+            onFavorite, onNotifications, onParental)
+        return
+    }
+    if (tab == "MOVIES" || tab == "SERIES") {
         WajedVodBrowser(tab, library, history, favorites, favoriteKey, onTab, onSelect,
             onFavorite, onNotifications, onParental)
         return
@@ -165,7 +170,7 @@ internal fun WajedCatalogBrowser(
             val smallHeight = maxHeight < 430.dp
             val detailHeight = (maxHeight * .40f).coerceIn(160.dp, 300.dp)
             // Capture constraint values here; nested RowScope/ColumnScope hide BoxWithConstraintsScope.
-            val widePreviewHeight = minOf(maxWidth * .49f * 9f / 16f, maxHeight * .59f)
+            val widePreviewHeight = minOf(maxWidth * .49f * 9f / 16f, maxHeight * .55f)
             Column(Modifier.fillMaxSize().padding(horizontal = if (wide) 7.dp else 9.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 CatalogTopBar(tab, query, { value -> query = value; previewSlot.stop(); selectedKey = null },
@@ -222,7 +227,7 @@ internal fun WajedCatalogBrowser(
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun CatalogTopBar(
+internal fun CatalogTopBar(
     tab: String, query: String, onQuery: (String) -> Unit, onTab: (String) -> Unit,
     onNotifications: () -> Unit, onParental: (() -> Unit)?, wide: Boolean
 ) {
@@ -311,7 +316,7 @@ private fun CatalogTopBar(
 @Composable
 private fun CatalogIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    IconButton(onClick = onClick, modifier = Modifier.size(34.dp).onFocusChanged { focused = it.isFocused }
+    IconButton(onClick = onClick, modifier = Modifier.size(43.dp).onFocusChanged { focused = it.isFocused }
         .background(wajedDepthFace(focused), RoundedCornerShape(8.dp))
         .border(if (focused) 2.dp else 1.dp, wajedDepthRim(focused), RoundedCornerShape(8.dp))) {
         WajedRaisedIcon(icon, 25.dp, focused, description = label, plate = false)

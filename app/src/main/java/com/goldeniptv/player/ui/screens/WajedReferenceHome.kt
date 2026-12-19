@@ -130,23 +130,23 @@ internal fun WajedReferenceHome(
                     )
                     Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
                         ReferenceTile("مباشر", Icons.Rounded.LiveTv, Modifier.weight(.22f).fillMaxHeight().focusRequester(firstFocus).focusProperties { right = movieFocus },
-                            iconSize = if (compact) 56.dp else 82.dp, labelSize = if (compact) 21 else 30, onClick = { onTab("LIVE") })
+                            iconSize = if (compact) 69.dp else 96.dp, labelSize = if (compact) 21 else 30, onClick = { onTab("LIVE") })
                         Column(Modifier.weight(.36f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
                             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                                ReferenceTile("أفلام", Icons.Rounded.Movie, Modifier.weight(1f).fillMaxHeight().focusRequester(movieFocus).focusProperties { left = firstFocus; right = seriesFocus; down = favoriteFocus }, if (compact) 36.dp else 54.dp, if (compact) 15 else 22) { onTab("MOVIES") }
-                                ReferenceTile("مسلسلات", Icons.Rounded.Tv, Modifier.weight(1f).fillMaxHeight().focusRequester(seriesFocus).focusProperties { left = movieFocus; down = latestFocus }, if (compact) 36.dp else 54.dp, if (compact) 15 else 22) { onTab("SERIES") }
+                                ReferenceTile("أفلام", Icons.Rounded.Movie, Modifier.weight(1f).fillMaxHeight().focusRequester(movieFocus).focusProperties { left = firstFocus; right = seriesFocus; down = favoriteFocus }, if (compact) 45.dp else 65.dp, if (compact) 15 else 22) { onTab("MOVIES") }
+                                ReferenceTile("مسلسلات", Icons.Rounded.Tv, Modifier.weight(1f).fillMaxHeight().focusRequester(seriesFocus).focusProperties { left = movieFocus; down = latestFocus }, if (compact) 45.dp else 65.dp, if (compact) 15 else 22) { onTab("SERIES") }
                             }
                             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                                ReferenceTile("المفضلة", Icons.Rounded.FavoriteBorder, Modifier.weight(1f).fillMaxHeight().focusRequester(favoriteFocus).focusProperties { left = firstFocus; right = latestFocus; up = movieFocus }, if (compact) 36.dp else 54.dp, if (compact) 15 else 22) { onTab("FAVORITES") }
-                                ReferenceTile("أحدث الإضافات", null, Modifier.weight(1f).fillMaxHeight().focusRequester(latestFocus).focusProperties { left = favoriteFocus; up = seriesFocus }, if (compact) 36.dp else 54.dp, if (compact) 14 else 20) { onTab("LATEST") }
+                                ReferenceTile("المفضلة", Icons.Rounded.FavoriteBorder, Modifier.weight(1f).fillMaxHeight().focusRequester(favoriteFocus).focusProperties { left = firstFocus; right = latestFocus; up = movieFocus }, if (compact) 45.dp else 65.dp, if (compact) 15 else 22) { onTab("FAVORITES") }
+                                ReferenceTile("أحدث الإضافات", null, Modifier.weight(1f).fillMaxHeight().focusRequester(latestFocus).focusProperties { left = favoriteFocus; up = seriesFocus }, if (compact) 45.dp else 65.dp, if (compact) 14 else 20) { onTab("LATEST") }
                             }
                         }
                         Column(Modifier.weight(.42f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
                             ReferenceAd(ads, adIndex, { adFocused = it }, Modifier.weight(.70f).fillMaxWidth())
                             Row(Modifier.weight(.30f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                                ReferenceTile("الإعدادات", Icons.Rounded.Settings, Modifier.weight(1f).fillMaxHeight(), if (compact) 23.dp else 31.dp, if (compact) 10 else 14, control = true) { onTab("SETTINGS") }
-                                ReferenceTile("إعادة التشغيل", Icons.Rounded.Refresh, Modifier.weight(1f).fillMaxHeight(), if (compact) 23.dp else 31.dp, if (compact) 10 else 14, control = true) { confirmation = "restart" }
-                                ReferenceTile("تسجيل الخروج", Icons.Rounded.Logout, Modifier.weight(1f).fillMaxHeight(), if (compact) 23.dp else 31.dp, if (compact) 10 else 14, control = true) { confirmation = "logout" }
+                                ReferenceTile("الإعدادات", Icons.Rounded.Settings, Modifier.weight(1f).fillMaxHeight(), if (compact) 25.dp else 34.dp, if (compact) 10 else 14, control = true) { onTab("SETTINGS") }
+                                ReferenceTile("إعادة التشغيل", Icons.Rounded.Refresh, Modifier.weight(1f).fillMaxHeight(), if (compact) 25.dp else 34.dp, if (compact) 10 else 14, control = true) { confirmation = "restart" }
+                                ReferenceTile("تسجيل الخروج", Icons.Rounded.Logout, Modifier.weight(1f).fillMaxHeight(), if (compact) 25.dp else 34.dp, if (compact) 10 else 14, control = true) { confirmation = "logout" }
                             }
                         }
                     }
@@ -249,7 +249,7 @@ private fun ReferenceHeader(
     portrait: Boolean = false
 ) {
     val logoSize = if (compact) 49.dp else 70.dp
-    val headerActionSize = if (compact) 34.dp else 42.dp
+    val headerActionSize = if (compact) 42.dp else 45.dp
     Box(modifier, contentAlignment = Alignment.Center) {
         Column(Modifier.align(if (portrait) Alignment.TopCenter else Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(logoSize).background(wajedDepthFace(selected = true), CircleShape)
@@ -263,7 +263,8 @@ private fun ReferenceHeader(
                     fontWeight = FontWeight.Black, letterSpacing = 1.sp, maxLines = 1)
             }
         }
-        Row(Modifier.align(Alignment.TopStart).padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.align(Alignment.TopStart).padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             HeaderAction(Icons.Rounded.NotificationsNone, "الإشعارات", headerActionSize, onNotifications)
             HeaderAction(Icons.Rounded.Search, "البحث", headerActionSize, onSearch)
             if (onParental != null) HeaderAction(Icons.Rounded.Lock, "الرقابة الأبوية", headerActionSize, onParental)

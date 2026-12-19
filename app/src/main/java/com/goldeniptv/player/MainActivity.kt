@@ -10,6 +10,8 @@ import android.Manifest
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.media3.cast.Cast
 import androidx.media3.cast.CastParams
 import androidx.media3.common.util.UnstableApi
@@ -48,19 +50,23 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        initializeGoldenNotifications()
-        // Let Android and Compose adapt the interface to portrait, landscape and TV displays.
-        runCatching {
-            Cast.getSingletonInstance(applicationContext).initialize(
-                CastParams.Builder()
-                    .setRemoteToLocalEnabled(true)
-                    .setShowSystemOutputSwitcherOnCastButtonClick(true)
-                    .build()
-            )
-        }
+        // Render the branded first frame before optional Cast/notification setup.
         setContent {
             GoldenTheme {
                 GoldenApp(viewModel)
+                LaunchedEffect(Unit) {
+                    withFrameNanos { }
+                    withFrameNanos { }
+                    runCatching {
+                        Cast.getSingletonInstance(applicationContext).initialize(
+                            CastParams.Builder()
+                                .setRemoteToLocalEnabled(true)
+                                .setShowSystemOutputSwitcherOnCastButtonClick(true)
+                                .build()
+                        )
+                    }
+                    runCatching { initializeGoldenNotifications() }
+                }
             }
         }
     }

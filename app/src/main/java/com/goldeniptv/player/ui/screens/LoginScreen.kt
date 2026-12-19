@@ -137,6 +137,7 @@ fun LoginScreen(
     ) {
         val landscape = maxWidth > maxHeight * 1.12f && maxWidth >= 600.dp
         val compact = maxHeight < 500.dp
+        val portraitCompact = maxHeight < 650.dp
 
         Image(
             painter = painterResource(R.drawable.login_wajed_cinema),
@@ -235,7 +236,7 @@ fun LoginScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 560.dp),
-                    compact = maxHeight < 650.dp,
+                    compact = portraitCompact,
                     username = username,
                     onUsernameChange = { username = it; localError = null },
                     password = password,

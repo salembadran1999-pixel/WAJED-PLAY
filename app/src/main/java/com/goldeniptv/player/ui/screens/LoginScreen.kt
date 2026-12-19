@@ -75,11 +75,10 @@ internal fun LoginScreen(
         focus.clearFocus()
         if (isLoading) return
         local = null
-        when {
-            mode == 0 && (name.isBlank() || secret.isBlank() || activation.isBlank()) -> local = "أكمل بيانات الاشتراك"
-            mode == 0 -> onConnectGolden(name.trim(),secret,activation.trim())
-            url.isBlank() -> local = "أدخل رابط المصدر"
-            else -> onSource(if (mode == 1) "xtream" else "m3u",url.trim(),name,secret)
+        if (name.isBlank() || secret.isBlank() || activation.isBlank()) {
+            local = "أكمل اسم المستخدم وكلمة المرور وكود الباقة"
+        } else {
+            onConnectGolden(name.trim(), secret, activation.trim())
         }
     }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -141,21 +140,9 @@ internal fun LoginScreen(
                         }
                         if (room >= 280.dp) TextButton(onClick=onSaved) { Text("فتح آخر قائمة مستلمة") }
                     } else {
-                        if (!tiny) Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                            listOf("واجد","Xtream","M3U").forEachIndexed { index, label ->
-                                Choice(label, mode==index, Modifier.weight(1f)) {
-                                    if (mode != index) {
-                                        mode=index; step=0; local=null; name=""; secret=""; activation=""; url=""
-                                        onMode(true)
-                                    }
-                                }
-                            }
-                        }
-                        val fields = when(mode) {
-                            0 -> listOf(0,1,2)
-                            1 -> listOf(3,0,1)
-                            else -> listOf(3)
-                        }
+                        // Manual login: Username + Password + Package Code only.
+                        // Host selection is resolved automatically from the package.
+                        val fields = listOf(0,1,2)
                         val onlineStep = step.coerceIn(fields.indices)
                         val visible = if (paged) listOf(fields[onlineStep]) else fields
                         val next = paged && onlineStep < fields.lastIndex &&
@@ -166,14 +153,14 @@ internal fun LoginScreen(
                                 val label = when(index) {
                                     0 -> "اسم المستخدم"
                                     1 -> "كلمة المرور"
-                                    2 -> "كود تفعيل واجد"
+                                    2 -> "كود الباقة"
                                     else -> if(mode==1) "السيرفر أو رابط get.php" else "رابط M3U أو M3U8"
                                 }
-                                val hidden = index==1 || index==2
-                                val value = when(index) { 0 -> name; 1 -> secret; 2 -> activation; else -> url }
+                                val hidden = index==1
+                                val value = when(index) { 0 -> name; 1 -> secret; 2 -> activation; else -> "" }
                                 OutlinedTextField(value=value, onValueChange={ v ->
                                     local=null
-                                    when(index) { 0 -> name=v; 1 -> secret=v; 2 -> activation=v; else -> url=v }
+                                    when(index) { 0 -> name=v; 1 -> secret=v; 2 -> activation=v }
                                 }, modifier=Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused && !paged) step=fields.indexOf(index) }, singleLine=true,
                                     placeholder={ Text(label,fontSize=14.sp) },
                                     textStyle=TextStyle(fontSize=16.sp, textDirection=androidx.compose.ui.text.style.TextDirection.Ltr),

@@ -12,6 +12,8 @@ import com.goldeniptv.player.core.settings.PlayerPreferences
 import com.goldeniptv.player.data.model.EpgProgram
 import com.goldeniptv.player.data.model.MediaItem
 import com.goldeniptv.player.data.model.CatalogueIndex
+import com.goldeniptv.player.data.model.ProviderLinks
+import com.goldeniptv.player.core.enrollment.DeviceEnrollment
 import com.goldeniptv.player.core.settings.LiveSort
 import com.goldeniptv.player.data.model.MediaKind
 import com.goldeniptv.player.data.model.SavedSource
@@ -41,6 +43,7 @@ import java.util.UUID
  data class GoldenUiState(
     val startupReady: Boolean = false,
     val connected: Boolean = false,
+    val remoteSession: Boolean = false,
     val isLoading: Boolean = false,
     val loadingMessage: String? = null,
     val error: String? = null,
@@ -95,6 +98,8 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
     private var guideJob: Job? = null
     private val progressWrites = Mutex()
     private fun resetRequests() {
+        deliveryGeneration++
+        directSession = false
         episodeJob?.cancel()
         guideJob?.cancel()
         playRequestGeneration++
@@ -146,6 +151,94 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
                 uiState.value = uiState.value.copy(startupReady = true, isLoading = false,
                     error = "تعذر قراءة بيانات الحساب المحفوظة. يرجى المحاولة مرة أخرى.")
             }
+        }
+    }
+
+    private var directSession = false
+    private var deliveryGeneration = 0L
+
+    fun clearLoginError() { uiState.value = uiState.value.copy(error = null) }
+
+    fun manualSource(type: String, url: String, user: String, pass: String) {
+        if (uiState.value.isLoading || uiState.value.connected) return
+        val data = JSONObject().put("type",type).put("url",url).put("username",user).put("password",pass)
+        viewModelScope.launch { openDelivery(data, false) }
+    }
+
+    fun reopenDelivery() {
+        val state = uiState.value
+        if (state.connected || state.isLoading) return
+        viewModelScope.launch {
+            val saved = withContext(Dispatchers.IO) { vault.delivery(state.activeProfileId) }
+            if (state.activeProfileId != uiState.value.activeProfileId || uiState.value.connected || uiState.value.isLoading) return@launch
+            if (saved != null) openDelivery(saved, true)
+            else uiState.value = uiState.value.copy(error = "لا توجد قائمة محفوظة لهذا الملف")
+        }
+    }
+
+    suspend fun receiveDelivery(reply: DeviceEnrollment.Reply) {
+        val data = reply.playlist ?: return
+        if (uiState.value.isLoading || reply.revision.isBlank()) return
+        val result = openDelivery(data, true) ?: return
+        DeviceEnrollment.receipt(getApplication<Application>(), reply.revision, result)
+    }
+
+    private suspend fun openDelivery(data: JSONObject, remote: Boolean): Boolean? {
+        val snapshot = uiState.value
+        val request = ++deliveryGeneration
+        val profile = snapshot.activeProfileId
+        fun valid() = request == deliveryGeneration && uiState.value.activeProfileId == profile
+        uiState.value = snapshot.copy(isLoading = true, error = null, loadingMessage = "جارٍ فتح القائمة…")
+        try {
+            val raw = data.getString("url")
+            val xtream = data.getString("type") == "xtream"
+            require(xtream || data.getString("type") == "m3u")
+            val credentials = if (xtream) ProviderLinks.credentials(raw, data.optString("username"), data.optString("password")) else null
+            val url = ProviderLinks.http(raw).toString()
+            val account = credentials?.let { repository.testXtream(it) }
+            var partial = false
+            val items = if (credentials != null) repository.loadXtreamLibraryAfterPanelAuthentication(credentials) {
+                partial = true
+            } else repository.connectM3u(url)
+            if (!valid()) return null
+            if (items.isEmpty()) throw java.io.IOException()
+            if (remote) withContext(Dispatchers.IO) { vault.saveDelivery(profile,data) }
+            if (!valid()) return null
+            episodeJob?.cancel()
+            guideJob?.cancel()
+            playRequestGeneration++
+            activeXtreamCredentials = credentials
+            activeGoldenHostId = null
+            activeEpgUrl = credentials?.let(ProviderLinks::guide).orEmpty()
+            directSession = true
+            uiState.value = uiState.value.copy(
+                connected = true, remoteSession = remote, isLoading = false, loadingMessage = null,
+                selectedSeries = null, selectedItem = null, episodes = emptyList(), isLoadingEpisodes = false,
+                items = items, epgPrograms = emptyList(), guideStatus = null, episodeError = null,
+                sourceName = if (xtream) "Xtream · ${ProviderLinks.http(raw).host}" else "M3U",
+                activeSourceId = "", activeTab = "HOME", error = null,
+                subscriptionExpiryDate = account?.expiresAt?.takeUnless { it.isBlank() || it == "0" || it == "null" }?.let(::formatXtreamDate).orEmpty(),
+                xtreamUsername = account?.username.orEmpty(), xtreamStatus = account?.status.orEmpty(),
+                allowedConnections = account?.maxConnections ?: 0, activeConnections = account?.activeConnections,
+                partialNotice = if (partial) "بعض الأقسام غير متاحة. حدّث المكتبة من الإعدادات." else null
+            )
+            return true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!valid()) return null
+            val message = when (e) {
+                is IllegalArgumentException -> "راجع الرابط واسم المستخدم وكلمة المرور"
+                is java.net.UnknownHostException -> "تعذّر الوصول لعنوان السيرفر"
+                is java.net.SocketTimeoutException -> "انتهت مهلة الاتصال بالسيرفر"
+                is javax.net.ssl.SSLException -> "تعذّر تأكيد شهادة السيرفر"
+                else -> "تعذّر فتح القائمة. راجع نوع المصدر والرابط وبيانات الدخول."
+            }
+            uiState.value = uiState.value.copy(error = message,
+                partialNotice = message.takeIf { uiState.value.connected })
+            return false
+        } finally {
+            if (valid()) uiState.value = uiState.value.copy(isLoading = false, loadingMessage = null)
         }
     }
 
@@ -292,7 +385,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
                             }
 
                             val hostId = result.optInt("host_id", 0)
-                            val hostUrl = result.optString("server_url").trim().trimEnd('/')
+                            val hostUrl = ProviderLinks.credentials(result.optString("server_url"), cleanUsername, password).serverUrl
                             val hostName = result.optString("host_name", "GOLDEN")
                             val packageInfo = result.optJSONObject("package")
                             packageName = packageInfo?.optString("name").orEmpty()
@@ -737,7 +830,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
         uiState.value = uiState.value.copy(
             profiles = vault.readProfiles(),
             activeProfileId = profile.id,
-            connected = false,
+            connected = false, remoteSession = false,
             isLoading = false,
             error = null,
             items = emptyList(),
@@ -769,7 +862,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
         activeEpgUrl = ""
         vault.setActiveProfile(profile.id)
         uiState.value = uiState.value.copy(
-            connected = false,
+            connected = false, remoteSession = false,
             isLoading = false,
             loadingMessage = null,
             error = null,
@@ -821,7 +914,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
         val profiles = vault.readProfiles()
         val activeProfile = vault.activeProfileId().takeIf { id -> profiles.any { it.id == id } } ?: "default"
         uiState.value = uiState.value.copy(
-            connected = false,
+            connected = false, remoteSession = false,
             isLoading = false,
             error = null,
             items = emptyList(),
@@ -945,6 +1038,10 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
 
     /** Revalidate the selected subscription using the existing GOLDEN path. */
     fun restartSession() {
+        if (directSession) {
+            refreshSettingsCatalogue()
+            return
+        }
         val snapshot = uiState.value
         if (snapshot.isLoading) return
         val profile = snapshot.profiles.firstOrNull { it.id == snapshot.activeProfileId }
@@ -962,7 +1059,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
         activeGoldenHostId = null
         activeEpgUrl = ""
         uiState.value = uiState.value.copy(
-            connected = false,
+            connected = false, remoteSession = false,
             isLoading = false,
             error = null,
             items = emptyList(),

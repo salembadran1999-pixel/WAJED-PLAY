@@ -192,8 +192,12 @@ internal fun StreamPreview(
     var audioWarning by remember(player) { mutableStateOf<String?>(null) }
     LaunchedEffect(player, muted) { player.volume = if (muted) 0f else 1f }
     DisposableEffect(player, owner, slot) {
+        val formats = LiveFormatRetry(channel)
         val listener = object : Player.Listener {
-            override fun onPlayerError(error: PlaybackException) { failed = true; buffering = false }
+            override fun onPlayerError(error: PlaybackException) {
+                failed = !formats.retry(player, error)
+                buffering = !failed
+            }
             override fun onPlaybackStateChanged(playbackState: Int) {
                 buffering = playbackState == Player.STATE_BUFFERING
                 audioWarning = currentAudioWarning(player)

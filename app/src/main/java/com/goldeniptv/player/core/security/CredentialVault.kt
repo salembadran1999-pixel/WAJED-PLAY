@@ -190,6 +190,7 @@ class CredentialVault(context: Context) {
 
     fun deleteProfile(id: String) {
         if (id == "default") return
+        preferences.edit().remove("remote_source_$id").apply()
         val remaining = readProfiles().filterNot { it.id == id }
         saveProfiles(remaining.ifEmpty { listOf(UserProfile("default", "Main Profile", true)) })
         if (activeProfileId() == id) setActiveProfile("default")
@@ -315,6 +316,14 @@ class CredentialVault(context: Context) {
     }
 
     /** Stores the server-issued device bearer token encrypted with the Android Keystore key. */
+    fun saveDelivery(profile: String, data: JSONObject) {
+        saveEncrypted("remote_source_$profile", data.toString())
+    }
+
+    fun delivery(profile: String): JSONObject? = runCatching {
+        preferences.getString("remote_source_$profile", null)?.let { JSONObject(decryptFromStorage(it)) }
+    }.getOrNull()
+
     fun saveDeviceAuthToken(token: String) {
         require(token.matches(Regex("^[a-f0-9]{64}$"))) { "Invalid device token" }
         saveEncrypted("device_auth_token", token)

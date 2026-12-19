@@ -43,6 +43,13 @@ import android.widget.Toast
 import com.goldeniptv.player.data.model.MediaKind
 import com.goldeniptv.player.data.model.MediaRecency
 import com.goldeniptv.player.data.model.CatalogueIndex
+import com.goldeniptv.player.core.enrollment.DeviceEnrollment
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.goldeniptv.player.ui.viewmodel.GoldenViewModel
@@ -74,6 +81,45 @@ fun GoldenApp(viewModel: GoldenViewModel) {
     var showExitDialog by rememberSaveable { mutableStateOf(false) }
     var showLoginForNewProfile by rememberSaveable { mutableStateOf(false) }
     var manualLogin by rememberSaveable { mutableStateOf(false) }
+    val picking = !showLoginForNewProfile && (state.profiles.size > 1 || state.profiles.any {
+        it.username.isNotBlank() && it.password.isNotBlank() && it.activationCode.isNotBlank()
+    })
+    val owner = LocalLifecycleOwner.current
+    val watching = state.startupReady && if (state.connected) state.remoteSession else !manualLogin && !picking
+    var pairingStatus by remember { mutableStateOf("جارٍ الاتصال باللوحة…") }
+    var pairingCheck by remember { mutableStateOf("") }
+    LaunchedEffect(owner, watching, state.activeProfileId) {
+        if (!watching) return@LaunchedEffect
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var waitMs = 3000L
+            while (isActive) {
+                try {
+                    val reply = DeviceEnrollment.poll(context.applicationContext)
+                    pairingCheck = reply.check
+                    pairingStatus = when (reply.state) {
+                        "ready" -> "وصلت قائمة جديدة"
+                        "waiting" -> "متصل · في انتظار القائمة"
+                        "conflict" -> "اطلب فك الربط القديم من اللوحة"
+                        "unavailable" -> "خدمة التفعيل غير مهيّأة على اللوحة"
+                        "busy" -> "الخدمة مشغولة · سنعيد الاتصال"
+                        else -> "تعذّر الاتصال باللوحة"
+                    }
+                    if (reply.state == "ready") viewModel.receiveDelivery(reply)
+                    waitMs = when (reply.state) {
+                        "ready" -> 800L
+                        "waiting" -> if (state.connected) 10000L else 3000L
+                        else -> 15000L
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    pairingStatus = "تعذّر الاتصال · سنحاول مجددًا"
+                    waitMs = (waitMs * 2).coerceIn(5000L,30000L)
+                }
+                delay(waitMs)
+            }
+        }
+    }
     LaunchedEffect(state.partialNotice) {
         state.partialNotice?.let {
             Toast.makeText(context, it, Toast.LENGTH_LONG).show()
@@ -268,11 +314,7 @@ fun GoldenApp(viewModel: GoldenViewModel) {
             onUnlockParental = viewModel::unlockParental,
             onLockParental = viewModel::lockParental
         ) }
-        !showLoginForNewProfile && (
-            state.profiles.size > 1 || state.profiles.any {
-                it.username.isNotBlank() && it.password.isNotBlank() && it.activationCode.isNotBlank()
-            }
-        ) -> ProfilePickerScreen(
+        picking -> ProfilePickerScreen(
             profiles = state.profiles,
             activeProfileId = state.activeProfileId,
             isLoading = state.isLoading,
@@ -296,18 +338,16 @@ fun GoldenApp(viewModel: GoldenViewModel) {
             },
             onUpdateAvatar = viewModel::updateProfileAvatar
         )
-        manualLogin -> LoginScreen(
+        else -> LoginScreen(
+            manual = manualLogin,
+            onMode = { manualLogin = it; viewModel.clearLoginError() },
+            status = pairingStatus,
+            checkCode = pairingCheck,
             isLoading = state.isLoading,
             error = state.error,
-            loadingMessage = state.loadingMessage,
-            onBack = { manualLogin = false },
-            onConnectGolden = viewModel::connectGolden
-        )
-        else -> ActivationScreen(
-            onManual = { manualLogin = true },
-            onBack = if (showLoginForNewProfile) ({ showLoginForNewProfile = false }) else null,
-            onApproved = viewModel::connectGolden,
-            error = state.error
+            onSaved = viewModel::reopenDelivery,
+            onConnectGolden = viewModel::connectGolden,
+            onSource = viewModel::manualSource
         )
     }
 

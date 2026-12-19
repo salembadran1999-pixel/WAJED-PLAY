@@ -1,5 +1,6 @@
 package com.goldeniptv.player.data.xtream
 
+import com.goldeniptv.player.data.model.ProviderLinks
 import com.goldeniptv.player.data.model.MediaItem
 import com.goldeniptv.player.data.model.MediaKind
 import com.goldeniptv.player.data.model.XtreamAccount
@@ -47,8 +48,8 @@ class XtreamApi(
         val root = getJsonObject(credentials, emptyMap())
         val user = root.optJSONObject("user_info")
             ?: throw IOException("The server did not return Xtream account information.")
-        if (root.has("auth")) {
-            val authValue = root.opt("auth")?.toString()?.lowercase()
+        if (root.has("auth") || user.has("auth")) {
+            val authValue = (user.opt("auth") ?: root.opt("auth"))?.toString()?.lowercase()
             if (authValue !in setOf("1", "true")) {
                 throw IOException("The server rejected this username or password.")
             }
@@ -125,7 +126,8 @@ class XtreamApi(
                     val episode = seasonEpisodes.optJSONObject(index) ?: continue
                     val id = episode.optString("id")
                     if (id.isBlank()) continue
-                    val ext = episode.optString("container_extension", "mp4").ifBlank { "mp4" }
+                    val direct = ProviderLinks.direct(episode, credentials.serverUrl)
+                    val ext = ProviderLinks.extension(direct, episode.optString("container_extension")).ifBlank { "mp4" }
                     val info = episode.optJSONObject("info")
                     val title = episode.optString("title", "Episode $id")
 
@@ -144,7 +146,7 @@ class XtreamApi(
                         id = id,
                         title = title,
                         kind = MediaKind.EPISODE,
-                        streamUrl = streamUrl(credentials, "series", id, ext),
+                        streamUrl = direct ?: streamUrl(credentials, "series", id, ext),
                         category = "Season $seasonKey",
                         posterUrl = info?.optString("movie_image").orEmpty(),
                         extension = ext,
@@ -197,7 +199,10 @@ class XtreamApi(
                 else -> obj.optString("stream_id")
             }
             if (id.isBlank()) continue
-            val extension = obj.optString("container_extension", if (kind == MediaKind.LIVE) "ts" else "mp4")
+            val direct = if (kind == MediaKind.SERIES) null else ProviderLinks.direct(obj, credentials.serverUrl)
+            val requested = if (kind == MediaKind.LIVE) credentials.preferredLiveExtension else ""
+            val extension = ProviderLinks.extension(direct, requested.ifBlank { obj.optString("container_extension") })
+                .ifBlank { if (kind == MediaKind.LIVE) "ts" else "mp4" }
             val categoryId = obj.optString("category_id")
             val categoryInfo = categories[categoryId]
             val pathType = when (kind) {
@@ -209,9 +214,9 @@ class XtreamApi(
             add(
                 MediaItem(
                     id = id,
-                    title = obj.optString("name", obj.optString("title", "Untitled")),
+                    title = obj.optString("name").ifBlank { obj.optString("title", "Untitled") },
                     kind = kind,
-                    streamUrl = if (kind == MediaKind.SERIES) "" else streamUrl(credentials, pathType, id, extension),
+                    streamUrl = if (kind == MediaKind.SERIES) "" else direct ?: streamUrl(credentials, pathType, id, extension),
                     category = categoryInfo?.name ?: "Uncategorized",
                     posterUrl = obj.optString("stream_icon", obj.optString("cover", "")),
                     logoUrl = obj.optString("stream_icon", ""),
@@ -249,7 +254,16 @@ class XtreamApi(
     private fun getJsonArray(credentials: XtreamCredentials, params: Map<String, String>): JSONArray {
         val body = execute(credentials, params)
         return try {
-            JSONArray(body)
+            val clean = body.trim().removePrefix("\uFEFF").trim()
+            if (clean.startsWith("[")) JSONArray(clean) else {
+                val objectBody = JSONObject(clean)
+                val nested = listOf("data", "results", "streams", "categories", "series").firstNotNullOfOrNull { objectBody.optJSONArray(it) }
+                nested ?: JSONArray().also { out ->
+                    val keys = objectBody.keys().asSequence().toList()
+                    if (keys.any { it.toIntOrNull() == null }) throw IOException("Invalid catalogue")
+                    keys.sortedBy { it.toInt() }.forEach { out.put(objectBody.getJSONObject(it)) }
+                }
+            }
         } catch (_: Exception) {
             throw IOException("Unexpected response from Xtream server.")
         }
@@ -258,7 +272,7 @@ class XtreamApi(
     private fun getJsonObject(credentials: XtreamCredentials, params: Map<String, String>): JSONObject {
         val body = execute(credentials, params)
         return try {
-            JSONObject(body)
+            JSONObject(body.trim().removePrefix("\uFEFF").trim())
         } catch (_: Exception) {
             throw IOException("Unexpected response from Xtream server.")
         }

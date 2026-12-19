@@ -34,6 +34,10 @@ class M3uClient(
             if (!response.isSuccessful) throw IOException("Playlist server returned HTTP ${response.code}")
             val content = response.body?.string().orEmpty()
             if (content.isBlank()) throw IOException("The playlist is empty.")
+            if (content.lineSequence().any { it.trim().startsWith("#EXT-X-STREAM-INF") || it.trim().startsWith("#EXT-X-TARGETDURATION") }) {
+                return@withContext listOf(MediaItem("hls", "بث مباشر", MediaKind.LIVE, url.trim(),
+                    category = "مباشر", extension = "m3u8", sourceKey = url.trim()))
+            }
             val parsed = M3uParser.parse(content)
             if (parsed.isEmpty()) throw IOException("No playable entries were found in this M3U playlist.")
             val groupOrder = linkedMapOf<String, Int>()

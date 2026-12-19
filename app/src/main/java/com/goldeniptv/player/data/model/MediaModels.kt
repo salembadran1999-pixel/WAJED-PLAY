@@ -41,7 +41,8 @@ data class MediaCategoryOption(
 data class XtreamCredentials(
     val serverUrl: String,
     val username: String,
-    val password: String
+    val password: String,
+    val preferredLiveExtension: String = ""
 )
 
 data class EpgProgram(

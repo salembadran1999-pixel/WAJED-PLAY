@@ -357,8 +357,13 @@ fun PlayerScreen(
     }
 
     DisposableEffect(player, item.id, nextEpisode?.id) {
+        val formats = LiveFormatRetry(item)
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
+                if (formats.retry(player, error)) {
+                    playbackError = false
+                    return
+                }
                 playbackError = true
                 controlsVisible = true
             }

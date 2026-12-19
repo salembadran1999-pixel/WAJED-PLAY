@@ -534,8 +534,8 @@ fun PlayerScreen(
                             Icon(Icons.Rounded.ArrowBack, contentDescription = stringResource(R.string.back), tint = Color.White)
                         }
                         Column(Modifier.weight(1f)) {
-                            Text(item.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                            Text(item.category, color = Color(0xFFB8BBC3), fontSize = 10.sp, maxLines = 1)
+                            Text(item.title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 3)
+                            Text(item.category, color = Color(0xFFB8BBC3), fontSize = 12.sp, maxLines = 2)
                             if (audioWarning != null) Text(audioWarning.orEmpty(), color = Color(0xFFFFC07B), fontSize = 11.sp, maxLines = 2)
                         }
                         if (playback.castEnabled) MediaRouteButton(modifier = Modifier.size(42.dp))

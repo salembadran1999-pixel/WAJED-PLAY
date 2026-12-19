@@ -93,9 +93,9 @@ internal fun WajedLatestScreen(
             val compact = maxHeight < 440.dp
             val railWidth = if (maxWidth >= 800.dp) 150.dp else 132.dp
             val available = maxWidth - 24.dp
-            val widthBySpace = if (wide) available / 4.45f else available / 2.55f
-            val widthByHeight = ((maxHeight - 115.dp) * .63f).coerceIn(86.dp, 182.dp)
-            val cardWidth = minOf(widthBySpace, widthByHeight).coerceIn(88.dp, 182.dp)
+            val widthBySpace = if (wide) available / 3.6f else available / 2.25f
+            val widthByHeight = ((maxHeight - 100.dp) * .65f).coerceIn(104.dp, 204.dp)
+            val cardWidth = minOf(widthBySpace, widthByHeight).coerceIn(108.dp, 204.dp)
             WajedInitialFocus(rowFocus[0], remote)
             Column(Modifier.fillMaxSize().padding(horizontal = 9.dp, vertical = 5.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -185,12 +185,12 @@ private fun LatestPoster(
                         .background(Color(0xCC10091B), RoundedCornerShape(5.dp))
                         .padding(horizontal = 7.dp, vertical = 4.dp))
             }
-            Column(Modifier.fillMaxWidth().height(if (compact) 45.dp else 56.dp)
-                .padding(horizontal = 6.dp), verticalArrangement = Arrangement.Center) {
-                Text(item.title, color = Color.White, fontSize = if (compact) 12.sp else 14.sp,
-                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(date + " • " + item.category, color = LatestMuted, fontSize = 10.sp,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.fillMaxWidth().heightIn(min = if (compact) 65.dp else 74.dp)
+                .padding(horizontal = 8.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(item.title, color = Color.White, fontSize = if (compact) 13.sp else 15.sp,
+                    fontWeight = FontWeight.SemiBold, lineHeight = if (compact) 18.sp else 21.sp)
+                Text(item.category, color = LatestMuted, fontSize = 11.sp, lineHeight = 15.sp)
+                Text(date, color = LatestMuted, fontSize = 11.sp)
             }
         }
         // A separate favorite control remains usable by touch or D-pad.

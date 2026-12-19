@@ -359,8 +359,8 @@ private fun HiddenCategoriesSettings(catalogue: List<MediaItem>, profileId: Stri
                     verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = entry.first in hidden, onCheckedChange = null)
                     Spacer(Modifier.width(10.dp))
-                    Text(entry.second, color = Color.White, modifier = Modifier.weight(1f),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
+                    Text(entry.second, color = Color.White, modifier = Modifier.weight(1f).padding(vertical = 8.dp),
+                        fontSize = 15.sp, lineHeight = 20.sp)
                     Text(entry.third.toString(), color = Color(0xFFDAAAFF), fontSize = 12.sp)
                 }
             }

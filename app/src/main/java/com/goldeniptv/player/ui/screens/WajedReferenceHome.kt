@@ -399,8 +399,8 @@ private fun ReferenceSearch(items: List<MediaItem>, onDismiss: () -> Unit, onSel
                     items(found, key = { "${it.sourceKey}:${it.kind}:${it.id}" }) { item ->
                         Card(onClick = { onSelect(item) }, modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = NeonPanel)) {
                             Column(Modifier.fillMaxWidth().padding(10.dp)) {
-                                Text(item.title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(item.category, color = NeonMuted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(item.title, color = Color.White, fontSize = 15.sp, lineHeight = 20.sp)
+                                Text(item.category, color = NeonMuted, fontSize = 12.sp, lineHeight = 16.sp)
                             }
                         }
                     }

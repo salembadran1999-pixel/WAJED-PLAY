@@ -98,7 +98,7 @@ fun SeriesScreen(
                     color = Color.White,
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -138,7 +138,7 @@ fun SeriesScreen(
                 }
             }
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                Text(series.title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(series.title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(5.dp))
                 Text(series.category, color = Color(0xFF9DA3AE), style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(8.dp))
@@ -209,15 +209,15 @@ fun SeriesScreen(
                                     episode.title,
                                     color = Color.White,
                                     fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    fontSize = 15.sp,
+                                    lineHeight = 20.sp
                                 )
                                 Text(
                                     episode.category,
                                     color = Color(0xFF9299A6),
                                     style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp
                                 )
                             }
                             Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color(0xFF9DA3AE))

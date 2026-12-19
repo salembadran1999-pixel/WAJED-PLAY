@@ -5,6 +5,9 @@ import android.content.res.Configuration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.remember
+import com.goldeniptv.player.core.settings.ControlMode
+import com.goldeniptv.player.core.settings.PlayerPreferences
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.InputMode
@@ -18,6 +21,9 @@ import androidx.compose.ui.platform.LocalInputModeManager
 internal fun WajedRemoteMode(): Boolean {
     val context = LocalContext.current
     val config = LocalConfiguration.current
+    val controlMode = remember(context) { PlayerPreferences.read(context).controlMode }
+    if (controlMode == ControlMode.TV) return true
+    if (controlMode == ControlMode.TOUCH) return false
     return context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
         (config.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION ||
         LocalInputModeManager.current.inputMode == InputMode.Keyboard

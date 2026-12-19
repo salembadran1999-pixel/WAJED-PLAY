@@ -37,6 +37,7 @@ import coil.compose.AsyncImage
 import com.goldeniptv.player.data.model.MediaItem
 import com.goldeniptv.player.data.model.EpgProgram
 import com.goldeniptv.player.core.settings.PlayerPreferences
+import com.goldeniptv.player.core.settings.resolveLiveFormat
 
 private val Panel = Color(0xFF181020)
 private val Violet = Color(0xFFCB83FA)
@@ -161,9 +162,10 @@ internal class PreviewSlot {
 @OptIn(UnstableApi::class)
 @Composable
 internal fun StreamPreview(
-    channel: MediaItem, muted: Boolean = false, slot: PreviewSlot? = null, onOpen: (() -> Unit)? = null
+    originalChannel: MediaItem, muted: Boolean = false, slot: PreviewSlot? = null, onOpen: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val channel = remember(originalChannel) { resolveLiveFormat(originalChannel, PlayerPreferences.read(context).liveFormat) }
     val owner = LocalLifecycleOwner.current
     val player = remember(channel.sourceKey, channel.id, channel.streamUrl) { createWajedLocalPlayer(context, live = true) }
     var failed by remember(player) { mutableStateOf(false) }

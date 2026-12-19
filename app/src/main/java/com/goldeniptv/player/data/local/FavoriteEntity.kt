@@ -73,6 +73,9 @@ interface WatchProgressDao {
 
     @Query("DELETE FROM watch_progress WHERE profileId = :profileId")
     suspend fun clear(profileId: String)
+
+    @Query("DELETE FROM watch_progress WHERE profileId = :profileId AND kind IN (:kinds)")
+    suspend fun clearKinds(profileId: String, kinds: List<String>)
 }
 
 @Database(

@@ -52,6 +52,11 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalContext
+import com.goldeniptv.player.core.settings.PlayerPreferences
+import com.goldeniptv.player.core.settings.LiveSort
+import com.goldeniptv.player.core.settings.ExternalPlayer
+import com.goldeniptv.player.core.settings.resolveLiveFormat
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -100,6 +105,8 @@ internal fun WajedCatalogBrowser(
             onFavorite, onNotifications, onParental)
         return
     }
+    val context = LocalContext.current
+    val playbackPreferences = remember(tab) { PlayerPreferences.read(context) }
     val previewSlot = remember(tab) { PreviewSlot() }
     val liveHandoff = LocalLivePlayerHandoff.current
     var chosenCategory by rememberSaveable(tab) { mutableStateOf(ALL) }
@@ -123,14 +130,19 @@ internal fun WajedCatalogBrowser(
             CategoryOrdering.build(library).forEach { add(BrowserCategory(it.key, it.label, it.count)) }
         }
     }
-    val filtered = remember(library, chosenCategory, query, favoriteItems) {
+    val filtered = remember(library, chosenCategory, query, favoriteItems, playbackPreferences.liveSort, tab) {
         val base = when (chosenCategory) {
             ALL -> library
             FAV -> favoriteItems
             else -> library.filter { it.categoryKey == chosenCategory }
         }
         val trimmed = query.trim()
-        if (trimmed.isEmpty()) base else base.filter { it.title.contains(trimmed, true) || it.category.contains(trimmed, true) }
+        val matches = if (trimmed.isEmpty()) base else base.filter { it.title.contains(trimmed, true) || it.category.contains(trimmed, true) }
+        if (tab != "LIVE") matches else when (playbackPreferences.liveSort) {
+            LiveSort.SOURCE -> matches
+            LiveSort.NAME_ASC -> matches.sortedBy { it.title.lowercase(java.util.Locale.ROOT) }
+            LiveSort.NAME_DESC -> matches.sortedByDescending { it.title.lowercase(java.util.Locale.ROOT) }
+        }
     }
     var lastFilter by rememberSaveable(tab) { mutableStateOf(chosenCategory + "|" + query) }
     LaunchedEffect(chosenCategory, query) {
@@ -151,7 +163,9 @@ internal fun WajedCatalogBrowser(
         if (categories.none { it.key == chosenCategory }) chosenCategory = ALL
     }
     fun open(item: MediaItem) {
-        if (!previewSlot.handoff(item, liveHandoff, muted)) previewSlot.stop()
+        val target = resolveLiveFormat(item, playbackPreferences.liveFormat)
+        if (playbackPreferences.externalPlayer != ExternalPlayer.INTERNAL ||
+            !previewSlot.handoff(target, liveHandoff, muted)) previewSlot.stop()
         selectedKey = null
         returnToLiveItems = true
         onSelect(item)

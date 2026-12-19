@@ -8,6 +8,7 @@ import com.goldeniptv.player.R
 import com.goldeniptv.player.core.security.CredentialVault
 import com.goldeniptv.player.notifications.GoldenDeviceRegistrar
 import com.goldeniptv.player.core.backup.GoldenBackupPayload
+import com.goldeniptv.player.core.settings.PlayerPreferences
 import com.goldeniptv.player.data.model.EpgProgram
 import com.goldeniptv.player.data.model.MediaItem
 import com.goldeniptv.player.data.model.MediaRecency
@@ -74,7 +75,9 @@ import java.util.concurrent.ConcurrentHashMap
     val parentalPinSet: Boolean = false,
     val parentalUnlocked: Boolean = false,
     val isTestingConnection: Boolean = false,
-    val testResult: String? = null
+    val testResult: String? = null,
+    val catalogueRefreshStatus: String? = null,
+    val historyClearStatus: String? = null
 )
 
 class GoldenViewModel(application: Application) : AndroidViewModel(application) {
@@ -820,6 +823,62 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun clearHistoryForKind(kind: MediaKind) {
+        val profileId = uiState.value.activeProfileId
+        val kinds = if (kind == MediaKind.SERIES) listOf("SERIES", "EPISODE") else listOf(kind.name)
+        viewModelScope.launch {
+            try {
+                repository.clearHistoryKinds(profileId, kinds)
+                val refreshed = repository.getHistory(profileId)
+                if (uiState.value.activeProfileId == profileId) {
+                    uiState.value = uiState.value.copy(history = refreshed, historyClearStatus = "تم مسح سجل المشاهدة المحدد")
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (uiState.value.activeProfileId == profileId) {
+                    uiState.value = uiState.value.copy(historyClearStatus = "تعذر مسح السجل")
+                }
+            }
+        }
+    }
+
+    // Refresh a signed-in catalogue without clearing the existing list on failure.
+    fun refreshSettingsCatalogue() {
+        val snapshot = uiState.value
+        if (!snapshot.connected || snapshot.isLoading) return
+        val credentials = activeXtreamCredentials
+        val playlist = if (credentials == null) snapshot.items.firstOrNull()?.sourceKey.orEmpty() else ""
+        if (credentials == null && !playlist.startsWith("http://") && !playlist.startsWith("https://")) {
+            uiState.value = snapshot.copy(catalogueRefreshStatus = "لا يوجد مصدر متاح للتحديث")
+            return
+        }
+        viewModelScope.launch {
+            uiState.value = uiState.value.copy(isLoading = true, catalogueRefreshStatus = "جارٍ تحديث القوائم")
+            fun sameSession(): Boolean {
+                val current = uiState.value
+                return current.connected && current.activeProfileId == snapshot.activeProfileId &&
+                    activeXtreamCredentials == credentials && current.items === snapshot.items
+            }
+            try {
+                val items = if (credentials != null) repository.connectXtream(credentials) else repository.connectM3u(playlist)
+                if (sameSession()) {
+                    uiState.value = if (items.isEmpty() && snapshot.items.isNotEmpty())
+                        uiState.value.copy(isLoading = false, catalogueRefreshStatus = "المصدر أعاد قائمة فارغة؛ تم الاحتفاظ بالقوائم الحالية")
+                    else uiState.value.copy(
+                        items = items, isLoading = false, catalogueRefreshStatus = "تم تحديث القوائم: ${items.size} عنصر"
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (sameSession()) uiState.value = uiState.value.copy(
+                    isLoading = false, catalogueRefreshStatus = "تعذر التحديث؛ تم الاحتفاظ بالقوائم الحالية"
+                )
+            }
+        }
+    }
+
     fun removeHistory(item: MediaItem) {
         viewModelScope.launch {
             repository.removeHistory(item, uiState.value.activeProfileId)
@@ -871,6 +930,24 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
         )
     }
 
+    private fun hiddenForCatalogue(state: GoldenUiState): Pair<String, Set<String>> {
+        val source = state.items.firstOrNull()?.sourceKey.orEmpty()
+        return source to PlayerPreferences.hiddenCategories(getApplication<Application>(), state.activeProfileId, source)
+    }
+
+    private fun applyHiddenCategories(items: List<MediaItem>, state: GoldenUiState): List<MediaItem> {
+        val (source, hidden) = hiddenForCatalogue(state)
+        if (hidden.isEmpty()) return items
+        return items.filterNot { it.sourceKey == source && PlayerPreferences.categoryPreferenceKey(it) in hidden }
+    }
+
+    fun configurableCategories(): List<MediaItem> {
+        val state = uiState.value
+        return if (state.parentalEnabled && !state.parentalUnlocked) {
+            state.items.filterNot { isRestrictedCategory(it.category) || isRestrictedCategory(it.title) }
+        } else state.items
+    }
+
     fun visibleItems(): List<MediaItem> {
         val state = uiState.value
         val all = when (state.activeTab) {
@@ -885,16 +962,21 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
             "FAVORITES" -> state.favoriteItems
             else -> emptyList()
         }
+        val visible = applyHiddenCategories(all, state)
         return if (state.parentalEnabled && !state.parentalUnlocked) {
-            all.filterNot { isRestrictedCategory(it.category) || isRestrictedCategory(it.title) }
-        } else all
+            visible.filterNot { isRestrictedCategory(it.category) || isRestrictedCategory(it.title) }
+        } else visible
     }
 
     fun visibleHistory(): List<WatchHistoryEntry> {
         val state = uiState.value
+        val (source, hidden) = hiddenForCatalogue(state)
+        val visible = if (hidden.isEmpty()) state.history else state.history.filterNot {
+            it.item.sourceKey == source && PlayerPreferences.categoryPreferenceKey(it.item) in hidden
+        }
         return if (state.parentalEnabled && !state.parentalUnlocked) {
-            state.history.filterNot { isRestrictedCategory(it.item.category) || isRestrictedCategory(it.item.title) }
-        } else state.history
+            visible.filterNot { isRestrictedCategory(it.item.category) || isRestrictedCategory(it.item.title) }
+        } else visible
     }
 
     fun visibleEpgPrograms(): List<EpgProgram> {
@@ -906,7 +988,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
 
     fun visibleLiveChannels(): List<MediaItem> {
         val state = uiState.value
-        val channels = state.items.filter { it.kind == MediaKind.LIVE }
+        val channels = applyHiddenCategories(state.items.filter { it.kind == MediaKind.LIVE }, state)
         return if (state.parentalEnabled && !state.parentalUnlocked) {
             channels.filterNot { isRestrictedCategory(it.category) || isRestrictedCategory(it.title) }
         } else channels

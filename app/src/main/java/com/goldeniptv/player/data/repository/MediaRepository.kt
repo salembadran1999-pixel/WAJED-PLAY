@@ -155,6 +155,10 @@ class MediaRepository(context: Context) {
         database.watchProgressDao().clear(profileId)
     }
 
+    suspend fun clearHistoryKinds(profileId: String, kinds: List<String>) {
+        database.watchProgressDao().clearKinds(profileId, kinds)
+    }
+
     private fun mediaKey(item: MediaItem, profileId: String): String {
         val raw = if (profileId == "default") {
             "${item.sourceKey}|${item.kind}|${item.id}"

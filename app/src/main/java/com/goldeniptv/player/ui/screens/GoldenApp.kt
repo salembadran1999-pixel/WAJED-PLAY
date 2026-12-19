@@ -34,6 +34,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
 import com.goldeniptv.player.R
+import com.goldeniptv.player.core.settings.PlayerPreferences
+import com.goldeniptv.player.core.settings.ExternalPlayer
+import com.goldeniptv.player.core.settings.resolveLiveFormat
+import android.widget.Toast
 import com.goldeniptv.player.data.model.MediaKind
 import com.goldeniptv.player.ui.viewmodel.GoldenViewModel
 
@@ -93,7 +97,21 @@ fun GoldenApp(viewModel: GoldenViewModel) {
             message = if (!state.startupReady) "جارٍ تجهيز التطبيق" else state.loadingMessage
         )
         state.selectedItem != null -> {
-            val playingItem = requireNotNull(state.selectedItem)
+            val originalItem = requireNotNull(state.selectedItem)
+            val playerPrefs = remember(originalItem) { PlayerPreferences.read(context) }
+            val playingItem = remember(originalItem, playerPrefs.liveFormat) { resolveLiveFormat(originalItem, playerPrefs.liveFormat) }
+            var internalPlayback by remember(originalItem) { mutableStateOf(playerPrefs.externalPlayer == ExternalPlayer.INTERNAL) }
+            if (!internalPlayback) {
+                LaunchedEffect(originalItem, playerPrefs.externalPlayer) {
+                    liveHandoff.clear()
+                    if (openExternalPlayer(context, playingItem, playerPrefs.externalPlayer)) viewModel.closePlayer()
+                    else {
+                        Toast.makeText(context, "المشغل الخارجي غير متاح؛ سيتم استخدام مشغل واجد", Toast.LENGTH_LONG).show()
+                        internalPlayback = true
+                    }
+                }
+                WajedStartupScreen(message = "فتح المشغل الخارجي")
+            } else {
             val currentEpisodeIndex = if (playingItem.kind == MediaKind.EPISODE) {
                 state.episodes.indexOfFirst {
                     it.id == playingItem.id && it.sourceKey == playingItem.sourceKey
@@ -109,7 +127,7 @@ fun GoldenApp(viewModel: GoldenViewModel) {
                 resumePositionMs = state.resumePositionMs,
                 reportingHostId = viewModel.playbackReportHostId(playingItem),
                 onProgress = { position, duration ->
-                    viewModel.saveProgress(playingItem, position, duration)
+                    viewModel.saveProgress(originalItem, position, duration)
                 },
                 onBack = viewModel::closePlayer,
                 onClearProgress = viewModel::clearProgress,
@@ -117,6 +135,7 @@ fun GoldenApp(viewModel: GoldenViewModel) {
                 nextEpisode = nextEpisode,
                 onPlayNext = viewModel::play
             )
+            }
         }
         state.selectedSeries != null -> SeriesScreen(
             series = state.selectedSeries!!,
@@ -160,7 +179,13 @@ fun GoldenApp(viewModel: GoldenViewModel) {
             onDeleteSource = viewModel::deleteSavedSource,
             onSetPin = viewModel::setParentalPin,
             onToggleParental = viewModel::setParentalEnabled,
-            onRestoreBackup = viewModel::restoreBackup
+            onRestoreBackup = viewModel::restoreBackup,
+            catalogue = remember(state.items, state.parentalEnabled, state.parentalUnlocked) { viewModel.configurableCategories() },
+            onClearHistoryKind = viewModel::clearHistoryForKind,
+            onRefreshCatalogue = viewModel::refreshSettingsCatalogue,
+            refreshStatus = state.catalogueRefreshStatus,
+            historyClearStatus = state.historyClearStatus,
+            refreshing = state.isLoading
         )
         state.connected -> catalogueState.SaveableStateProvider(state.activeTab) {
             val visibleCatalogue = remember(state.items, state.activeTab, state.favoriteItems,

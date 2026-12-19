@@ -8,7 +8,21 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,6 +53,14 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.LiveTv
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Sort
+import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -50,6 +72,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -74,6 +98,12 @@ import com.goldeniptv.player.R
 import com.goldeniptv.player.core.backup.EncryptedBackup
 import com.goldeniptv.player.core.backup.GoldenBackupPayload
 import com.goldeniptv.player.core.settings.PlayerPreferences
+import com.goldeniptv.player.core.settings.LiveFormat
+import com.goldeniptv.player.core.settings.ExternalPlayer
+import com.goldeniptv.player.core.settings.LiveSort
+import com.goldeniptv.player.core.settings.ControlMode
+import com.goldeniptv.player.data.model.MediaItem
+import com.goldeniptv.player.data.model.MediaKind
 import com.goldeniptv.player.data.model.SavedSource
 import com.goldeniptv.player.data.model.UserProfile
 
@@ -102,67 +132,87 @@ fun SettingsScreen(
     onDeleteSource: (String) -> Unit,
     onSetPin: (String) -> Boolean,
     onToggleParental: (Boolean, String) -> Boolean,
-    onRestoreBackup: (GoldenBackupPayload) -> Unit
+    onRestoreBackup: (GoldenBackupPayload) -> Unit,
+    catalogue: List<MediaItem> = emptyList(),
+    onClearHistoryKind: (MediaKind) -> Unit = {},
+    onRefreshCatalogue: () -> Unit = {},
+    refreshStatus: String? = null,
+    historyClearStatus: String? = null,
+    refreshing: Boolean = false
 ) {
+    val context = LocalContext.current
     var selectedSection by rememberSaveable { mutableStateOf("") }
+    var preferences by remember { mutableStateOf(PlayerPreferences.read(context)) }
+    val modal = selectedSection in setOf("format", "external", "sort", "control")
+    val root = selectedSection.isBlank() || modal
+    val remote = WajedRemoteMode()
+    val firstFocus = remember { FocusRequester() }
+    WajedInitialFocus(firstFocus, remote && selectedSection.isBlank())
     BackHandler(enabled = selectedSection.isNotBlank()) { selectedSection = "" }
 
     val tiles = listOf(
-        SettingsTile("sources", stringResource(R.string.settings_sources), stringResource(R.string.settings_sources_desc), Icons.Rounded.Dns),
-        SettingsTile("player", stringResource(R.string.settings_player), stringResource(R.string.settings_player_desc), Icons.Rounded.PlayCircle),
+        SettingsTile("format", "صيغة البث المباشر", preferences.liveFormat.label, Icons.Rounded.LiveTv),
+        SettingsTile("external", "المشغلات الخارجية", preferences.externalPlayer.label, Icons.Rounded.PlayCircle),
+        SettingsTile("player", stringResource(R.string.settings_player), stringResource(R.string.settings_player_desc), Icons.Rounded.Settings),
+        SettingsTile("sort", "ترتيب القنوات", preferences.liveSort.label, Icons.Rounded.Sort),
+        SettingsTile("hide_live", "إخفاء فئات مباشر", "تخصيص القائمة", Icons.Rounded.VisibilityOff),
+        SettingsTile("hide_movie", "إخفاء فئات الأفلام", "تخصيص القائمة", Icons.Rounded.Movie),
+        SettingsTile("hide_series", "إخفاء فئات المسلسلات", "تخصيص القائمة", Icons.Rounded.Tv),
+        SettingsTile("history", "إدارة سجل المشاهدة", "مسح المحدد فقط", Icons.Rounded.History),
         SettingsTile("subtitles", stringResource(R.string.settings_subtitles), stringResource(R.string.settings_subtitles_desc), Icons.Rounded.Subtitles),
         SettingsTile("audio", stringResource(R.string.settings_audio), stringResource(R.string.settings_audio_desc), Icons.Rounded.GraphicEq),
+        SettingsTile("control", "نوع التحكم", preferences.controlMode.label, Icons.Rounded.Devices),
+        SettingsTile("sources", stringResource(R.string.settings_sources), stringResource(R.string.settings_sources_desc), Icons.Rounded.Dns),
         SettingsTile("parental", stringResource(R.string.parental_control), stringResource(R.string.settings_parental_desc), Icons.Rounded.Security),
+        SettingsTile("refresh", "تحديث القوائم الآن", if (refreshing) "جارٍ التحديث" else "تحديث المحتوى", Icons.Rounded.Refresh),
+        SettingsTile("interface", "اللغة والواجهة", stringResource(R.string.settings_interface_desc), Icons.Rounded.Palette),
         SettingsTile("backup", stringResource(R.string.settings_backup), stringResource(R.string.settings_backup_desc), Icons.Rounded.CloudDownload),
-        SettingsTile("interface", stringResource(R.string.settings_interface), stringResource(R.string.settings_interface_desc), Icons.Rounded.Palette),
-        SettingsTile("general", stringResource(R.string.settings_general), stringResource(R.string.settings_general_desc), Icons.Rounded.Settings)
+        SettingsTile("general", stringResource(R.string.settings_general), stringResource(R.string.settings_general_desc), Icons.Rounded.Info)
     )
     val currentTile = tiles.firstOrNull { it.key == selectedSection }
 
-    Column(Modifier.fillMaxSize().background(SettingsBackground).padding(horizontal = 18.dp, vertical = 14.dp)) {
+    Column(Modifier.fillMaxSize().background(wajedStageBrush()).padding(horizontal = 16.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { if (selectedSection.isNotBlank()) selectedSection = "" else onBack() }) {
+            IconButton(onClick = { if (!root || modal) selectedSection = "" else onBack() }) {
                 Icon(Icons.Rounded.ArrowBack, stringResource(R.string.back), tint = Color.White)
             }
             Column(Modifier.weight(1f)) {
-                Text(
-                    currentTile?.title ?: stringResource(R.string.settings_title),
-                    color = Color.White,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    currentTile?.description ?: stringResource(R.string.settings_hub_subtitle),
-                    color = Color(0xFF9DA3AE),
-                    fontSize = 10.sp
-                )
+                Text(if (root) stringResource(R.string.settings_title) else currentTile?.title.orEmpty(),
+                    color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
             }
-            Text(stringResource(R.string.app_name), color = SettingsGold, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.4.sp)
+            Text("WAJED PLAY", color = Color(0xFFFFA74B), fontSize = 12.sp, fontWeight = FontWeight.Black)
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
 
-        if (selectedSection.isBlank()) {
+        if (root) {
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 205.dp),
+                columns = GridCells.Adaptive(minSize = 180.dp),
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 18.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
             ) {
                 items(tiles, key = { it.key }) { tile ->
-                    Card(
-                        onClick = { selectedSection = tile.key },
-                        modifier = Modifier.fillMaxWidth().height(126.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = SettingsPanel)
-                    ) {
-                        Column(Modifier.fillMaxSize().padding(15.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                            Box(Modifier.size(38.dp).background(Color(0xFF2A1836), RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
-                                Icon(tile.icon, contentDescription = null, tint = SettingsGold, modifier = Modifier.size(22.dp))
-                            }
-                            Column {
-                                Text(tile.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                Text(tile.description, color = Color(0xFF9DA3AE), fontSize = 9.sp, maxLines = 2)
+                    var focused by remember { mutableStateOf(false) }
+                    val shape = RoundedCornerShape(13.dp)
+                    Card(onClick = { selectedSection = tile.key },
+                        modifier = Modifier.fillMaxWidth().height(78.dp)
+                            .then(if (tile.key == "format") Modifier.focusRequester(firstFocus) else Modifier)
+                            .onFocusChanged { focused = it.isFocused }
+                            .wajedLift(focused, shape, compactMotion = true),
+                        shape = shape,
+                        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                        border = BorderStroke(if (focused) 2.dp else 1.dp, wajedDepthRim(focused))) {
+                        Row(Modifier.fillMaxSize().background(wajedDepthFace(focused))
+                            .wajedBevel(13.dp, focused).padding(horizontal = 10.dp, vertical = 5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(9.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            WajedRaisedIcon(tile.icon, 36.dp, focused)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(tile.title, color = Color.White, fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(tile.description, color = if (focused) Color(0xFFFFBB6C) else Color(0xFFCCC0DF),
+                                    fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -178,8 +228,174 @@ fun SettingsScreen(
                 "backup" -> BackupSettings(sources, profiles, activeSourceId, activeProfileId, onRestoreBackup)
                 "interface" -> InterfaceSettings()
                 "general" -> GeneralSettings()
+                "hide_live", "hide_movie", "hide_series" -> HiddenCategoriesSettings(
+                    catalogue = catalogue, profileId = activeProfileId,
+                    kind = when (selectedSection) {
+                        "hide_live" -> MediaKind.LIVE
+                        "hide_movie" -> MediaKind.MOVIE
+                        else -> MediaKind.SERIES
+                    }, onDone = { selectedSection = "" }
+                )
+                "history" -> SelectiveHistorySettings(onClearHistoryKind, historyClearStatus)
+                "refresh" -> SettingsPanelCard {
+                    Text("تحديث القنوات والأفلام والمسلسلات", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("تظل القائمة الحالية متاحة إذا تعذر الاتصال بالمصدر.", color = Color(0xFFCCC0DF), fontSize = 12.sp)
+                    Button(onClick = onRefreshCatalogue, enabled = !refreshing) {
+                        if (refreshing) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(if (refreshing) "جارٍ التحديث" else "تحديث الآن")
+                    }
+                    if (!refreshStatus.isNullOrBlank()) Text(refreshStatus, color = Color(0xFFD8B8FF), fontSize = 12.sp)
+                }
             }
         }
+    }
+
+    when (selectedSection) {
+        "format" -> WajedChoiceDialog(
+            "صيغة البث المباشر", "اختيار TS أو HLS حسب دعم السيرفر؛ الروابط المستقلة تبقى كما هي.",
+            LiveFormat.values().map { it.name to it.label }, preferences.liveFormat.name,
+            { selectedSection = "" }
+        ) { value ->
+            PlayerPreferences.saveLiveFormat(context, LiveFormat.valueOf(value))
+            preferences = PlayerPreferences.read(context); selectedSection = ""
+        }
+        "external" -> WajedChoiceDialog(
+            "المشغلات الخارجية", "اختيار مشغل خارجي يرسل رابط البث إليه وقد يتضمن بيانات الاشتراك. لا يدعم واجد استئناف المشاهدة أو مراقبة التشغيل داخل المشغل الخارجي.",
+            ExternalPlayer.values().map { it.name to it.label }, preferences.externalPlayer.name,
+            { selectedSection = "" }
+        ) { value ->
+            PlayerPreferences.saveExternalPlayer(context, ExternalPlayer.valueOf(value))
+            preferences = PlayerPreferences.read(context); selectedSection = ""
+        }
+        "sort" -> WajedChoiceDialog(
+            "ترتيب القنوات", "يطبق على قائمة القنوات المباشرة.",
+            LiveSort.values().map { it.name to it.label }, preferences.liveSort.name,
+            { selectedSection = "" }
+        ) { value ->
+            PlayerPreferences.saveLiveSort(context, LiveSort.valueOf(value))
+            preferences = PlayerPreferences.read(context); selectedSection = ""
+        }
+        "control" -> WajedChoiceDialog(
+            "نوع التحكم", "التلفزيون يفعّل تحديد العناصر تلقائياً؛ اللمس لا يفرض التركيز. تخطيط الشاشة يتأقلم مع حجمها.",
+            ControlMode.values().map { it.name to it.label }, preferences.controlMode.name,
+            { selectedSection = "" }
+        ) { value ->
+            PlayerPreferences.saveControlMode(context, ControlMode.valueOf(value))
+            preferences = PlayerPreferences.read(context); selectedSection = ""
+        }
+    }
+}
+
+@Composable
+private fun WajedChoiceDialog(title: String, description: String, options: List<Pair<String, String>>,
+    initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var selection by rememberSaveable(initial) { mutableStateOf(initial) }
+    val remote = WajedRemoteMode()
+    val initialFocus = remember { FocusRequester() }
+    WajedInitialFocus(initialFocus, remote)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF211332),
+        shape = RoundedCornerShape(20.dp),
+        title = { Text(title, color = Color.White, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(Modifier.selectableGroup().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(description, color = Color(0xFFD2C5E5), fontSize = 12.sp)
+                options.forEach { (key, label) ->
+                    var focused by remember(key) { mutableStateOf(false) }
+                    val shape = RoundedCornerShape(10.dp)
+                    Row(Modifier.fillMaxWidth()
+                        .then(if (key == initial) Modifier.focusRequester(initialFocus) else Modifier)
+                        .onFocusChanged { focused = it.isFocused }
+                        .clip(shape).background(wajedDepthFace(focused, selection == key))
+                        .border(if (focused) 2.dp else 1.dp, wajedDepthRim(focused, selection == key), shape)
+                        .selectable(selected = selection == key, role = Role.RadioButton, onClick = { selection = key })
+                        .padding(horizontal = 12.dp).heightIn(min = 45.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = selection == key, onClick = null)
+                        Spacer(Modifier.width(9.dp))
+                        Text(label, color = Color.White, fontSize = 14.sp)
+                    }
+                }
+            }
+        },
+        confirmButton = { Button(onClick = { onSave(selection) }) { Text("حفظ") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء", color = Color.White) } }
+    )
+}
+
+@Composable
+private fun HiddenCategoriesSettings(catalogue: List<MediaItem>, profileId: String, kind: MediaKind, onDone: () -> Unit) {
+    val context = LocalContext.current
+    val source = catalogue.firstOrNull()?.sourceKey.orEmpty()
+    val categories = remember(catalogue, kind, source) {
+        catalogue.asSequence().filter { it.kind == kind && it.sourceKey == source }
+            .groupBy { PlayerPreferences.categoryPreferenceKey(it) }
+            .map { (key, items) -> Triple(key, items.first().category.trim().ifBlank { "Uncategorized" }, items.size) }
+            .sortedBy { it.second.lowercase(java.util.Locale.ROOT) }
+    }
+    val initial = remember(profileId, source) { PlayerPreferences.hiddenCategories(context, profileId, source) }
+    var hidden by remember(initial) { mutableStateOf(initial) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val filtered = remember(categories, query) { categories.filter { it.second.contains(query.trim(), true) } }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("حدد الفئات التي تريد إخفاءها. لن تُحذف من المصدر.", color = Color(0xFFD2C5E5), fontSize = 12.sp)
+        OutlinedTextField(value = query, onValueChange = { query = it }, singleLine = true,
+            modifier = Modifier.fillMaxWidth(), label = { Text("بحث عن فئة") })
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            items(filtered, key = { it.first }) { entry ->
+                var focused by remember { mutableStateOf(false) }
+                val shape = RoundedCornerShape(10.dp)
+                Row(Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }
+                    .clip(shape).background(wajedDepthFace(focused, entry.first in hidden))
+                    .border(if (focused) 2.dp else 1.dp, wajedDepthRim(focused), shape)
+                    .clickable {
+                        hidden = if (entry.first in hidden) hidden - entry.first else hidden + entry.first
+                    }.heightIn(min = 45.dp).padding(horizontal = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = entry.first in hidden, onCheckedChange = null)
+                    Spacer(Modifier.width(10.dp))
+                    Text(entry.second, color = Color.White, modifier = Modifier.weight(1f),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
+                    Text(entry.third.toString(), color = Color(0xFFDAAAFF), fontSize = 12.sp)
+                }
+            }
+        }
+        if (categories.isEmpty()) Text("لا توجد فئات متاحة", color = Color.White)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { PlayerPreferences.saveHiddenCategories(context, profileId, source, hidden); onDone() }) { Text("حفظ") }
+            OutlinedButton(onClick = { hidden = hidden - categories.map { it.first }.toSet() }) { Text("إظهار الكل") }
+            TextButton(onClick = onDone) { Text("إلغاء") }
+        }
+    }
+}
+
+@Composable
+private fun SelectiveHistorySettings(onClear: (MediaKind) -> Unit, status: String?) {
+    var confirm by remember { mutableStateOf<MediaKind?>(null) }
+    val options = listOf(MediaKind.LIVE to "سجل القنوات", MediaKind.MOVIE to "سجل الأفلام", MediaKind.SERIES to "سجل المسلسلات والحلقات")
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("المسح يزيل سجل المشاهدة وموضع الاستئناف فقط من الحساب الحالي.", color = Color(0xFFD2C5E5), fontSize = 12.sp)
+        options.forEach { (kind, label) ->
+            SettingsPanelCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, color = Color.White, modifier = Modifier.weight(1f))
+                    OutlinedButton(onClick = { confirm = kind }) { Text("مسح") }
+                }
+            }
+        }
+        if (!status.isNullOrBlank()) Text(status, color = Color(0xFFDAB4FF))
+    }
+    confirm?.let { kind ->
+        AlertDialog(onDismissRequest = { confirm = null }, containerColor = Color(0xFF211332),
+            title = { Text("تأكيد المسح", color = Color.White) },
+            text = { Text("هل تريد مسح ${options.first { it.first == kind }.second}؟ لا يمكن التراجع.", color = Color.White) },
+            confirmButton = { Button(onClick = { confirm = null; onClear(kind) }) { Text("مسح") } },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text("إلغاء") } })
     }
 }
 
@@ -233,7 +449,7 @@ private fun PlayerSettings() {
         "ZOOM" to R.string.video_zoom,
         "ORIGINAL" to R.string.video_original
     )
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SettingsPanelCard {
             Text(stringResource(R.string.default_video_size), color = Color.White, fontWeight = FontWeight.Bold)
             Text(stringResource(R.string.default_video_size_desc), color = Color(0xFF9DA3AE), fontSize = 10.sp)
@@ -258,7 +474,7 @@ private fun SubtitleSettings() {
     var enabled by rememberSaveable { mutableStateOf(initial.subtitlesEnabled) }
     var language by rememberSaveable { mutableStateOf(initial.subtitleLanguage) }
     var saved by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SettingsPanelCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = enabled, onCheckedChange = { enabled = it; saved = false })
@@ -289,7 +505,7 @@ private fun AudioSettings() {
     val context = LocalContext.current
     var language by rememberSaveable { mutableStateOf(PlayerPreferences.read(context).audioLanguage) }
     var saved by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SettingsPanelCard {
             Text(stringResource(R.string.preferred_audio_language), color = Color.White, fontWeight = FontWeight.Bold)
             Text(stringResource(R.string.preferred_audio_language_desc), color = Color(0xFF9DA3AE), fontSize = 10.sp)
@@ -324,7 +540,7 @@ private fun ParentalSettings(
     val pinInvalidText = stringResource(R.string.pin_invalid)
     val settingsSavedText = stringResource(R.string.settings_saved)
     val incorrectPinText = stringResource(R.string.incorrect_pin)
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SettingsPanelCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Security, null, tint = SettingsGold)
@@ -410,7 +626,7 @@ private fun BackupSettings(
             }
         }
     }
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SettingsPanelCard {
             Text(stringResource(R.string.backup_encrypted_title), color = Color.White, fontWeight = FontWeight.Bold)
             Text(stringResource(R.string.backup_encrypted_desc), color = Color(0xFF9DA3AE), fontSize = 10.sp)
@@ -445,14 +661,14 @@ private fun BackupSettings(
 @Composable
 private fun InterfaceSettings() {
     val context = LocalContext.current
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SettingsPanelCard {
             Text(stringResource(R.string.golden_theme_title), color = Color.White, fontWeight = FontWeight.Bold)
             Text(stringResource(R.string.golden_theme_desc), color = Color(0xFF9DA3AE), fontSize = 10.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(34.dp).background(Color(0xFF08090D), RoundedCornerShape(8.dp)))
                 Box(Modifier.size(34.dp).background(SettingsGold, RoundedCornerShape(8.dp)))
-                Text("#08090D  ·  #D7B15A", color = Color.White, fontSize = 10.sp)
+                Text("#08090D  ·  #B52CFF", color = Color.White, fontSize = 10.sp)
             }
             Button(onClick = {
                 val intent = if (Build.VERSION.SDK_INT >= 33) {
@@ -469,7 +685,7 @@ private fun InterfaceSettings() {
 @Composable
 private fun GeneralSettings() {
     val context = LocalContext.current
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SettingsPanelCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Info, null, tint = SettingsGold)
@@ -490,9 +706,10 @@ private fun SettingsPanelCard(content: @Composable () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(15.dp),
-        colors = CardDefaults.cardColors(containerColor = SettingsPanel)
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        border = BorderStroke(1.dp, wajedDepthRim())
     ) {
-        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Column(Modifier.fillMaxWidth().background(wajedDepthFace()).wajedBevel(15.dp).padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             content()
         }
     }

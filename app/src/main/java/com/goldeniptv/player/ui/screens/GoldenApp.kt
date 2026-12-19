@@ -87,7 +87,7 @@ fun GoldenApp(viewModel: GoldenViewModel) {
     DisposableEffect(liveHandoff) { onDispose { liveHandoff.clear() } }
     CompositionLocalProvider(LocalLivePlayerHandoff provides liveHandoff) {
     Box(Modifier.fillMaxSize().background(wajedStageBrush())
-        .then(if (playing) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing))) {
+        .then(if (playing || immersive) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing))) {
     when {
         (!state.startupReady || (startupLoading && !manualLogin)) -> WajedStartupScreen(
             message = if (!state.startupReady) "جارٍ تجهيز التطبيق" else state.loadingMessage

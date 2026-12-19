@@ -200,7 +200,7 @@ private fun NeonBackdrop(modifier: Modifier = Modifier) {
         val h = size.height
         drawRect(wajedStageBrush())
         drawRect(Brush.radialGradient(
-            colors = listOf(Color(0x805B207C), Color(0x262D0C4C), Color.Transparent),
+            colors = listOf(Color(0x704A258D), Color(0x262D0C4C), Color.Transparent),
             center = Offset(w * .50f, h * .32f), radius = w * .60f
         ))
         // Perspective stage/floor is static, with a soft reflected purple light.
@@ -231,8 +231,8 @@ private fun NeonBackdrop(modifier: Modifier = Modifier) {
         for (p in listOf(top, bottom)) {
             drawPath(p, Color(0x553F0D8D), style = Stroke(width = 10.dp.toPx()))
             drawPath(p, Color(0x779C12CF), style = Stroke(width = 4.dp.toPx()))
-            drawPath(p, Color(0xFFBA30EB), style = Stroke(width = 1.8.dp.toPx()))
-            drawPath(p, Color(0xDDFFD4FF), style = Stroke(width = .55.dp.toPx()))
+            drawPath(p, Color(0xFFB86AF2), style = Stroke(width = 1.8.dp.toPx()))
+            drawPath(p, Color(0xBBF3D9FF), style = Stroke(width = .55.dp.toPx()))
         }
     }
 }

@@ -136,7 +136,7 @@ fun LoginScreen(
             .background(Color(0xFF090510))
     ) {
         val landscape = maxWidth > maxHeight * 1.12f && maxWidth >= 600.dp
-        val compact = maxHeight < 430.dp
+        val compact = maxHeight < 500.dp
 
         Image(
             painter = painterResource(R.drawable.login_wajed_cinema),
@@ -192,8 +192,8 @@ fun LoginScreen(
                             .padding(
                                 start = if (compact) 5.dp else 12.dp,
                                 end = if (compact) 18.dp else 30.dp,
-                                top = if (compact) 10.dp else 20.dp,
-                                bottom = if (compact) 10.dp else 20.dp
+                                top = if (compact) 4.dp else 14.dp,
+                                bottom = if (compact) 4.dp else 14.dp
                             ),
                         contentAlignment = Alignment.Center
                     ) {
@@ -224,7 +224,7 @@ fun LoginScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    
                     .padding(horizontal = 18.dp, vertical = 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
@@ -235,7 +235,7 @@ fun LoginScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 560.dp),
-                    compact = false,
+                    compact = maxHeight < 650.dp,
                     username = username,
                     onUsernameChange = { username = it; localError = null },
                     password = password,
@@ -374,10 +374,10 @@ private fun LoginGlassCard(
                 Brush.linearGradient(listOf(WajedVioletBright, Color(0xFF654078), Color(0xFF301C42), WajedViolet)),
                 shape
             )
-            .padding(horizontal = if (compact) 17.dp else 28.dp, vertical = if (compact) 12.dp else 20.dp)
+            .padding(horizontal = if (compact) 17.dp else 28.dp, vertical = if (compact) 5.dp else 16.dp)
     ) {
         Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
@@ -394,7 +394,7 @@ private fun LoginGlassCard(
                 fontSize = if (compact) 10.sp else 13.sp,
                 textAlign = TextAlign.Center
             )
-            Spacer(Modifier.height(if (compact) 10.dp else 20.dp))
+            Spacer(Modifier.height(if (compact) 4.dp else 14.dp))
 
             OutlinedTextField(
                 value = username,
@@ -408,7 +408,7 @@ private fun LoginGlassCard(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Next),
                 colors = fieldColors
             )
-            Spacer(Modifier.height(if (compact) 7.dp else 11.dp))
+            Spacer(Modifier.height(if (compact) 3.dp else 8.dp))
 
             OutlinedTextField(
                 value = password,
@@ -442,7 +442,7 @@ private fun LoginGlassCard(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
                 colors = fieldColors
             )
-            Spacer(Modifier.height(if (compact) 7.dp else 11.dp))
+            Spacer(Modifier.height(if (compact) 3.dp else 8.dp))
 
             OutlinedTextField(
                 value = activationCode,
@@ -467,7 +467,7 @@ private fun LoginGlassCard(
                 }
             }
 
-            Spacer(Modifier.height(if (compact) 10.dp else 17.dp))
+            Spacer(Modifier.height(if (compact) 4.dp else 12.dp))
             Button(
                 onClick = onSubmit,
                 enabled = !isLoading,

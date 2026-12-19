@@ -92,11 +92,11 @@ internal fun WajedLatestScreen(
             val wide = maxWidth >= 590.dp && maxWidth > maxHeight * 1.1f
             val compact = maxHeight < 440.dp
             val railWidth = if (maxWidth >= 800.dp) 150.dp else 132.dp
-            val available = if (wide) maxWidth - railWidth - 30.dp else maxWidth - 24.dp
+            val available = maxWidth - 24.dp
             val widthBySpace = if (wide) available / 4.45f else available / 2.55f
             val widthByHeight = ((maxHeight - 115.dp) * .63f).coerceIn(86.dp, 182.dp)
             val cardWidth = minOf(widthBySpace, widthByHeight).coerceIn(88.dp, 182.dp)
-            WajedInitialFocus(if (wide) railFocus else rowFocus[0], remote)
+            WajedInitialFocus(rowFocus[0], remote)
             Column(Modifier.fillMaxSize().padding(horizontal = 9.dp, vertical = 5.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 CatalogTopBar("LATEST", query, { query = it }, onTab, onNotifications, onParental, wide)
@@ -135,52 +135,7 @@ internal fun WajedLatestScreen(
                             }
                         }
                     }
-                    if (wide) {
-                        val activeIndex = listState.firstVisibleItemIndex.coerceIn(0, 2)
-                        Column(Modifier.width(railWidth).fillMaxHeight().clip(RoundedCornerShape(12.dp))
-                            .background(wajedDepthFace()).border(1.dp, wajedDepthRim(), RoundedCornerShape(12.dp))
-                            .padding(6.dp).focusGroup(),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            shelves.forEachIndexed { index, shelf ->
-                                var focused by remember(shelf.id) { mutableStateOf(false) }
-                                val selected = activeIndex == index
-                                val modifier = Modifier.fillMaxWidth()
-                                    .then(if (index == activeIndex) Modifier.focusRequester(railFocus) else Modifier)
-                                    .onFocusChanged { focused = it.isFocused }
-                                Card(
-                                    onClick = {
-                                        scope.launch {
-                                            listState.scrollToItem(index)
-                                            if (remote && shelf.items.isNotEmpty()) {
-                                                withFrameNanos { }
-                                                runCatching { rowFocus[index].requestFocus() }
-                                            }
-                                        }
-                                    },
-                                    modifier = modifier,
-                                    shape = RoundedCornerShape(9.dp),
-                                    colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-                                    border = BorderStroke(if (focused) 2.dp else 1.dp, wajedDepthRim(focused, selected))
-                                ) {
-                                    Row(Modifier.fillMaxWidth().background(wajedDepthFace(focused, selected))
-                                        .wajedBevel(9.dp, focused).padding(horizontal = 6.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                                            Text(shelf.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                                                color = if (selected) LatestAccent else Color.White,
-                                                maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                            Text(shelf.items.size.toString(), fontSize = 10.sp, color = LatestMuted)
-                                        }
-                                        WajedRaisedIcon(when (index) {
-                                            0 -> Icons.Rounded.NewReleases
-                                            1 -> Icons.Rounded.Movie
-                                            else -> Icons.Rounded.Tv
-                                        }, 30.dp, focused)
-                                    }
-                                }
-                            }
-                        }
-                    }
+
                 }
             }
         }

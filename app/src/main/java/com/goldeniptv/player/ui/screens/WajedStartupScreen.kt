@@ -46,7 +46,7 @@ internal fun WajedStartupScreen(message: String?) {
             verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 17.dp)
         ) {
             Image(painterResource(R.drawable.wajed_brand_mark), "WAJED PLAY",
-                Modifier.size(if (compact) 100.dp else 146.dp), contentScale = ContentScale.Fit)
+                Modifier.size(if (compact) 82.dp else 120.dp), contentScale = ContentScale.Fit)
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("WAJED", fontWeight = FontWeight.Black, color = Color.White,
                     fontSize = if (compact) 23.sp else 30.sp, letterSpacing = 1.sp)
@@ -65,20 +65,17 @@ internal fun WajedStartupScreen(message: String?) {
 @Composable
 private fun WajedDotLoader(modifier: Modifier) {
     val transition = rememberInfiniteTransition(label = "startup-spinner")
-    val phase by transition.animateFloat(0f, 12f,
-        animationSpec = infiniteRepeatable(tween(1050, easing = LinearEasing)),
+    val phase by transition.animateFloat(0f, 360f,
+        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
         label = "startup-phase")
     Canvas(modifier) {
-        val orbit = size.minDimension * .34f
-        for (i in 0 until 12) {
-            val angle = (2 * PI * i / 12 - PI / 2)
-            val trailing = (phase - i + 12f) % 12f
-            val strength = (1f - trailing / 12f).coerceIn(.16f, 1f)
-            drawCircle(
-                color = (if (trailing < 2f) Color(0xFFFFA53A) else Color(0xFFD58CFF)).copy(alpha = strength),
-                radius = size.minDimension * (.036f + .041f * strength),
-                center = Offset(center.x + cos(angle).toFloat() * orbit, center.y + sin(angle).toFloat() * orbit)
-            )
-        }
+        val stroke = size.minDimension * .085f
+        val diameter = size.minDimension - stroke * 3
+        val topLeft = Offset((size.width - diameter) / 2, (size.height - diameter) / 2)
+        val arcSize = androidx.compose.ui.geometry.Size(diameter, diameter)
+        val style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        drawCircle(Color(0xFF42265A), radius = diameter / 2, style = style)
+        drawArc(Color(0xFFD58CFF), phase, 250f, false, topLeft = topLeft, size = arcSize, style = style)
+        drawArc(Color(0xFFFFA53A), phase + 250f, 28f, false, topLeft = topLeft, size = arcSize, style = style)
     }
 }

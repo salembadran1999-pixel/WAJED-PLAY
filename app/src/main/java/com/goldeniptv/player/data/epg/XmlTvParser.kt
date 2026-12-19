@@ -9,9 +9,12 @@ import java.util.TimeZone
 
 /** Lightweight XMLTV reader. It parses programme metadata; the UI can match by channelId/tvg-id. */
 object XmlTvParser {
-    fun parse(xml: String, maxPrograms: Int = 20_000): List<EpgProgram> {
+    fun parse(xml: String, maxPrograms: Int = 20_000): List<EpgProgram> =
+        parse(xml.reader(), maxPrograms)
+
+    fun parse(reader: java.io.Reader, maxPrograms: Int = 20_000): List<EpgProgram> {
         val parser = Xml.newPullParser()
-        parser.setInput(xml.reader())
+        parser.setInput(reader)
         val programs = ArrayList<EpgProgram>()
         var event = parser.eventType
         var channel = ""

@@ -90,3 +90,7 @@ data class WatchHistoryEntry(
     val durationMs: Long,
     val updatedAt: Long
 )
+
+internal fun List<MediaItem>.inPlaybackOrder(): List<MediaItem> =
+    sortedWith(compareBy<MediaItem> { it.seasonNumber ?: Int.MAX_VALUE }
+        .thenBy { it.episodeNumber ?: Int.MAX_VALUE })

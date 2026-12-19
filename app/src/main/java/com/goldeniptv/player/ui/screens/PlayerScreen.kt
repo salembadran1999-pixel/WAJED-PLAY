@@ -187,6 +187,18 @@ fun PlayerScreen(
         }
     }
 
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, player) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP &&
+                player.deviceInfo.playbackType == 0) {
+                player.pause()
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+
     DisposableEffect(activity, view) {
         onDispose {
             activity?.window?.let { window ->
@@ -356,6 +368,7 @@ fun PlayerScreen(
                 isBuffering = playbackState == Player.STATE_BUFFERING
                 audioWarning = currentAudioWarning(player)
                 if (playbackState == Player.STATE_READY) {
+                    if (player.currentPosition < player.duration) playbackCompleted = false
                     playbackError = false
                     autoPlayCancelled = false
                 }
@@ -379,7 +392,7 @@ fun PlayerScreen(
         onDispose {
             val duration = runCatching { player.duration }.getOrDefault(0L)
             val position = runCatching { player.currentPosition }.getOrDefault(0L)
-            if (duration > 0L && !playbackCompleted) {
+            if (duration > 0L && !playbackCompleted && !showResumePrompt && player.playbackState != Player.STATE_ENDED) {
                 runCatching { onProgress(position, duration) }
             }
             runCatching { player.removeListener(listener) }
@@ -400,7 +413,8 @@ fun PlayerScreen(
     LaunchedEffect(player, item.streamUrl) {
         while (isActive) {
             delay(if (isLive) 30_000L else 5_000L)
-            if (player.duration > 0L) onProgress(player.currentPosition, player.duration)
+            if (!playbackCompleted && !showResumePrompt && player.playbackState != Player.STATE_ENDED &&
+                player.isPlaying && player.duration > 0L) onProgress(player.currentPosition, player.duration)
         }
     }
 

@@ -91,6 +91,7 @@ private val ToolsGold = Color(0xFFB52CFF)
 
 @Composable
 fun EpgScreen(
+    status: String?,
     channels: List<MediaItem>,
     programs: List<EpgProgram>,
     onBack: () -> Unit,
@@ -112,7 +113,7 @@ fun EpgScreen(
             IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, stringResource(R.string.back), tint = Color.White) }
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.epg_title), color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                Text("${programs.size} programmes · ${matchedChannels.size} channels", color = Color(0xFF9DA3AE), fontSize = 10.sp)
+                Text(status ?: "${programs.size} برنامج · ${matchedChannels.size} قناة", color = Color(0xFF9DA3AE), fontSize = 10.sp)
             }
             IconButton(onClick = onRefresh) { Icon(Icons.Rounded.Refresh, stringResource(R.string.refresh_epg), tint = ToolsGold) }
         }
@@ -128,7 +129,7 @@ fun EpgScreen(
         if (programs.isEmpty() || matchedChannels.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
-                    stringResource(if (programs.isEmpty()) R.string.no_epg else R.string.no_epg_matches),
+                    status ?: stringResource(if (programs.isEmpty()) R.string.no_epg else R.string.no_epg_matches),
                     color = Color(0xFF9DA3AE)
                 )
             }

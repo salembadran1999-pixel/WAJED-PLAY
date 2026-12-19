@@ -6,7 +6,7 @@ import com.goldeniptv.player.data.model.XtreamAccount
 import com.goldeniptv.player.data.model.XtreamCredentials
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
+import com.goldeniptv.player.data.model.inPlaybackOrder
 import kotlinx.coroutines.withContext
 import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
@@ -80,19 +80,36 @@ class XtreamApi(
         )
     }
 
-    suspend fun loadLibrary(credentials: XtreamCredentials): List<MediaItem> = coroutineScope {
-        val liveCategories = async { categoryMap(credentials, "get_live_categories") }
-        val movieCategories = async { categoryMap(credentials, "get_vod_categories") }
-        val seriesCategories = async { categoryMap(credentials, "get_series_categories") }
-        val live = async { streamArray(credentials, "get_live_streams") }
-        val movies = async { streamArray(credentials, "get_vod_streams") }
-        val series = async { streamArray(credentials, "get_series") }
-
-        buildList {
-            addAll(mapStreams(credentials, live.await(), MediaKind.LIVE, liveCategories.await()))
-            addAll(mapStreams(credentials, movies.await(), MediaKind.MOVIE, movieCategories.await()))
-            addAll(mapStreams(credentials, series.await(), MediaKind.SERIES, seriesCategories.await()))
+    // A refresh must preserve the previous catalogue if a section fails.
+    suspend fun loadLibrary(credentials: XtreamCredentials, allowPartial: Boolean = false,
+                    onPartial: (List<MediaKind>) -> Unit = {}): List<MediaItem> = withContext(Dispatchers.Default) {
+        val sections = listOf(
+            Triple(MediaKind.LIVE, "get_live_categories", "get_live_streams"),
+            Triple(MediaKind.MOVIE, "get_vod_categories", "get_vod_streams"),
+            Triple(MediaKind.SERIES, "get_series_categories", "get_series")
+        )
+        val tasks = sections.map { (kind, categories, streams) ->
+            async {
+                try {
+                    // Keep the category data and streams together for filtering.
+                    val labels = async { try { categoryMap(credentials, categories) }
+                        catch (failure: IOException) { null } }
+                    val data = streamArray(credentials, streams)
+                    val names = labels.await() ?: throw IOException("تعذر تحميل تصنيفات القسم")
+                    Result.success(mapStreams(credentials, data, kind, names))
+                } catch (failure: IOException) {
+                    Result.failure<List<MediaItem>>(failure)
+                }
+            }
         }
+        val results = tasks.map { it.await() }
+        val items = results.flatMap { it.getOrNull().orEmpty() }
+        val failed = results.indices.filter { results[it].isFailure }
+        if (failed.isNotEmpty()) {
+            if (!allowPartial || items.isEmpty()) throw requireNotNull(results[failed.first()].exceptionOrNull())
+            onPartial(failed.map { sections[it].first })
+        }
+        items
     }
 
     suspend fun loadSeriesEpisodes(credentials: XtreamCredentials, seriesId: String): List<MediaItem> =
@@ -139,7 +156,7 @@ class XtreamApi(
                     )
                 }
             }
-            result
+            result.inPlaybackOrder()
         }
 
     private suspend fun categoryMap(credentials: XtreamCredentials, action: String): Map<String, CategoryInfo> =

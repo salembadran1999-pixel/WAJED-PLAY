@@ -14,8 +14,8 @@ android {
         applicationId = "com.wajedplay.player"
         minSdk = 24
         targetSdk = 36
-        versionCode = 26
-        versionName = "1.0.3"
+        versionCode = 27
+        versionName = "2.0.0-alpha01"
         buildConfigField(
             "String",
             "GOLDEN_PANEL_API",
@@ -142,6 +142,7 @@ dependencies {
     kapt("androidx.room:room-compiler:2.8.5")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")

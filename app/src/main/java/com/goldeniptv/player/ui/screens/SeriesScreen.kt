@@ -64,6 +64,8 @@ fun SeriesScreen(
     series: MediaItem,
     episodes: List<MediaItem>,
     loading: Boolean,
+    failure: String?,
+    onRetry: () -> Unit,
     onBack: () -> Unit,
     onPlay: (MediaItem) -> Unit
 ) {
@@ -174,6 +176,9 @@ fun SeriesScreen(
 
         when {
             loading -> Text(stringResource(R.string.series_loading), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            failure != null -> androidx.compose.material3.Button(onClick = onRetry) {
+                Text("$failure · إعادة المحاولة")
+            }
             episodes.isEmpty() -> Text(stringResource(R.string.no_episodes), color = MaterialTheme.colorScheme.onSurfaceVariant)
             visibleEpisodes.isEmpty() -> Text(stringResource(R.string.no_episodes), color = MaterialTheme.colorScheme.onSurfaceVariant)
             else -> LazyColumn(Modifier.fillMaxWidth().weight(1f).focusRequester(episodeFocus).focusRestorer().focusGroup(),

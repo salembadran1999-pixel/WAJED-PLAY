@@ -68,6 +68,12 @@ fun GoldenApp(viewModel: GoldenViewModel) {
     var showExitDialog by rememberSaveable { mutableStateOf(false) }
     var showLoginForNewProfile by rememberSaveable { mutableStateOf(false) }
     var manualLogin by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(state.partialNotice) {
+        state.partialNotice?.let {
+            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+            viewModel.dismissPartialNotice()
+        }
+    }
     LaunchedEffect(state.connected) {
         if (state.connected) { showLoginForNewProfile = false; manualLogin = false }
     }
@@ -141,6 +147,8 @@ fun GoldenApp(viewModel: GoldenViewModel) {
             series = state.selectedSeries!!,
             episodes = state.episodes,
             loading = state.isLoadingEpisodes,
+            failure = state.episodeError,
+            onRetry = { state.selectedSeries?.let(viewModel::openSeries) },
             onBack = viewModel::closeSeries,
             onPlay = viewModel::play
         )
@@ -149,6 +157,7 @@ fun GoldenApp(viewModel: GoldenViewModel) {
             programs = viewModel.visibleEpgPrograms(),
             onBack = { viewModel.setTab("HOME") },
             onRefresh = viewModel::refreshEpg,
+            status = state.guideStatus,
             onPlay = viewModel::play
         )
         state.connected && state.activeTab == "HISTORY" -> HistoryScreen(

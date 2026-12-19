@@ -20,9 +20,8 @@ class XmlTvClient(
         val request = Request.Builder().url(url.trim()).header("User-Agent", "GOLDEN-PLAYER-VIP/1.0 Android").get().build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("EPG server returned HTTP ${response.code}")
-            val xml = response.body?.string().orEmpty()
-            if (xml.isBlank()) throw IOException("The XMLTV feed is empty.")
-            XmlTvParser.parse(xml)
+            val body = response.body ?: throw IOException("Empty programme guide")
+            body.charStream().use { reader -> XmlTvParser.parse(reader) }
         }
     }
 }

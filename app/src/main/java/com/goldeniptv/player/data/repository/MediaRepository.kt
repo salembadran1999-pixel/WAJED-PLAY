@@ -70,8 +70,9 @@ class MediaRepository(context: Context) {
      * This avoids a second player_api.php authentication request on every login.
      */
     suspend fun loadXtreamLibraryAfterPanelAuthentication(
-        credentials: XtreamCredentials
-    ): List<MediaItem> = xtreamApi.loadLibrary(credentials)
+        credentials: XtreamCredentials,
+        onPartial: (List<MediaKind>) -> Unit = {}
+    ): List<MediaItem> = xtreamApi.loadLibrary(credentials, allowPartial = true, onPartial = onPartial)
 
     suspend fun connectM3u(url: String): List<MediaItem> = m3uClient.load(url)
 
@@ -126,7 +127,9 @@ class MediaRepository(context: Context) {
     }
 
     suspend fun getProgress(item: MediaItem, profileId: String): Long =
-        database.watchProgressDao().get(mediaKey(item, profileId), profileId)?.positionMs ?: 0L
+        database.watchProgressDao().get(mediaKey(item, profileId), profileId)?.takeIf {
+            com.goldeniptv.player.data.model.shouldOfferResume(item.kind, it.positionMs, it.durationMs)
+        }?.positionMs ?: 0L
 
     suspend fun getHistory(profileId: String): List<WatchHistoryEntry> =
         database.watchProgressDao().recent(profileId).mapNotNull { row ->

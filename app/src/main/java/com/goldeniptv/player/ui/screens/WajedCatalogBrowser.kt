@@ -629,7 +629,8 @@ private fun WajedVodBrowser(
                     shouldOfferResume(item.kind, entry.positionMs, entry.durationMs)) {
                     itemsByKey[itemKey(item)]?.let { entry.copy(item = it) }
                 } else null
-            } else if (item.kind == MediaKind.EPISODE && item.sourceKey in activeSources) {
+            } else if (item.kind == MediaKind.EPISODE && item.sourceKey in activeSources &&
+                shouldOfferResume(item.kind, entry.positionMs, entry.durationMs)) {
                 entry
             } else null
         }.distinctBy { itemKey(it.item) }.toList()

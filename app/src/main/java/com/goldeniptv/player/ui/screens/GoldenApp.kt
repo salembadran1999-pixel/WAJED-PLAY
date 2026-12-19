@@ -41,6 +41,10 @@ import com.goldeniptv.player.core.settings.ExternalPlayer
 import com.goldeniptv.player.core.settings.resolveLiveFormat
 import android.widget.Toast
 import com.goldeniptv.player.data.model.MediaKind
+import com.goldeniptv.player.data.model.MediaRecency
+import com.goldeniptv.player.data.model.CatalogueIndex
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.goldeniptv.player.ui.viewmodel.GoldenViewModel
 
 @Composable
@@ -95,6 +99,22 @@ fun GoldenApp(viewModel: GoldenViewModel) {
         }
     }
 
+    // This cache lives above the tab state holder. It is not keyed by tab, favorites or history.
+    // Leaving Settings re-reads hidden categories and the provider sort preference.
+    val snapshot = state
+    val indexing = snapshot.connected && snapshot.activeTab != "SETTINGS"
+    val locked = snapshot.parentalEnabled && !snapshot.parentalUnlocked
+    val catalogueSlot = remember(snapshot.items, snapshot.activeProfileId, locked, indexing) {
+        mutableStateOf<CatalogueIndex?>(null)
+    }
+    LaunchedEffect(catalogueSlot) {
+        if (indexing) {
+            catalogueSlot.value = withContext(Dispatchers.Default) {
+                viewModel.prepareCatalogue(snapshot, PlayerPreferences.read(context).liveSort)
+            }
+        }
+    }
+    val prepared = catalogueSlot.value
     val liveHandoff = remember(state.activeProfileId, state.connected) { LivePlayerHandoff() }
     DisposableEffect(liveHandoff) { onDispose { liveHandoff.clear() } }
     CompositionLocalProvider(LocalLivePlayerHandoff provides liveHandoff) {
@@ -163,7 +183,7 @@ fun GoldenApp(viewModel: GoldenViewModel) {
             onPlay = viewModel::play
         )
         state.connected && state.activeTab == "HISTORY" -> HistoryScreen(
-            history = viewModel.visibleHistory(),
+            history = remember(snapshot.history, catalogueSlot) { viewModel.visibleHistory() },
             onBack = { viewModel.setTab("HOME") },
             onPlay = viewModel::play,
             onRemove = viewModel::removeHistory,
@@ -199,11 +219,39 @@ fun GoldenApp(viewModel: GoldenViewModel) {
             refreshing = state.isLoading
         )
         state.connected -> catalogueState.SaveableStateProvider(state.activeTab) {
-            val visibleCatalogue = remember(state.items, state.activeTab, state.favoriteItems,
-                state.parentalEnabled, state.parentalUnlocked) { viewModel.visibleItems() }
+            val tab = snapshot.activeTab
+            val section = prepared?.get(tab)
+            val latestSlot = remember(prepared) {
+                mutableStateOf<List<com.goldeniptv.player.data.model.MediaItem>?>(null)
+            }
+            if (tab == "LATEST" && prepared != null) {
+                LaunchedEffect(prepared) {
+                    latestSlot.value = withContext(Dispatchers.Default) {
+                        MediaRecency.newestFirst(prepared.visible.filter {
+                            (it.kind == MediaKind.MOVIE || it.kind == MediaKind.SERIES) && it.catalogueTimestampMs > 0L
+                        })
+                    }
+                }
+            }
+            if ((prepared == null && tab in listOf("LIVE", "MOVIES", "SERIES", "LATEST")) ||
+                (tab == "LATEST" && latestSlot.value == null)) {
+                Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                    androidx.compose.material3.CircularProgressIndicator()
+                }
+                return@SaveableStateProvider
+            }
+            val visibleCatalogue = when (tab) {
+                "HOME" -> prepared?.visible.orEmpty()
+                "LATEST" -> latestSlot.value.orEmpty()
+                "FAVORITES" -> remember(snapshot.favoriteItems, catalogueSlot) { viewModel.visibleFavorites(snapshot) }
+                else -> section?.items.orEmpty()
+            }
             HomeScreen(
             state = state,
-            epgPrograms = viewModel.visibleEpgPrograms(),
+            section = section,
+            epgPrograms = if (tab == "LIVE" || tab == "FAVORITES") remember(snapshot.epgPrograms, locked) {
+                viewModel.visibleEpgPrograms()
+            } else emptyList(),
             visibleItems = visibleCatalogue,
             favoriteKey = viewModel::favoriteKey,
             onTab = viewModel::setTab,
@@ -214,7 +262,7 @@ fun GoldenApp(viewModel: GoldenViewModel) {
             onFavorite = viewModel::toggleFavorite,
             onLogout = viewModel::disconnect,
             onRestart = viewModel::restartSession,
-            history = viewModel.visibleHistory(),
+            history = remember(snapshot.history, catalogueSlot) { viewModel.visibleHistory() },
             parentalEnabled = state.parentalEnabled,
             parentalUnlocked = state.parentalUnlocked,
             onUnlockParental = viewModel::unlockParental,

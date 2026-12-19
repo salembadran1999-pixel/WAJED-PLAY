@@ -18,6 +18,8 @@ import com.goldeniptv.player.data.model.XtreamCredentials
 import com.goldeniptv.player.data.xtream.XtreamApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import java.security.MessageDigest
 
 data class FavoriteSnapshot(
@@ -54,7 +56,7 @@ class MediaRepository(context: Context) {
                 }.getOrNull()
             }
             FavoriteSnapshot(items = items, keys = rows.mapTo(HashSet(rows.size)) { it.mediaKey })
-        }
+        }.flowOn(Dispatchers.IO)
 
     suspend fun testXtream(credentials: XtreamCredentials): XtreamAccount =
         xtreamApi.authenticate(credentials)

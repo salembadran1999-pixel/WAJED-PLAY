@@ -158,6 +158,23 @@ internal class PreviewSlot {
         return false
     }
 
+    private var leaving = false
+
+    fun leaveTab() {
+        leaving = true
+        player?.pause()
+    }
+
+    fun releaseAfterDetach(decoder: ExoPlayer) {
+        if (dispose(decoder)) return
+        if (!leaving) {
+            decoder.release()
+            return
+        }
+        // Post after the tab's composition has detached the surface. Keep Media3 on its own looper.
+        android.os.Handler(decoder.applicationLooper).post { decoder.release() }
+    }
+
     fun stop() { player?.stop() }
 }
 
@@ -209,7 +226,7 @@ internal fun StreamPreview(
         onDispose {
             owner.lifecycle.removeObserver(observer)
             player.removeListener(listener)
-            if (slot?.dispose(player) != true) player.release()
+            if (slot == null) player.release() else slot.releaseAfterDetach(player)
         }
     }
     AndroidView(factory = { PlayerView(it).apply {

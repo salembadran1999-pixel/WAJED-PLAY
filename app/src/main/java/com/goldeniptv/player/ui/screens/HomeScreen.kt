@@ -125,7 +125,8 @@ private val BrandGold = WajedInk.violet
 private const val ALL_CATEGORIES = "__GOLDEN_ALL_CATEGORIES__"
 
 @Composable
-fun HomeScreen(
+internal fun HomeScreen(
+    section: com.goldeniptv.player.data.model.CatalogueSection?,
     state: GoldenUiState,
     epgPrograms: List<EpgProgram>,
     visibleItems: List<MediaItem>,
@@ -231,6 +232,8 @@ fun HomeScreen(
             )
         } else if (categoryTileVisible) {
             WajedCatalogBrowser(
+                section = section,
+                savedFavorites = state.favoriteItems,
                 tab = state.activeTab,
                 library = visibleItems,
                 epg = epgPrograms,

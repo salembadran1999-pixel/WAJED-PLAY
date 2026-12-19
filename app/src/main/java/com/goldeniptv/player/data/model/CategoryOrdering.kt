@@ -1,32 +1,19 @@
 package com.goldeniptv.player.data.model
 
-/**
- * Builds the category sidebar without alphabetically reordering provider data.
- *
- * Xtream categories use their API response position. M3U categories use their
- * first occurrence in the playlist. Categories with different provider IDs
- * remain distinct even when their display names are identical.
- */
+/** Preserve provider order, with first occurrence breaking ties. */
 object CategoryOrdering {
-    fun build(items: List<MediaItem>): List<MediaCategoryOption> {
-        val grouped = LinkedHashMap<String, MutableList<MediaItem>>()
-        items.forEach { item ->
-            grouped.getOrPut(item.categoryKey) { mutableListOf() }.add(item)
-        }
+    private class Count(val first: MediaItem, var minOrder: Int, var size: Int = 0)
 
-        return grouped.entries.mapIndexed { firstSeenIndex, entry ->
-            val categoryItems = entry.value
-            val first = categoryItems.first()
-            MediaCategoryOption(
-                key = entry.key,
-                label = first.category.trim().ifBlank { "Uncategorized" },
-                count = categoryItems.size,
-                order = categoryItems.minOfOrNull { it.categoryOrder } ?: Int.MAX_VALUE,
-                firstSeenIndex = firstSeenIndex
-            )
-        }.sortedWith(
-            compareBy<MediaCategoryOption> { it.order }
-                .thenBy { it.firstSeenIndex }
-        )
+    fun build(items: List<MediaItem>): List<MediaCategoryOption> {
+        val counts = LinkedHashMap<String, Count>()
+        for (item in items) {
+            val count = counts.getOrPut(item.categoryKey) { Count(item, item.categoryOrder) }
+            count.size++
+            count.minOrder = minOf(count.minOrder, item.categoryOrder)
+        }
+        return counts.entries.mapIndexed { i, (key, group) ->
+            MediaCategoryOption(key, group.first.category.trim().ifBlank { "Uncategorized" },
+                group.size, group.minOrder, i)
+        }.sortedWith(compareBy<MediaCategoryOption> { it.order }.thenBy { it.firstSeenIndex })
     }
 }

@@ -47,11 +47,24 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x gradlew
 
-      - name: Run unit tests
-        run: ./gradlew --no-daemon --stacktrace testDebugUnitTest
-
-      - name: Build debug APK
-        run: ./gradlew --no-daemon --stacktrace assembleDebug
+      - name: Test and assemble debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/wajed-gradle.log"
+          for wait in 0 45 120; do
+            if (( wait > 0 )); then
+              echo "Temporary dependency download failure. Retrying in $wait seconds."
+              sleep "$wait"
+            fi
+            if ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug 2>&1 | tee "$log"; then
+              exit 0
+            fi
+            if ! grep -Eiq 'Received status code (429|502|503|504)|Too Many Requests|Read timed out|Connection timed out' "$log"; then
+              exit 1
+            fi
+          done
+          exit 1
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v5

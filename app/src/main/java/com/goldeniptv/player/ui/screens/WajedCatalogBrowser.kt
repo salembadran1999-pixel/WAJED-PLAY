@@ -59,7 +59,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalContext
 import com.goldeniptv.player.core.settings.PlayerPreferences
-import com.goldeniptv.player.core.settings.LiveSort
 import com.goldeniptv.player.core.settings.ExternalPlayer
 import com.goldeniptv.player.core.settings.resolveLiveFormat
 import androidx.compose.ui.res.painterResource
@@ -71,6 +70,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.goldeniptv.player.R
 import com.goldeniptv.player.data.model.CategoryOrdering
+import com.goldeniptv.player.data.model.CatalogueSection
 import com.goldeniptv.player.data.model.EpgProgram
 import com.goldeniptv.player.data.model.MediaItem
 import com.goldeniptv.player.data.model.MediaKind
@@ -94,6 +94,7 @@ private fun itemKey(item: MediaItem) = "${item.sourceKey}:${item.kind}:${item.id
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun WajedCatalogBrowser(
+    section: CatalogueSection?, savedFavorites: List<MediaItem>,
     tab: String, library: List<MediaItem>, epg: List<EpgProgram>, now: Long,
     favorites: Set<String>, favoriteKey: (MediaItem) -> String,
     onTab: (String) -> Unit, onSelect: (MediaItem) -> Unit,
@@ -106,7 +107,7 @@ internal fun WajedCatalogBrowser(
         return
     }
     if (tab == "MOVIES" || tab == "SERIES") {
-        WajedVodBrowser(tab, library, history, favorites, favoriteKey, onTab, onSelect,
+        WajedVodBrowser(requireNotNull(section), savedFavorites, tab, library, history, favorites, favoriteKey, onTab, onSelect,
             onFavorite, onNotifications, onParental)
         return
     }
@@ -128,27 +129,24 @@ internal fun WajedCatalogBrowser(
     val initialLiveFocus = remember(tab) { if (returnToLiveItems) contentFocus else categoryFocus }
     WajedInitialFocus(initialLiveFocus, remote)
 
-    val favoriteItems = remember(library, favorites) { library.filter { favoriteKey(it) in favorites } }
-    val categories = remember(library, favoriteItems, tab) {
+    val favoriteItems = remember(section, savedFavorites) { section?.favorites(savedFavorites).orEmpty() }
+    val providerCategories = remember(section, library) { section?.categories ?: CategoryOrdering.build(library) }
+    val categories = remember(providerCategories, favoriteItems.size, tab) {
         buildList {
             add(BrowserCategory(ALL, "الجميع", library.size))
             if (tab != "FAVORITES") add(BrowserCategory(FAV, "المفضلة", favoriteItems.size))
-            CategoryOrdering.build(library).forEach { add(BrowserCategory(it.key, it.label, it.count)) }
+            providerCategories.forEach { add(BrowserCategory(it.key, it.label, it.count)) }
         }
     }
     val filtered = remember(library, chosenCategory, query, favoriteItems, playbackPreferences.liveSort, tab) {
         val base = when (chosenCategory) {
             ALL -> library
             FAV -> favoriteItems
-            else -> library.filter { it.categoryKey == chosenCategory }
+            else -> section?.category(chosenCategory) ?: library.filter { it.categoryKey == chosenCategory }
         }
         val trimmed = query.trim()
         val matches = if (trimmed.isEmpty()) base else base.filter { it.title.contains(trimmed, true) || it.category.contains(trimmed, true) }
-        if (tab != "LIVE") matches else when (playbackPreferences.liveSort) {
-            LiveSort.SOURCE -> matches
-            LiveSort.NAME_ASC -> matches.sortedBy { it.title.lowercase(java.util.Locale.ROOT) }
-            LiveSort.NAME_DESC -> matches.sortedByDescending { it.title.lowercase(java.util.Locale.ROOT) }
-        }
+        matches
     }
     var lastFilter by rememberSaveable(tab) { mutableStateOf(chosenCategory + "|" + query) }
     LaunchedEffect(chosenCategory, query) {
@@ -161,7 +159,9 @@ internal fun WajedCatalogBrowser(
     val selected = remember(filtered, selectedKey) {
         selectedKey?.let { key -> filtered.firstOrNull { itemKey(it) == key } }
     }
-    val epgMap = remember(epg) { epg.groupBy { it.channelId } }
+    val epgMap = remember(epg, selected != null) {
+        if (selected == null) emptyMap() else epg.groupBy { it.channelId }
+    }
     val program = selected?.let { item ->
         epgMap[item.epgId].orEmpty().firstOrNull { it.startEpochMs <= now && it.endEpochMs > now }
     }
@@ -183,7 +183,7 @@ internal fun WajedCatalogBrowser(
         chosenCategory = key
     }
     fun switchTab(next: String) {
-        previewSlot.stop()
+        previewSlot.leaveTab()
         selectedKey = null
         onTab(next)
     }
@@ -586,6 +586,7 @@ private enum class VodSort(val label: String) {
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun WajedVodBrowser(
+    section: CatalogueSection, savedFavorites: List<MediaItem>,
     tab: String, sourceLibrary: List<MediaItem>, history: List<WatchHistoryEntry>,
     favorites: Set<String>, favoriteKey: (MediaItem) -> String,
     onTab: (String) -> Unit, onSelect: (MediaItem) -> Unit,
@@ -616,34 +617,31 @@ private fun WajedVodBrowser(
     var sortOpen by remember(tab) { mutableStateOf(false) }
     var actionItem by remember(tab) { mutableStateOf<MediaItem?>(null) }
 
-    val favoriteItems = remember(library, favorites) {
-        library.filter { favoriteKey(it) in favorites }
-    }
+    val favoriteItems = remember(section, savedFavorites) { section.favorites(savedFavorites) }
     // Resume movies from the current visible catalogue, not an old stream URL.
     // Series history contains playable episode entries rather than parent IDs.
     val watched = remember(library, history, movies) {
-        val itemsByKey = library.associateBy(::itemKey)
-        val activeSources = library.map { it.sourceKey }.toSet()
         history.asSequence().sortedByDescending { it.updatedAt }.mapNotNull { entry ->
             val item = entry.item
             if (movies) {
                 if (item.kind == MediaKind.MOVIE &&
                     shouldOfferResume(item.kind, entry.positionMs, entry.durationMs)) {
-                    itemsByKey[itemKey(item)]?.let { entry.copy(item = it) }
+                    section.current(item)?.let { entry.copy(item = it) }
                 } else null
-            } else if (item.kind == MediaKind.EPISODE && item.sourceKey in activeSources &&
+            } else if (item.kind == MediaKind.EPISODE && section.hasSource(item.sourceKey) &&
                 shouldOfferResume(item.kind, entry.positionMs, entry.durationMs)) {
                 entry
             } else null
         }.distinctBy { itemKey(it.item) }.toList()
     }
     val watchedByKey = remember(watched) { watched.associateBy { itemKey(it.item) } }
-    val categories = remember(library, favoriteItems, watched, movies, latest) {
+    val providerCategories = section.categories
+    val categories = remember(section, favoriteItems.size, watched.size, movies, latest) {
         buildList {
             if (!latest) add(BrowserCategory(WATCHED, if (movies) "استئناف المشاهدة" else "شوهدت مؤخرًا", watched.size))
             add(BrowserCategory(ALL, "الجميع", library.size))
             if (!latest) add(BrowserCategory(FAV, "المفضلة", favoriteItems.size))
-            CategoryOrdering.build(library).forEach { add(BrowserCategory(it.key, it.label, it.count)) }
+            providerCategories.forEach { add(BrowserCategory(it.key, it.label, it.count)) }
         }
     }
     val filtered = remember(library, favoriteItems, watched, chosenCategory, query, sort) {
@@ -651,7 +649,7 @@ private fun WajedVodBrowser(
             WATCHED -> watched.map { it.item }
             ALL -> library
             FAV -> favoriteItems
-            else -> library.filter { it.categoryKey == chosenCategory }
+            else -> section.category(chosenCategory)
         }
         val trimmed = query.trim()
         val matching = if (trimmed.isBlank()) base else base.filter {
@@ -682,7 +680,7 @@ private fun WajedVodBrowser(
             if (filtered.isNotEmpty()) gridState.scrollToItem(0)
         }
     }
-    val section = categories.firstOrNull { it.key == chosenCategory }?.name ?: "الجميع"
+    val sectionTitle = categories.firstOrNull { it.key == chosenCategory }?.name ?: "الجميع"
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         BoxWithConstraints(
@@ -740,7 +738,7 @@ private fun WajedVodBrowser(
                                     }
                                 }
                             }
-                            Text("$section  (${filtered.size})", modifier = Modifier.weight(1f).heightIn(max = if (compact) 72.dp else 100.dp)
+                            Text("$sectionTitle  (${filtered.size})", modifier = Modifier.weight(1f).heightIn(max = if (compact) 72.dp else 100.dp)
                                     .verticalScroll(rememberScrollState()).padding(vertical = 4.dp),
                                 color = WajedInk.text, fontWeight = FontWeight.SemiBold,
                                 textAlign = TextAlign.End, fontSize = if (wide) 15.sp else 13.sp,

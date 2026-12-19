@@ -11,7 +11,8 @@ import com.goldeniptv.player.core.backup.GoldenBackupPayload
 import com.goldeniptv.player.core.settings.PlayerPreferences
 import com.goldeniptv.player.data.model.EpgProgram
 import com.goldeniptv.player.data.model.MediaItem
-import com.goldeniptv.player.data.model.MediaRecency
+import com.goldeniptv.player.data.model.CatalogueIndex
+import com.goldeniptv.player.core.settings.LiveSort
 import com.goldeniptv.player.data.model.MediaKind
 import com.goldeniptv.player.data.model.SavedSource
 import com.goldeniptv.player.data.model.UserProfile
@@ -36,7 +37,6 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 import java.security.MessageDigest
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 
  data class GoldenUiState(
     val startupReady: Boolean = false,
@@ -105,7 +105,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
         uiState.value = uiState.value.copy(partialNotice = null)
     }
     private val favoriteMutationMutex = Mutex()
-    private val favoriteKeyCache = ConcurrentHashMap<String, String>()
+    private val favoriteKeyCache = android.util.LruCache<String, String>(2048)
     private val goldenPanelClient = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
@@ -695,14 +695,22 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
     fun favoriteKey(item: MediaItem): String {
         val profileId = uiState.value.activeProfileId
         val cacheKey = "$profileId|${item.sourceKey}|${item.kind}|${item.id}"
-        return favoriteKeyCache.getOrPut(cacheKey) {
+        favoriteKeyCache.get(cacheKey)?.let { return it }
+        return run {
             val raw = if (profileId == "default") {
                 "${item.sourceKey}|${item.kind}|${item.id}"
             } else {
                 "$profileId|${item.sourceKey}|${item.kind}|${item.id}"
             }
-            MessageDigest.getInstance("SHA-256").digest(raw.toByteArray())
-                .joinToString("") { byte -> "%02x".format(byte) }
+            val bytes = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray())
+            val digits = "0123456789abcdef"
+            buildString(bytes.size * 2) {
+                for (byte in bytes) {
+                    val value = byte.toInt() and 255
+                    append(digits[value ushr 4])
+                    append(digits[value and 15])
+                }
+            }.also { favoriteKeyCache.put(cacheKey, it) }
         }
     }
 
@@ -998,25 +1006,20 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
         } else state.items
     }
 
-    fun visibleItems(): List<MediaItem> {
-        val state = uiState.value
-        val all = when (state.activeTab) {
-            "HOME" -> state.items
-            "LIVE" -> state.items.filter { it.kind == MediaKind.LIVE }
-            "MOVIES" -> state.items.filter { it.kind == MediaKind.MOVIE }
-            "SERIES" -> state.items.filter { it.kind == MediaKind.SERIES }
-            "LATEST" -> MediaRecency.newestFirst(state.items.filter {
-                (it.kind == MediaKind.MOVIE || it.kind == MediaKind.SERIES) && it.catalogueTimestampMs > 0L
-            })
-            // Favorites are read directly from Room; never hash/scan the full catalogue here.
-            "FAVORITES" -> state.favoriteItems
-            else -> emptyList()
-        }
-        val visible = applyHiddenCategories(all, state)
+    // Called with an immutable snapshot. Never read Compose state from a worker.
+    internal fun prepareCatalogue(state: GoldenUiState, liveSort: LiveSort): CatalogueIndex {
+        val visible = filterCatalogue(state.items, state)
+        return CatalogueIndex(visible, liveSort != LiveSort.SOURCE, liveSort == LiveSort.NAME_DESC)
+    }
+
+    private fun filterCatalogue(items: List<MediaItem>, state: GoldenUiState): List<MediaItem> {
+        val visible = applyHiddenCategories(items, state)
         return if (state.parentalEnabled && !state.parentalUnlocked) {
             visible.filterNot { isRestrictedCategory(it.category) || isRestrictedCategory(it.title) }
         } else visible
     }
+
+    internal fun visibleFavorites(state: GoldenUiState) = filterCatalogue(state.favoriteItems, state)
 
     fun visibleHistory(): List<WatchHistoryEntry> {
         val state = uiState.value
@@ -1081,9 +1084,9 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
             .take(24)
     }
 
+    private val restrictedTerms = listOf("adult", "xxx", "18+", "18 plus", "porn", "hentai", "erotic", "بالغ", "إباحي")
     private fun isRestrictedCategory(value: String): Boolean {
         val text = value.lowercase()
-        return listOf("adult", "xxx", "18+", "18 plus", "porn", "hentai", "erotic", "بالغ", "إباحي")
-            .any { text.contains(it) }
+        return restrictedTerms.any { text.contains(it) }
     }
 }

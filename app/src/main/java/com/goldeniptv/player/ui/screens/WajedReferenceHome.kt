@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -84,8 +85,12 @@ internal fun WajedReferenceHome(
     var adIndex by remember { mutableIntStateOf(0) }
     var adFocused by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    val tv = remember(context) { context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK) }
+    val tv = WajedRemoteMode()
     val firstFocus = remember { FocusRequester() }
+    val movieFocus = remember { FocusRequester() }
+    val seriesFocus = remember { FocusRequester() }
+    val favoriteFocus = remember { FocusRequester() }
+    val latestFocus = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -101,7 +106,7 @@ internal fun WajedReferenceHome(
             adIndex = (adIndex + 1) % ads.size
         }
     }
-    LaunchedEffect(tv) { if (tv) runCatching { firstFocus.requestFocus() } }
+    WajedInitialFocus(firstFocus, tv)
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF08040E))) {
@@ -109,8 +114,8 @@ internal fun WajedReferenceHome(
             val compact = maxHeight < 440.dp
             val gap = if (compact) 7.dp else 12.dp
             val pad = if (wide) (maxWidth * .034f).coerceIn(12.dp, 42.dp) else 14.dp
-            val headerHeight = if (wide) (maxHeight * .27f).coerceIn(62.dp, 133.dp) else 128.dp
-            val footerHeight = if (wide) (maxHeight * .09f).coerceIn(23.dp, 42.dp) else 35.dp
+            val headerHeight = if (wide) (maxHeight * .23f).coerceIn(60.dp, 116.dp) else 128.dp
+            val footerHeight = if (wide) (maxHeight * .075f).coerceIn(23.dp, 34.dp) else 35.dp
 
             NeonBackdrop(Modifier.matchParentSize())
             if (wide) {
@@ -121,16 +126,16 @@ internal fun WajedReferenceHome(
                         onAccount = { onTab("ACCOUNT") }, onParental = onParental
                     )
                     Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        ReferenceTile("مباشر", Icons.Rounded.LiveTv, Modifier.weight(.22f).fillMaxHeight().focusRequester(firstFocus),
+                        ReferenceTile("مباشر", Icons.Rounded.LiveTv, Modifier.weight(.22f).fillMaxHeight().focusRequester(firstFocus).focusProperties { right = movieFocus },
                             iconSize = if (compact) 56.dp else 82.dp, labelSize = if (compact) 21 else 30, onClick = { onTab("LIVE") })
                         Column(Modifier.weight(.36f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
                             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                                ReferenceTile("أفلام", Icons.Rounded.Movie, Modifier.weight(1f).fillMaxHeight(), if (compact) 36.dp else 54.dp, if (compact) 15 else 22) { onTab("MOVIES") }
-                                ReferenceTile("مسلسلات", Icons.Rounded.Tv, Modifier.weight(1f).fillMaxHeight(), if (compact) 36.dp else 54.dp, if (compact) 15 else 22) { onTab("SERIES") }
+                                ReferenceTile("أفلام", Icons.Rounded.Movie, Modifier.weight(1f).fillMaxHeight().focusRequester(movieFocus).focusProperties { left = firstFocus; right = seriesFocus; down = favoriteFocus }, if (compact) 36.dp else 54.dp, if (compact) 15 else 22) { onTab("MOVIES") }
+                                ReferenceTile("مسلسلات", Icons.Rounded.Tv, Modifier.weight(1f).fillMaxHeight().focusRequester(seriesFocus).focusProperties { left = movieFocus; down = latestFocus }, if (compact) 36.dp else 54.dp, if (compact) 15 else 22) { onTab("SERIES") }
                             }
                             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                                ReferenceTile("المفضلة", Icons.Rounded.FavoriteBorder, Modifier.weight(1f).fillMaxHeight(), if (compact) 36.dp else 54.dp, if (compact) 15 else 22) { onTab("FAVORITES") }
-                                ReferenceTile("أحدث الإضافات", null, Modifier.weight(1f).fillMaxHeight(), if (compact) 36.dp else 54.dp, if (compact) 14 else 20) { onTab("LATEST") }
+                                ReferenceTile("المفضلة", Icons.Rounded.FavoriteBorder, Modifier.weight(1f).fillMaxHeight().focusRequester(favoriteFocus).focusProperties { left = firstFocus; right = latestFocus; up = movieFocus }, if (compact) 36.dp else 54.dp, if (compact) 15 else 22) { onTab("FAVORITES") }
+                                ReferenceTile("أحدث الإضافات", null, Modifier.weight(1f).fillMaxHeight().focusRequester(latestFocus).focusProperties { left = favoriteFocus; up = seriesFocus }, if (compact) 36.dp else 54.dp, if (compact) 14 else 20) { onTab("LATEST") }
                             }
                         }
                         Column(Modifier.weight(.42f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
@@ -232,7 +237,7 @@ private fun ReferenceHeader(
             HeaderAction(Icons.Rounded.Search, "البحث", headerActionSize, onSearch)
             if (onParental != null) HeaderAction(Icons.Rounded.Lock, "الرقابة الأبوية", headerActionSize, onParental)
         }
-        val expiry = state.subscriptionExpiryDate.ifBlank { "غير متاح" }
+        val expiry = state.subscriptionExpiryDate.trim().takeUnless { it.isBlank() || it.equals("null", true) || it == "0" } ?: "غير متاح"
         val expiryModifier = if (portrait) Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp)
             else Modifier.align(Alignment.TopEnd).widthIn(max = if (compact) 240.dp else 330.dp).padding(top = 9.dp)
         var focused by remember { mutableStateOf(false) }
@@ -243,7 +248,7 @@ private fun ReferenceHeader(
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Icon(Icons.Rounded.Star, null, tint = Neon, modifier = Modifier.size(if (compact) 15.dp else 19.dp))
-                    Text("تنتهي صلاحية قائمة التشغيل الحالية:", modifier = Modifier.weight(1f, fill = false), color = NeonMuted, fontSize = if (compact) 10.sp else 13.sp, maxLines = if (portrait) 1 else 2, overflow = TextOverflow.Ellipsis)
+                    Text("انتهاء الاشتراك:", modifier = Modifier.weight(1f, fill = false), color = NeonMuted, fontSize = if (compact) 10.sp else 13.sp, maxLines = if (portrait) 1 else 2, overflow = TextOverflow.Ellipsis)
                     Text(expiry, color = Neon, fontSize = if (compact) 11.sp else 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }

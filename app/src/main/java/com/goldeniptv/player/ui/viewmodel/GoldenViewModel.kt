@@ -905,7 +905,9 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun formatXtreamDate(raw: String): String {
-        val epoch = raw.toLongOrNull() ?: return raw
+        val value = raw.trim()
+        if (value.isBlank() || value.equals("null", true)) return ""
+        val epoch = value.toLongOrNull() ?: return value
         if (epoch <= 0L) return ""
         val millis = if (epoch < 10_000_000_000L) epoch * 1000L else epoch
         return java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault())

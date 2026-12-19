@@ -1,6 +1,13 @@
 package com.goldeniptv.player.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,6 +57,7 @@ import com.goldeniptv.player.data.model.MediaItem
 
 private val SeriesGold = Color(0xFFB52CFF)
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun SeriesScreen(
     series: MediaItem,
@@ -59,14 +67,19 @@ fun SeriesScreen(
     onPlay: (MediaItem) -> Unit
 ) {
     val seasons = remember(episodes) { episodes.map { it.category.ifBlank { "Season 1" } }.distinct().sortedWith(compareBy { it.filter(Char::isDigit).toIntOrNull() ?: Int.MAX_VALUE }) }
-    var selectedSeason by remember(series.id) { mutableStateOf("All") }
+    var selectedSeason by rememberSaveable(series.id) { mutableStateOf("All") }
     val visibleEpisodes = if (selectedSeason == "All") episodes else episodes.filter { it.category.ifBlank { "Season 1" } == selectedSeason }
 
+    val episodeFocus = remember(series.id) { FocusRequester() }
+    val remote = WajedRemoteMode()
+    WajedInitialFocus(episodeFocus, remote && visibleEpisodes.isNotEmpty())
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF100719))) {
+    val compact = maxHeight < 440.dp
     Column(
         Modifier
             .fillMaxSize()
-            .background(Color(0xFF08090D))
-            .padding(horizontal = 18.dp, vertical = 12.dp)
+            .background(Color(0xFF100719))
+            .padding(horizontal = if (compact) 8.dp else 18.dp, vertical = if (compact) 3.dp else 12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
@@ -96,18 +109,18 @@ fun SeriesScreen(
             )
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(if (compact) 3.dp else 12.dp))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
-                .background(Color(0xFF151820))
-                .padding(12.dp),
+                .background(Color(0xFF1B1028))
+                .padding(if (compact) 6.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(width = 82.dp, height = 112.dp)
+                    .size(width = if (compact) 49.dp else 82.dp, height = if (compact) 68.dp else 112.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(Color(0xFF242832)),
                 contentAlignment = Alignment.Center
@@ -137,16 +150,16 @@ fun SeriesScreen(
             }
         }
 
-        Spacer(Modifier.height(15.dp))
+        Spacer(Modifier.height(if (compact) 4.dp else 15.dp))
         Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).focusRestorer().focusGroup(),
             horizontalArrangement = Arrangement.spacedBy(7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             FilterChip(
                 selected = selectedSeason == "All",
                 onClick = { selectedSeason = "All" },
-                label = { Text("All episodes") }
+                label = { Text("جميع الحلقات") }
             )
             seasons.forEach { season ->
                 FilterChip(
@@ -156,13 +169,14 @@ fun SeriesScreen(
                 )
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
 
         when {
             loading -> Text(stringResource(R.string.series_loading), color = MaterialTheme.colorScheme.onSurfaceVariant)
             episodes.isEmpty() -> Text(stringResource(R.string.no_episodes), color = MaterialTheme.colorScheme.onSurfaceVariant)
             visibleEpisodes.isEmpty() -> Text(stringResource(R.string.no_episodes), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            else -> LazyColumn(Modifier.fillMaxWidth().weight(1f).focusRequester(episodeFocus).focusRestorer().focusGroup(),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 8.dp)) {
                 items(visibleEpisodes, key = { "${it.sourceKey}:${it.id}" }) { episode ->
                     var episodeFocused by remember(episode.id, episode.sourceKey) { mutableStateOf(false) }
                     val episodeShape = RoundedCornerShape(13.dp)
@@ -176,11 +190,11 @@ fun SeriesScreen(
                                 color = if (episodeFocused) Color(0xFFF2D6FF) else Color.Transparent,
                                 shape = episodeShape
                             ),
-                        colors = CardDefaults.cardColors(containerColor = if (episodeFocused) Color(0xFF242638) else Color(0xFF171A21)),
+                        colors = CardDefaults.cardColors(containerColor = if (episodeFocused) Color(0xFF63377F) else Color(0xFF1B1028)),
                         shape = episodeShape
                     ) {
                         Row(
-                            Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                            Modifier.padding(horizontal = 10.dp, vertical = if (compact) 5.dp else 11.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
@@ -215,4 +229,5 @@ fun SeriesScreen(
             }
         }
     }
+}
 }

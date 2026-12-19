@@ -1,6 +1,20 @@
 package com.goldeniptv.player.ui.screens
 
 import android.app.Activity
+import android.content.res.Configuration
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.activity.compose.BackHandler
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -24,6 +38,24 @@ import com.goldeniptv.player.ui.viewmodel.GoldenViewModel
 fun GoldenApp(viewModel: GoldenViewModel) {
     val state by viewModel.uiState
     val context = LocalContext.current
+    val view = LocalView.current
+    val configuration = LocalConfiguration.current
+    val tv = context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK) ||
+        (configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION
+    val playing = state.selectedItem != null
+    val immersive = state.connected && (tv || configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
+    // The player owns its own system-bar controller. Restore catalogue policy
+    // after leaving the player; preserve status/navigation bars in portrait.
+    LaunchedEffect(immersive, playing, view) {
+        if (!playing) (context as? Activity)?.window?.let { window ->
+            val controller = WindowInsetsControllerCompat(window, view)
+            if (immersive) {
+                controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.hide(WindowInsetsCompat.Type.systemBars())
+            } else controller.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+    val catalogueState = key(state.activeProfileId, state.connected) { rememberSaveableStateHolder() }
     var showExitDialog by rememberSaveable { mutableStateOf(false) }
     var showLoginForNewProfile by rememberSaveable { mutableStateOf(false) }
     var manualLogin by rememberSaveable { mutableStateOf(false) }
@@ -46,6 +78,8 @@ fun GoldenApp(viewModel: GoldenViewModel) {
         }
     }
 
+    Box(Modifier.fillMaxSize().background(Color(0xFF0D0814))
+        .then(if (playing) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing))) {
     when {
         state.selectedItem != null -> {
             val playingItem = requireNotNull(state.selectedItem)
@@ -117,7 +151,7 @@ fun GoldenApp(viewModel: GoldenViewModel) {
             onToggleParental = viewModel::setParentalEnabled,
             onRestoreBackup = viewModel::restoreBackup
         )
-        state.connected -> HomeScreen(
+        state.connected -> catalogueState.SaveableStateProvider(state.activeTab) { HomeScreen(
             state = state,
             epgPrograms = viewModel.visibleEpgPrograms(),
             visibleItems = viewModel.visibleItems(),
@@ -135,7 +169,7 @@ fun GoldenApp(viewModel: GoldenViewModel) {
             parentalUnlocked = state.parentalUnlocked,
             onUnlockParental = viewModel::unlockParental,
             onLockParental = viewModel::lockParental
-        )
+        ) }
         !showLoginForNewProfile && (
             state.profiles.size > 1 || state.profiles.any {
                 it.username.isNotBlank() && it.password.isNotBlank() && it.activationCode.isNotBlank()
@@ -177,6 +211,8 @@ fun GoldenApp(viewModel: GoldenViewModel) {
             onApproved = viewModel::connectGolden,
             error = state.error
         )
+    }
+
     }
 
     if (showExitDialog) {

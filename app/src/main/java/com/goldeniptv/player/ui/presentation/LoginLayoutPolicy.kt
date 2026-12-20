@@ -28,8 +28,8 @@ internal data class LoginLayoutPolicy(
             val dense = height < 370f
             val panelWidth = if (width < 560f) width else (width * .72f).coerceIn(460f, if (tv) 760f else 660f)
             val inline = panelWidth >= 440f
-            // Includes panel padding, tabs, content rows, action and spacing, using
-            // the taller layout in each size class so both tabs share a brand slot.
+            // Includes panel padding, title/back row, content rows, action and spacing, using
+            // the taller layout in each size class so both entry screens share a brand slot.
             val base = if (dense) 210f else if (compact) 248f else 330f
             val extra = if (inline) 0f else if (dense) 44f else if (compact) 50f else 68f
             val reserved = base + extra

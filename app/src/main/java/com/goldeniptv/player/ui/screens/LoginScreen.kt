@@ -3,7 +3,6 @@ package com.goldeniptv.player.ui.screens
 import android.os.Build
 import android.view.WindowManager
 import android.widget.Toast
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,6 +15,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.VpnKey
@@ -41,8 +41,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -59,7 +57,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.goldeniptv.player.R
 import com.goldeniptv.player.core.enrollment.DeviceEnrollment
 import com.goldeniptv.player.ui.theme.WajedInk
 import com.goldeniptv.player.ui.presentation.LoginLayoutPolicy
@@ -77,12 +74,11 @@ internal class LoginDraft {
 @Composable
 private fun LoginAction(
     text: String, primary: Boolean, modifier: Modifier = Modifier,
-    compact: Boolean = false, icon: ImageVector? = null, tab: Boolean = false, dense: Boolean = false, action: () -> Unit
+    compact: Boolean = false, icon: ImageVector? = null, dense: Boolean = false, action: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(12.dp)
-    val brush = if (primary && tab) Brush.horizontalGradient(listOf(WajedInk.selected, Color(0xFF442052)))
-        else if (primary) Brush.horizontalGradient(listOf(WajedInk.actionViolet, WajedInk.actionMagenta))
+    val brush = if (primary) Brush.horizontalGradient(listOf(WajedInk.actionViolet, WajedInk.actionMagenta))
         else Brush.horizontalGradient(listOf(WajedInk.raised, WajedInk.panel))
     // A directly sized clickable row avoids Material's minimum visual sizing
     // overflowing compact landscape rows while still retaining button semantics.
@@ -91,7 +87,7 @@ private fun LoginAction(
             .onFocusChanged { focused = it.isFocused }
             .clip(shape).background(brush)
             .border(if (focused) 2.dp else 1.dp, if (focused) WajedInk.focus else
-                if (primary && tab) WajedInk.magenta else WajedInk.line.copy(alpha = .65f), shape)
+                WajedInk.line.copy(alpha = .65f), shape)
             .clickable(role = Role.Button, onClick = action)
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -101,7 +97,7 @@ private fun LoginAction(
             Icon(icon, null, Modifier.size(if (compact) 16.dp else 20.dp), tint = WajedInk.text)
             Spacer(Modifier.width(5.dp))
         }
-        Text(text, color = if (primary || !tab) WajedInk.text else WajedInk.muted,
+        Text(text, color = WajedInk.text,
             fontSize = if (compact) 13.sp else 17.sp, fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
             lineHeight = if (compact) 18.sp else 23.sp)
@@ -111,7 +107,7 @@ private fun LoginAction(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LoginScreen(
-    draft: LoginDraft, manual: Boolean, onMode: (Boolean) -> Unit, status: String, checkCode: String,
+    draft: LoginDraft, manual: Boolean, onBack: () -> Unit, status: String, checkCode: String,
     error: String?, onSaved: () -> Unit, onConnectGolden: (String, String, String) -> Unit
 ) {
     val context = LocalContext.current
@@ -120,7 +116,7 @@ internal fun LoginScreen(
     val keyboardController = LocalSoftwareKeyboardController.current
     val tv = WajedRemoteMode()
     // Initial focus is a one-shot entry decision. IME/input-mode changes must not
-    // request focus back to the tab while a user is typing.
+    // request focus back to the initial control while a user is typing.
     val initialRemoteFocus = remember { tv }
     val firstFocus = remember { FocusRequester() }
     val loginScrollState = rememberScrollState()
@@ -175,9 +171,6 @@ internal fun LoginScreen(
             val layout = LoginLayoutPolicy.forViewport(maxWidth.value, viewportHeight, manual, keyboardOpen, tv)
             val compact = layout.compact
             val dense = layout.dense
-            Image(painterResource(R.drawable.wajed_gulf_login_background), null,
-                Modifier.matchParentSize(), contentScale = ContentScale.Crop,
-                alignment = Alignment.BottomCenter)
             val form: @Composable (Modifier) -> Unit = { formModifier ->
                 Surface(
                     modifier = formModifier,
@@ -191,19 +184,6 @@ internal fun LoginScreen(
                         verticalArrangement = Arrangement.spacedBy(if (dense) 6.dp else if (compact) 8.dp else 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Row(Modifier.fillMaxWidth().background(WajedInk.canvas.copy(alpha = .6f), RoundedCornerShape(12.dp)),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            LoginAction("تفعيل عن بُعد", !manual,
-                                Modifier.weight(1f).then(if (!manual) Modifier.focusRequester(firstFocus) else Modifier),
-                                compact, tab = true, dense = dense) {
-                                if (manual) { focus.clearFocus(force = true); keyboardController?.hide() }; local = null; reveal = false; onMode(false)
-                            }
-                            LoginAction("دخول يدوي", manual,
-                                Modifier.weight(1f).then(if (manual) Modifier.focusRequester(firstFocus) else Modifier),
-                                compact, tab = true, dense = dense) {
-                                if (!manual && !tv) focus.clearFocus(); local = null; onMode(true)
-                            }
-                        }
                         if (manual) {
                             // FlowRow retains the same two field compositions when
                             // the IME changes height; width alone controls wrapping.
@@ -236,7 +216,7 @@ internal fun LoginScreen(
                                 dismissedError = false; submit()
                             }
                         } else {
-                            RemoteAddressCard(code, compact, dense) {
+                            RemoteAddressCard(code, compact, dense, firstFocus) {
                                 clipboard.setText(AnnotatedString(code))
                                 Toast.makeText(context, "تم النسخ", Toast.LENGTH_SHORT).show()
                             }
@@ -288,6 +268,22 @@ internal fun LoginScreen(
                     }
                 }
                 Spacer(Modifier.height(if (layout.showBrand) 7.dp else 0.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    val backWidth = if (compact) 72.dp else 100.dp
+                    LoginAction("رجوع", false, Modifier.width(backWidth).then(if (manual) Modifier.focusRequester(firstFocus) else Modifier), compact,
+                        icon = Icons.Rounded.ArrowBack, dense = dense) {
+                        focus.clearFocus(force = true)
+                        keyboardController?.hide()
+                        onBack()
+                    }
+                    Text(if (manual) "دخول يدوي" else "تفعيل عن بُعد",
+                        modifier = Modifier.weight(1f), textAlign = TextAlign.Center,
+                        color = WajedInk.text, fontWeight = FontWeight.Bold,
+                        fontSize = if (compact) 18.sp else 25.sp, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.width(backWidth))
+                }
+                Spacer(Modifier.height(if (dense) 4.dp else 6.dp))
                 form(Modifier.fillMaxWidth())
             }
         }
@@ -295,7 +291,7 @@ internal fun LoginScreen(
 }
 
 @Composable
-private fun RemoteAddressCard(value: String, compact: Boolean, dense: Boolean, onCopy: () -> Unit) {
+private fun RemoteAddressCard(value: String, compact: Boolean, dense: Boolean, copyFocus: FocusRequester, onCopy: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
     Column(Modifier.fillMaxWidth()
         .background(WajedInk.raised.copy(alpha = .43f), shape)
@@ -317,7 +313,7 @@ private fun RemoteAddressCard(value: String, compact: Boolean, dense: Boolean, o
                         overflow = TextOverflow.Ellipsis)
                 }
             }
-            LoginAction("نسخ", false, Modifier.width(if (compact) 76.dp else 104.dp),
+            LoginAction("نسخ", false, Modifier.width(if (compact) 76.dp else 104.dp).focusRequester(copyFocus),
                 compact, Icons.Rounded.ContentCopy, dense = dense, action = onCopy)
         }
     }

@@ -1,6 +1,13 @@
 package com.goldeniptv.player.ui.screens
 
 import com.goldeniptv.player.ui.theme.WajedInk
+import com.goldeniptv.player.ui.presentation.LoginRoute
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import com.goldeniptv.player.ui.presentation.EntryLoading
 import com.goldeniptv.player.ui.presentation.entryLoading
 
@@ -70,7 +77,16 @@ fun GoldenApp(viewModel: GoldenViewModel) {
     val playing = state.selectedItem != null
     val entry = entryLoading(state.startupReady, state.connected, state.isLoading)
     val startupLoading = entry != EntryLoading.NONE
-    val immersive = (state.connected || startupLoading) &&
+    val catalogueState = key(state.activeProfileId, state.connected) { rememberSaveableStateHolder() }
+    var showExitDialog by rememberSaveable { mutableStateOf(false) }
+    var showLoginForNewProfile by rememberSaveable { mutableStateOf(false) }
+    var loginRoute by rememberSaveable { mutableStateOf(LoginRoute.CHOICE) }
+    val loginDraft = remember(state.activeProfileId) { LoginDraft() }
+    val picking = !showLoginForNewProfile && (state.profiles.size > 1 || state.profiles.any {
+        it.username.isNotBlank() && it.password.isNotBlank() && it.activationCode.isNotBlank()
+    })
+    val loginVisible = !state.connected && !startupLoading && !picking
+    val immersive = (state.connected || startupLoading || loginVisible) &&
         (tv || configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
     // The player owns its own system-bar controller. Restore catalogue policy
     // after leaving the player; preserve status/navigation bars in portrait.
@@ -83,16 +99,8 @@ fun GoldenApp(viewModel: GoldenViewModel) {
             } else controller.show(WindowInsetsCompat.Type.systemBars())
         }
     }
-    val catalogueState = key(state.activeProfileId, state.connected) { rememberSaveableStateHolder() }
-    var showExitDialog by rememberSaveable { mutableStateOf(false) }
-    var showLoginForNewProfile by rememberSaveable { mutableStateOf(false) }
-    var manualLogin by rememberSaveable { mutableStateOf(false) }
-    val loginDraft = remember(state.activeProfileId) { LoginDraft() }
-    val picking = !showLoginForNewProfile && (state.profiles.size > 1 || state.profiles.any {
-        it.username.isNotBlank() && it.password.isNotBlank() && it.activationCode.isNotBlank()
-    })
     val owner = LocalLifecycleOwner.current
-    val watching = state.startupReady && if (state.connected) state.remoteSession else !manualLogin && !picking
+    val watching = loginRoute.shouldWatchPairing(state.startupReady, state.connected, state.remoteSession, picking)
     var pairingStatus by remember { mutableStateOf("جارٍ الاتصال باللوحة…") }
     var pairingCheck by remember { mutableStateOf("") }
     LaunchedEffect(owner, watching, state.activeProfileId) {
@@ -134,13 +142,16 @@ fun GoldenApp(viewModel: GoldenViewModel) {
         }
     }
     LaunchedEffect(state.connected) {
-        if (state.connected) { loginDraft.clear(); showLoginForNewProfile = false; manualLogin = false }
+        if (state.connected) { loginDraft.clear(); showLoginForNewProfile = false; loginRoute = LoginRoute.CHOICE }
     }
 
     // When a newly created/selected profile is on the credential screen,
     // Android Back must return to the profile chooser instead of trapping the user.
-    BackHandler(enabled = !state.connected && !state.isLoading && (showLoginForNewProfile || manualLogin)) {
-        if (manualLogin) manualLogin = false else showLoginForNewProfile = false
+    BackHandler(enabled = !state.connected && !state.isLoading && (showLoginForNewProfile || loginRoute != LoginRoute.CHOICE)) {
+        if (loginRoute != LoginRoute.CHOICE) {
+            loginRoute = LoginRoute.CHOICE
+            viewModel.clearLoginError()
+        } else showLoginForNewProfile = false
     }
 
     BackHandler(enabled = state.connected) {
@@ -174,11 +185,15 @@ fun GoldenApp(viewModel: GoldenViewModel) {
     CompositionLocalProvider(LocalLivePlayerHandoff provides liveHandoff) {
     // The login screen owns IME accommodation. safeDrawing also contains IME,
     // which can retain keyboard insets during a tab switch and crush the remote form.
-    val loginVisible = !state.connected && !startupLoading && !picking
     val drawingInsets = if (loginVisible) WindowInsets.systemBars.union(WindowInsets.displayCutout)
         else WindowInsets.safeDrawing
-    Box(Modifier.fillMaxSize().background(if (!state.connected || startupLoading) wajedPremiumBrush() else wajedStageBrush())
-        .then(if (playing || immersive) Modifier else Modifier.windowInsetsPadding(drawingInsets))) {
+    Box(Modifier.fillMaxSize().background(if (!state.connected || startupLoading) wajedPremiumBrush() else wajedStageBrush())) {
+        // Keep the artwork outside the safe-area container so it reaches every edge.
+        if (loginVisible) Image(painterResource(R.drawable.wajed_gulf_login_background), null,
+            Modifier.matchParentSize(), contentScale = ContentScale.Crop, alignment = Alignment.BottomCenter)
+        Box(Modifier.fillMaxSize().then(
+            if (loginVisible || (!playing && !immersive)) Modifier.windowInsetsPadding(drawingInsets) else Modifier
+        )) {
     when {
         startupLoading -> WajedStartupScreen(
             message = state.loadingMessage,
@@ -342,6 +357,7 @@ fun GoldenApp(viewModel: GoldenViewModel) {
                 if (selected != null) {
                     if (selected.username.isBlank() || selected.password.isBlank() || selected.activationCode.isBlank()) {
                         viewModel.selectProfile(id)
+                        loginRoute = LoginRoute.CHOICE
                         showLoginForNewProfile = true
                     } else {
                         showLoginForNewProfile = false
@@ -351,24 +367,40 @@ fun GoldenApp(viewModel: GoldenViewModel) {
             },
             onAdd = { name, avatarId ->
                 viewModel.createAndActivateProfile(name, avatarId)
+                loginRoute = LoginRoute.CHOICE
                 showLoginForNewProfile = true
             },
             onUpdateAvatar = viewModel::updateProfileAvatar
         )
-        else -> LoginScreen(
-            draft = loginDraft,
-            manual = manualLogin,
-            onMode = { manualLogin = it; viewModel.clearLoginError() },
-            status = pairingStatus,
-            checkCode = pairingCheck,
-            error = state.error,
-            onSaved = { viewModel.reopenDelivery() },
-            onConnectGolden = viewModel::connectGolden
-        )
+        else -> Crossfade(targetState = loginRoute, animationSpec = tween(140), label = "login-entry") { route ->
+            if (route == LoginRoute.CHOICE) {
+                LoginChoiceScreen(error = state.error, onDismissError = viewModel::clearLoginError, onChoose = { if (loginRoute == route) {
+                    viewModel.clearLoginError()
+                    loginRoute = it
+                } })
+            } else {
+                LoginScreen(
+                    draft = loginDraft,
+                    manual = route == LoginRoute.MANUAL,
+                    onBack = { if (loginRoute == route) {
+                        loginRoute = LoginRoute.CHOICE
+                        viewModel.clearLoginError()
+                    } },
+                    status = pairingStatus,
+                    checkCode = pairingCheck,
+                    error = state.error,
+                    onSaved = { if (loginRoute == route) viewModel.reopenDelivery() },
+                    onConnectGolden = { name, password, activation ->
+                        if (loginRoute == route) viewModel.connectGolden(name, password, activation)
+                    }
+                )
+            }
+        }
     }
 
     }
 
+    }
     } // Live player handoff provider
 
     if (showExitDialog) {

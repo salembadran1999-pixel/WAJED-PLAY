@@ -168,7 +168,7 @@ fun GoldenApp(viewModel: GoldenViewModel) {
     val liveHandoff = remember(state.activeProfileId, state.connected) { LivePlayerHandoff() }
     DisposableEffect(liveHandoff) { onDispose { liveHandoff.clear() } }
     CompositionLocalProvider(LocalLivePlayerHandoff provides liveHandoff) {
-    Box(Modifier.fillMaxSize().background(wajedStageBrush())
+    Box(Modifier.fillMaxSize().background(if (!state.connected || startupLoading) wajedPremiumBrush() else wajedStageBrush())
         .then(if (playing || immersive) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing))) {
     when {
         startupLoading -> WajedStartupScreen(

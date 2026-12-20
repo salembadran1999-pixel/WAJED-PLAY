@@ -118,12 +118,12 @@ internal fun WajedReferenceHome(
             val short = wide && maxHeight < 365.dp
             val gap = if (short) 6.dp else if (compact) 9.dp else 14.dp
             val pad = if (wide) (maxWidth * .026f).coerceIn(12.dp, 38.dp) else 14.dp
-            val headerHeight = if (wide) (maxHeight * .23f).coerceIn(72.dp, 116.dp) else 132.dp
+            val headerHeight = if (wide) (maxHeight * .17f).coerceIn(64.dp, 96.dp) else 142.dp
             val footerHeight = if (wide) (maxHeight * .075f).coerceIn(23.dp, 34.dp) else 35.dp
 
             HomeBackdrop(Modifier.matchParentSize())
             if (wide) {
-                Column(Modifier.fillMaxSize().padding(horizontal = pad, vertical = 3.dp)) {
+                Column(Modifier.fillMaxSize().padding(horizontal = pad, vertical = if (short) 5.dp else 8.dp)) {
                     ReferenceHeader(
                         state, compact, Modifier.fillMaxWidth().height(headerHeight),
                         onSearch = { searchOpen = true }, onNotifications = onNotifications,
@@ -131,7 +131,7 @@ internal fun WajedReferenceHome(
                     )
                     Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
                         ReferenceTile("مباشر", Icons.Rounded.LiveTv, Modifier.weight(.22f).fillMaxHeight().focusRequester(firstFocus).focusProperties { right = movieFocus },
-                            iconSize = if (compact) 69.dp else 96.dp, labelSize = if (compact) 21 else 30, onClick = { onTab("LIVE") })
+                            iconSize = if (short) 52.dp else if (compact) 69.dp else 96.dp, labelSize = if (compact) 21 else 30, onClick = { onTab("LIVE") })
                         Column(Modifier.weight(.36f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
                             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                                 ReferenceTile("أفلام", Icons.Rounded.Movie, Modifier.weight(1f).fillMaxHeight().focusRequester(movieFocus).focusProperties { left = firstFocus; right = seriesFocus; down = favoriteFocus }, if (short) 32.dp else if (compact) 45.dp else 65.dp, if (compact) 15 else 22) { onTab("MOVIES") }
@@ -216,21 +216,14 @@ private fun ReferenceHeader(
     onParental: (() -> Unit)?,
     portrait: Boolean = false
 ) {
-    val logoSize = if (compact) 46.dp else 66.dp
     val headerActionSize = if (portrait) 36.dp else if (compact) 42.dp else 46.dp
     Box(modifier, contentAlignment = Alignment.Center) {
-        Column(Modifier.align(if (portrait) Alignment.TopCenter else Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(logoSize).padding(3.dp), contentAlignment = Alignment.Center) {
-                Image(painterResource(R.drawable.wajed_brand_mark), "WAJED PLAY", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("WAJED", color = HomeText, fontSize = if (compact) 16.sp else 24.sp,
-                    fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1)
-                Text("PLAY", color = WajedInk.amber, fontSize = if (compact) 16.sp else 24.sp,
-                    fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1)
-            }
-        }
-        Row(Modifier.align(Alignment.TopStart).padding(top = if (portrait) 1.dp else 6.dp), verticalAlignment = Alignment.CenterVertically,
+        WajedBrandLockup(
+            compact = compact || portrait,
+            modifier = Modifier.align(if (portrait) Alignment.TopCenter else Alignment.Center)
+                .padding(top = if (portrait) 49.dp else 0.dp)
+        )
+        Row(Modifier.align(if (portrait) Alignment.TopStart else Alignment.CenterStart).padding(top = if (portrait) 1.dp else 0.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (portrait) 3.dp else 7.dp)) {
             HeaderAction(Icons.Rounded.NotificationsNone, "الإشعارات", headerActionSize, onNotifications)
             HeaderAction(Icons.Rounded.Search, "البحث", headerActionSize, onSearch)
@@ -238,17 +231,17 @@ private fun ReferenceHeader(
         }
         val expiry = state.subscriptionExpiryDate.trim().takeUnless { it.isBlank() || it.equals("null", true) || it == "0" } ?: "غير متاح"
         val expiryModifier = if (portrait) Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp)
-            else Modifier.align(Alignment.TopEnd).widthIn(max = if (compact) 240.dp else 330.dp).padding(top = 9.dp)
+            else Modifier.align(Alignment.CenterEnd).widthIn(max = if (compact) 175.dp else 280.dp)
         var focused by remember { mutableStateOf(false) }
         TextButton(onClick = onAccount,
             modifier = expiryModifier.onFocusChanged { focused = it.isFocused }
-                .border(if (focused) 2.dp else 0.dp, if (focused) HomeText else Color.Transparent, RoundedCornerShape(9.dp)),
+                .border(if (focused) 2.dp else 0.dp, if (focused) WajedInk.focus else Color.Transparent, RoundedCornerShape(9.dp)),
             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)) {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Icon(Icons.Rounded.Star, null, tint = HomeAccent, modifier = Modifier.size(if (compact) 15.dp else 19.dp))
                     Text("ينتهي الاشتراك", modifier = Modifier.weight(1f, fill = false), color = HomeMuted, fontSize = if (compact) 11.sp else 13.sp, maxLines = if (portrait) 1 else 2, overflow = TextOverflow.Ellipsis)
-                    Text(expiry, color = HomeAccent, fontSize = if (compact) 11.sp else 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(expiry, color = WajedInk.amber, fontSize = if (compact) 11.sp else 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -271,7 +264,7 @@ private fun ReferenceTile(
     iconSize: Dp, labelSize: Int, control: Boolean = false, onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
-    val radius = if (control) 14.dp else 19.dp
+    val radius = if (control) 12.dp else 16.dp
     val live = icon == Icons.Rounded.LiveTv
     val accent = when {
         focused || live -> WajedInk.focus
@@ -295,21 +288,23 @@ private fun ReferenceTile(
             if (live) {
                 Canvas(Modifier.matchParentSize()) {
                     val origin = Offset(size.width * .12f, size.height * .92f)
-                    drawRect(Brush.linearGradient(listOf(Color(0xFF554580), Color(0xFF2A264A))))
+                    drawRect(Brush.linearGradient(listOf(
+                        if (focused) Color(0xFF612C72) else Color(0xFF402052),
+                        Color(0xFF241034), Color(0xFF1B0A2B))))
                     for (n in 1..3) drawCircle(
-                        color = Color.White.copy(alpha = .069f), center = origin,
+                        color = WajedInk.violet.copy(alpha = .10f), center = origin,
                         radius = size.minDimension * (.36f + n * .12f),
                         style = Stroke(width = 1.dp.toPx())
                     )
                 }
             } else if (!control) {
                 Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-                    listOf(accent.copy(alpha = .06f), Color.Transparent))))
+                    listOf(accent.copy(alpha = .105f), Color.Transparent))))
             }
             Column(Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = if (control) 2.dp else 5.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 Box(Modifier.size(iconSize).then(
-                    if (control) Modifier else Modifier.background(accent.copy(alpha = .115f),
+                    if (control) Modifier else Modifier.background(accent.copy(alpha = if (focused) .22f else .14f),
                         RoundedCornerShape(iconSize * .32f))
                 ), contentAlignment = Alignment.Center) {
                     Icon(icon ?: Icons.Rounded.NewReleases, null,
@@ -330,7 +325,7 @@ private fun ReferenceAd(ads: List<GoldenAd>, index: Int, onFocus: (Boolean) -> U
     val ad = ads.getOrNull(index)
     val context = LocalContext.current
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(21.dp)
+    val shape = RoundedCornerShape(16.dp)
     Card(
         onClick = {
             val url = ad?.targetUrl.orEmpty()
@@ -344,14 +339,13 @@ private fun ReferenceAd(ads: List<GoldenAd>, index: Int, onFocus: (Boolean) -> U
         colors = CardDefaults.cardColors(containerColor = WajedInk.panel, disabledContainerColor = WajedInk.panel),
         border = BorderStroke(if (focused) 3.dp else 1.dp, wajedDepthRim(focused))
     ) {
-        Box(Modifier.fillMaxSize().wajedBevel(21.dp, focused), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().wajedBevel(16.dp, focused), contentAlignment = Alignment.Center) {
             if (ad != null) {
                 AsyncImage(model = ad.imageUrl, contentDescription = ad.title.ifBlank { "إعلان" },
                     modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
             } else {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Image(painterResource(R.drawable.wajed_brand_mark), null, Modifier.size(42.dp), contentScale = ContentScale.Fit)
-                    Text("WAJED PLAY", color = HomeText, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    WajedBrandLockup(compact = true)
                 }
             }
             if (ad != null) Text("إعلان", color = HomeText, fontWeight = FontWeight.Medium, fontSize = 10.sp,

@@ -67,11 +67,12 @@ internal class LoginDraft {
 @Composable
 private fun LoginAction(
     text: String, primary: Boolean, modifier: Modifier = Modifier,
-    compact: Boolean = false, icon: ImageVector? = null, action: () -> Unit
+    compact: Boolean = false, icon: ImageVector? = null, tab: Boolean = false, action: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(12.dp)
-    val brush = if (primary) Brush.horizontalGradient(listOf(WajedInk.actionViolet, WajedInk.actionMagenta))
+    val brush = if (primary && tab) Brush.horizontalGradient(listOf(WajedInk.selected, Color(0xFF442052)))
+        else if (primary) Brush.horizontalGradient(listOf(WajedInk.actionViolet, WajedInk.actionMagenta))
         else Brush.horizontalGradient(listOf(WajedInk.raised, WajedInk.panel))
     Button(
         onClick = action, shape = shape,
@@ -120,18 +121,18 @@ internal fun LoginScreen(
     }
     WajedInitialFocus(firstFocus, tv)
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        BoxWithConstraints(Modifier.fillMaxSize().background(wajedPremiumBrush()).imePadding(),
+        BoxWithConstraints(Modifier.fillMaxSize().imePadding(),
             contentAlignment = Alignment.Center) {
             val compact = maxHeight < 440.dp
-            val cramped = maxHeight < 245.dp
+            val cramped = maxHeight < 260.dp
             val wide = maxWidth >= 580.dp
             val showQr = tv && wide && maxHeight >= 560.dp
             Column(
-                Modifier.widthIn(max = if (wide) 510.dp else 460.dp).fillMaxWidth()
+                Modifier.widthIn(max = if (wide) 520.dp else 420.dp).fillMaxWidth()
                     .fillMaxHeight().padding(horizontal = if (compact) 10.dp else 20.dp,
-                        vertical = if (compact) 5.dp else 16.dp),
+                        vertical = if (compact) 6.dp else 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 14.dp, Alignment.CenterVertically)
+                verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 16.dp, Alignment.CenterVertically)
             ) {
                 if (!cramped) WajedBrandLockup(compact)
                 Surface(
@@ -145,12 +146,12 @@ internal fun LoginScreen(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             LoginAction("تفعيل عن بُعد", !manual,
                                 Modifier.weight(1f).then(if (!manual) Modifier.focusRequester(firstFocus) else Modifier),
-                                compact) {
+                                compact, tab = true) {
                                 if (!tv) focus.clearFocus(); local = null; reveal = false; onMode(false)
                             }
                             LoginAction("دخول يدوي", manual,
                                 Modifier.weight(1f).then(if (manual) Modifier.focusRequester(firstFocus) else Modifier),
-                                compact) {
+                                compact, tab = true) {
                                 if (!tv) focus.clearFocus(); local = null; onMode(true)
                             }
                         }
@@ -191,7 +192,10 @@ internal fun LoginScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween) {
                                         Text("رمز المطابقة", color = WajedInk.muted, fontSize = if (compact) 12.sp else 15.sp)
                                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                            Text(checkCode.ifBlank { "—" }, color = WajedInk.amber, fontWeight = FontWeight.SemiBold)
+                                            Text(checkCode.ifBlank { "—" }, color = WajedInk.amber,
+                                                fontWeight = FontWeight.SemiBold, fontSize = if (compact) 14.sp else 17.sp,
+                                                modifier = Modifier.background(WajedInk.canvas, RoundedCornerShape(7.dp))
+                                                    .padding(horizontal = 9.dp, vertical = 3.dp))
                                         }
                                     }
                                     if (error == null) {
@@ -256,7 +260,9 @@ private fun LoginField(
                     if (value.isNotEmpty()) Text(title, color = WajedInk.muted, fontSize = 10.sp, lineHeight = 12.sp)
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
                         if (value.isEmpty()) Text(title, color = WajedInk.muted, fontSize = if (compact) 14.sp else 16.sp)
-                        inner()
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) { inner() }
+                        }
                     }
                 }
                 trailing?.invoke()

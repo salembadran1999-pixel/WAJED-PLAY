@@ -36,7 +36,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-private val premiumBrush = Brush.verticalGradient(listOf(Color(0xFF1D082F), Color(0xFF13051F), Color(0xFF230735)))
+private val premiumBrush = Brush.verticalGradient(listOf(Color(0xFF230D36), Color(0xFF14071F), Color(0xFF190A27)))
 internal fun wajedPremiumBrush(): Brush = premiumBrush
 
 /** The supplied WAJED artwork is kept separate from controls, never a screenshot. */
@@ -46,10 +46,10 @@ internal fun WajedBrandLockup(compact: Boolean, modifier: Modifier = Modifier) {
         Row(modifier, verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 9.dp)) {
             Image(painterResource(R.drawable.wajed_brand_mark), null,
-                Modifier.size(width = if (compact) 62.dp else 108.dp, height = if (compact) 38.dp else 67.dp),
+                Modifier.size(width = if (compact) 73.dp else 105.dp, height = if (compact) 46.dp else 66.dp),
                 contentScale = ContentScale.Fit)
             Image(painterResource(R.drawable.wajed_wordmark), "WAJED PLAY",
-                Modifier.width(if (compact) 144.dp else 234.dp).aspectRatio(4.8f), contentScale = ContentScale.Fit)
+                Modifier.width(if (compact) 151.dp else 212.dp).aspectRatio(4.8f), contentScale = ContentScale.Fit)
         }
     }
 }
@@ -58,7 +58,7 @@ internal fun WajedBrandLockup(compact: Boolean, modifier: Modifier = Modifier) {
 @Composable
 internal fun WajedStartupScreen(message: String?, starting: Boolean = false,
     contentLoading: Boolean = true) {
-    BoxWithConstraints(Modifier.fillMaxSize().background(wajedPremiumBrush()), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val compact = maxHeight < 420.dp
         val title = when {
             starting -> "جارٍ تشغيل التطبيق…"
@@ -71,9 +71,9 @@ internal fun WajedStartupScreen(message: String?, starting: Boolean = false,
         if (starting) {
             Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(if (compact) 9.dp else 18.dp)) {
-                WajedOrbit(Modifier.size(if (compact) 102.dp else 178.dp))
+                WajedOrbit(Modifier.size(if (compact) 112.dp else 166.dp))
                 Image(painterResource(R.drawable.wajed_wordmark), "WAJED PLAY",
-                    Modifier.width(if (compact) 190.dp else 300.dp).aspectRatio(4.8f), contentScale = ContentScale.Fit)
+                    Modifier.width(if (compact) 205.dp else 286.dp).aspectRatio(4.8f), contentScale = ContentScale.Fit)
                 Text(title, color = WajedInk.text, fontSize = if (compact) 16.sp else 21.sp,
                     fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
             }
@@ -126,6 +126,6 @@ private fun WajedOrbit(modifier: Modifier) {
                 Offset(center.x + outer * cos(radians), center.y + outer * sin(radians)))
         }
         Image(painterResource(R.drawable.wajed_brand_mark), null,
-            Modifier.fillMaxSize(.52f), contentScale = ContentScale.Fit)
+            Modifier.fillMaxSize(.62f), contentScale = ContentScale.Fit)
     }
 }

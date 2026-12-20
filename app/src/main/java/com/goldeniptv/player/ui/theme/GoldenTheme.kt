@@ -13,18 +13,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 internal object WajedInk {
-    val canvas = Color(0xFF0D111D)
-    val panel = Color(0xFF191F30)
-    val raised = Color(0xFF242B40)
-    val line = Color(0xFF394158)
+    val canvas = Color(0xFF14071F)
+    val panel = Color(0xFF21102F)
+    val raised = Color(0xFF30183F)
+    val line = Color(0xFF65427B)
     val text = Color(0xFFF3F4FC)
-    val muted = Color(0xFFB7BED2)
-    val violet = Color(0xFFC1ADFF)
-    val amber = Color(0xFFFFBC81)
-    val focus = Color(0xFFFFCD96)
-    val selected = Color(0xFF342E51)
-    val focusPanel = Color(0xFF423961)
-    val onAccent = Color(0xFF161329)
+    val muted = Color(0xFFCFB8DA)
+    val violet = Color(0xFFE4A9FF)
+    val actionViolet = Color(0xFF7808C8)
+    val actionMagenta = Color(0xFFB000AD)
+    val magenta = Color(0xFFF000CF)
+    val amber = Color(0xFFFFC54D)
+    val focus = Color(0xFFFFD76B)
+    val selected = Color(0xFF482453)
+    val focusPanel = Color(0xFF583268)
+    val onAccent = Color(0xFF1B0925)
 }
 
 private val palette = darkColorScheme(

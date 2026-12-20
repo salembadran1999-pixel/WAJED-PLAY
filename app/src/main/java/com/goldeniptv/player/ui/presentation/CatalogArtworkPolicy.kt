@@ -145,7 +145,7 @@ internal object CatalogArtworkPolicy {
         PackageBrand.ALFAJER to "alfajer|alfajertv|fajer tv|al fajer tv|al fajr tv|al fajer|al fajr|الفجر|تلفزيون الفجر",
         PackageBrand.ALMAJD to "almajed|almajd|al majd|al majed|المجد",
         PackageBrand.ZINA to "zina tv|zina|زينا",
-        PackageBrand.ONC to "onc|on c|اون سي",
+        PackageBrand.ONC to "onc|on c|on cinema|اون سي",
         PackageBrand.BABYTV to "baby tv|babytv|بيبي تي في",
         PackageBrand.FORJA to "forja tv|forja|فورجا|فرجه",
         PackageBrand.POWER_CINEMA to "power cinema|باور سينما",
@@ -247,6 +247,23 @@ internal object CatalogArtworkPolicy {
             words.dropLast(1).joinToString(" ").take(12 - last.length).trimEnd() + " " + last
         } else label.take(13).trimEnd()
     }
+
+    /** Only named networks/collections qualify for representative provider artwork.
+     * Generic education, religion, children or documentary groups have no single official brand.
+     */
+    fun providerArtworkKey(label: String): String? {
+        val value = " ${normalize(label)} "
+        if (listOf("box office", "boxoffice", "بوكس اوفيس").any { " ${normalize(it)} " in value })
+            return "BOX_OFFICE"
+        return when (val brand = channelBrand(label, "")) {
+            PackageBrand.ONC, PackageBrand.FORJA, PackageBrand.POWER_CINEMA,
+            PackageBrand.ZINA -> brand.name
+            else -> null
+        }
+    }
+
+    fun representativeLogo(expectedKey: String, title: String, logo: String, poster: String): String? =
+        if (providerArtworkKey(title) == expectedKey) logoCandidates(logo, poster).firstOrNull() else null
 
     enum class CategoryKind { ALL, FAVORITE, RECENT, SPORT, NEWS, QURAN, KIDS, MOVIE, SERIES, MUSIC, DOCUMENTARY, EDUCATION, ISLAMIC, CHRISTIAN, GENERAL }
     fun categoryKind(label: String): CategoryKind {

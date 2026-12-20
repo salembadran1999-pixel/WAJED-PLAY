@@ -1,6 +1,8 @@
 package com.goldeniptv.player.ui.screens
 
 import com.goldeniptv.player.ui.theme.WajedInk
+import com.goldeniptv.player.ui.presentation.EntryLoading
+import com.goldeniptv.player.ui.presentation.entryLoading
 
 import android.app.Activity
 import android.content.res.Configuration
@@ -63,7 +65,8 @@ fun GoldenApp(viewModel: GoldenViewModel) {
     val tv = context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK) ||
         (configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION
     val playing = state.selectedItem != null
-    val startupLoading = !state.startupReady || (!state.connected && state.isLoading)
+    val entry = entryLoading(state.startupReady, state.connected, state.isLoading)
+    val startupLoading = entry != EntryLoading.NONE
     val immersive = (state.connected || startupLoading) &&
         (tv || configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
     // The player owns its own system-bar controller. Restore catalogue policy
@@ -81,6 +84,7 @@ fun GoldenApp(viewModel: GoldenViewModel) {
     var showExitDialog by rememberSaveable { mutableStateOf(false) }
     var showLoginForNewProfile by rememberSaveable { mutableStateOf(false) }
     var manualLogin by rememberSaveable { mutableStateOf(false) }
+    val loginDraft = remember(state.activeProfileId) { LoginDraft() }
     val picking = !showLoginForNewProfile && (state.profiles.size > 1 || state.profiles.any {
         it.username.isNotBlank() && it.password.isNotBlank() && it.activationCode.isNotBlank()
     })
@@ -127,7 +131,7 @@ fun GoldenApp(viewModel: GoldenViewModel) {
         }
     }
     LaunchedEffect(state.connected) {
-        if (state.connected) { showLoginForNewProfile = false; manualLogin = false }
+        if (state.connected) { loginDraft.clear(); showLoginForNewProfile = false; manualLogin = false }
     }
 
     // When a newly created/selected profile is on the credential screen,
@@ -167,8 +171,9 @@ fun GoldenApp(viewModel: GoldenViewModel) {
     Box(Modifier.fillMaxSize().background(wajedStageBrush())
         .then(if (playing || immersive) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing))) {
     when {
-        (!state.startupReady || (startupLoading && picking)) -> WajedStartupScreen(
-            message = if (!state.startupReady) "جارٍ تجهيز التطبيق" else state.loadingMessage
+        startupLoading -> WajedStartupScreen(
+            message = state.loadingMessage,
+            starting = entry == EntryLoading.STARTUP
         )
         state.selectedItem != null -> {
             val originalItem = requireNotNull(state.selectedItem)
@@ -184,7 +189,7 @@ fun GoldenApp(viewModel: GoldenViewModel) {
                         internalPlayback = true
                     }
                 }
-                WajedStartupScreen(message = "فتح المشغل الخارجي")
+                WajedStartupScreen(message = "فتح المشغل الخارجي", contentLoading = false)
             } else {
             val currentEpisodeIndex = if (playingItem.kind == MediaKind.EPISODE) {
                 state.episodes.indexOfFirst {
@@ -281,11 +286,9 @@ fun GoldenApp(viewModel: GoldenViewModel) {
                     }
                 }
             }
-            if ((prepared == null && tab in listOf("LIVE", "MOVIES", "SERIES", "LATEST")) ||
+            if ((prepared == null && tab in listOf("HOME", "LIVE", "MOVIES", "SERIES", "LATEST")) ||
                 (tab == "LATEST" && latestSlot.value == null)) {
-                Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                    androidx.compose.material3.CircularProgressIndicator()
-                }
+                WajedStartupScreen(message = null)
                 return@SaveableStateProvider
             }
             val visibleCatalogue = when (tab) {
@@ -341,13 +344,12 @@ fun GoldenApp(viewModel: GoldenViewModel) {
             onUpdateAvatar = viewModel::updateProfileAvatar
         )
         else -> LoginScreen(
+            draft = loginDraft,
             manual = manualLogin,
             onMode = { manualLogin = it; viewModel.clearLoginError() },
             status = pairingStatus,
             checkCode = pairingCheck,
-            isLoading = state.isLoading,
             error = state.error,
-            loadingMessage = state.loadingMessage,
             onSaved = viewModel::reopenDelivery,
             onConnectGolden = viewModel::connectGolden
         )

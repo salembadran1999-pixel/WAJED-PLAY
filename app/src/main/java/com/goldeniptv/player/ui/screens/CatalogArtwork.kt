@@ -155,6 +155,8 @@ private fun brandResource(brand: PackageBrand): Int? = when (brand) {
     PackageBrand.ALARABIYA -> R.drawable.wajed_package_alarabiya
     PackageBrand.ALHADATH -> R.drawable.wajed_package_alhadath
     PackageBrand.SHAARAWY -> R.drawable.wajed_package_shaarawy
+    PackageBrand.BABYTV -> R.drawable.wajed_package_babytv
+    PackageBrand.ALRABIAA -> R.drawable.wajed_package_alrabiaa
     PackageBrand.SHASH -> R.drawable.wajed_package_shasha
     PackageBrand.ALFAJER -> R.drawable.wajed_package_alfajer
     PackageBrand.ALWAN -> R.drawable.wajed_package_alwan
@@ -216,17 +218,19 @@ private fun PackageLogo(brand: PackageBrand, modifier: Modifier = Modifier) {
 
 /** Offline brand artwork, then country flags, then existing category icon. */
 @Composable
-internal fun CategoryArtwork(label: String, modifier: Modifier = Modifier, tint: Color = WajedInk.muted) {
+internal fun CategoryArtwork(label: String, modifier: Modifier = Modifier, tint: Color = WajedInk.muted,
+    providerLogo: String? = null) {
     val brand = remember(label) { CatalogArtworkPolicy.packageBrand(label) }
     val flag = remember(label) { flagResource(CatalogArtworkPolicy.countryCode(label)) }
     val kind = remember(label) { CatalogArtworkPolicy.categoryKind(label) }
+    var loaded by remember(providerLogo) { mutableStateOf(false) }
     Box(modifier, contentAlignment = Alignment.Center) {
-        if (brand != null) {
+        if (!loaded && brand != null) {
             PackageLogo(brand, Modifier.fillMaxSize())
-        } else if (flag != null) {
+        } else if (!loaded && flag != null) {
             Image(painterResource(flag), contentDescription = null,
                 modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(3.dp)), contentScale = ContentScale.Fit)
-        } else {
+        } else if (!loaded) {
             val icon = when (kind) {
                 CategoryKind.ALL -> Icons.Rounded.Public
                 CategoryKind.FAVORITE -> Icons.Rounded.Favorite
@@ -270,6 +274,14 @@ internal fun CategoryArtwork(label: String, modifier: Modifier = Modifier, tint:
                 }
             } else {
                 Icon(icon, contentDescription = null, modifier = Modifier.size(19.dp), tint = tint)
+            }
+        }
+        if (providerLogo != null) {
+            key(providerLogo) {
+                AsyncImage(model = providerLogo, contentDescription = null,
+                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(5.dp)).padding(1.dp),
+                    contentScale = ContentScale.Fit,
+                    onSuccess = { loaded = true }, onError = { loaded = false })
             }
         }
     }

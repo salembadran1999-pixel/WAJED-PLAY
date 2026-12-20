@@ -122,3 +122,11 @@ wajed_package_alkass.png — Al Kass Sports Channels
 wajed_package_shasha.png — SHASHA
   Source: https://www.shasha.com/logo-57x57.png
   Official website icon, resized. Trademark and artwork rights remain with SHASHA; no open license verified.
+
+wajed_package_babytv.png — BabyTV text logo
+  Source: https://commons.wikimedia.org/wiki/File:BabyTV_text_logo.svg
+  Author on Commons: EEIM. PD-textlogo. Rasterized and resized; trademark rights remain with owner.
+
+wajed_package_alrabiaa.png — Alrabiaa TV
+  Source: https://commons.wikimedia.org/wiki/File:%D8%B4%D8%B9%D8%A7%D8%B1_%D9%82%D9%86%D8%A7%D8%A9_%D8%A7%D9%84%D8%B1%D8%A7%D8%A8%D8%B9%D8%A9.svg
+  Author: Alrabiaa Network Television. PD-textlogo. Rasterized and resized; trademark rights remain with owner.

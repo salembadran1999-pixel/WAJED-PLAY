@@ -173,4 +173,18 @@ class CatalogArtworkPolicyTest {
         assertEquals("1", CatalogArtworkPolicy.channelBadgeLabel("SHASHA SPORTS 1 HD", shasha))
         assertNull(CatalogArtworkPolicy.packageBrand("شاشة"))
     }
+    @Test fun providerArtworkIsRestrictedToMatchingNamedPackages() {
+        val box = CatalogArtworkPolicy.providerArtworkKey("[VOD] BOX OFFICE ARABIC")
+        assertEquals("BOX_OFFICE", box)
+        assertEquals("BOX_OFFICE", CatalogArtworkPolicy.providerArtworkKey("بوكس أوفيس أجنبي"))
+        assertEquals("https://cdn.example/box.png",
+            CatalogArtworkPolicy.representativeLogo("BOX_OFFICE", "Box Office 1 [AR]", "https://cdn.example/box.png", ""))
+        assertNull(CatalogArtworkPolicy.representativeLogo("BOX_OFFICE", "Roya Drama 4K", "https://cdn.example/roya.png", ""))
+        assertNull(CatalogArtworkPolicy.providerArtworkKey("[DOC] DOCUMENTARY"))
+        assertNull(CatalogArtworkPolicy.providerArtworkKey("[EDU] LEARN CHANNEL"))
+        assertNull(CatalogArtworkPolicy.providerArtworkKey("Christian TV"))
+        assertNull(CatalogArtworkPolicy.providerArtworkKey("Islamic Channels"))
+        assertEquals("ONC", CatalogArtworkPolicy.providerArtworkKey("ON Cinema"))
+        assertEquals("POWER_CINEMA", CatalogArtworkPolicy.providerArtworkKey("POWER CINEMA 1"))
+    }
 }

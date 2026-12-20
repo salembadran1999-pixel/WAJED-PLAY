@@ -1,9 +1,9 @@
 <resources>
     <style name="Theme.Golden.Base" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#C1ADFF</item>
-        <item name="android:statusBarColor">#0D111D</item>
-        <item name="android:navigationBarColor">#0D111D</item>
+        <item name="android:colorAccent">#E4A9FF</item>
+        <item name="android:statusBarColor">#14071F</item>
+        <item name="android:navigationBarColor">#14071F</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowBackground">@drawable/wajed_launch_background</item>

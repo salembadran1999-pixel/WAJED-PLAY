@@ -2,7 +2,7 @@
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="rectangle">
-            <gradient android:angle="270" android:startColor="#191C31" android:centerColor="#0D111D" android:endColor="#0A0E18" />
+            <gradient android:angle="270" android:startColor="#260D39" android:centerColor="#14071F" android:endColor="#10041B" />
         </shape>
     </item>
     <item android:width="120dp" android:height="120dp" android:gravity="center" android:drawable="@drawable/wajed_brand_mark" />

@@ -1,6 +1,7 @@
 package com.goldeniptv.player.ui.screens
 
 import com.goldeniptv.player.ui.theme.WajedInk
+import com.goldeniptv.player.ui.presentation.CatalogArtworkPolicy
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.focusGroup
@@ -87,7 +88,7 @@ private val BrowserMuted = WajedInk.muted
 private const val ALL = "__wajed_browser_all__"
 private const val FAV = "__wajed_browser_favorite__"
 
-private data class BrowserCategory(val key: String, val name: String, val count: Int)
+private data class BrowserCategory(val key: String, val name: String, val count: Int, val logoUrl: String? = null)
 private fun itemKey(item: MediaItem) = "${item.sourceKey}:${item.kind}:${item.id}"
 
 /** Three independent TV-friendly columns on landscape; stacked catalogue on phones. */
@@ -131,11 +132,31 @@ internal fun WajedCatalogBrowser(
 
     val favoriteItems = remember(section, savedFavorites) { section?.favorites(savedFavorites).orEmpty() }
     val providerCategories = remember(section, library) { section?.categories ?: CategoryOrdering.build(library) }
-    val categories = remember(providerCategories, favoriteItems.size, tab, library.size) {
+    // At most one existing provider image per named live package. One pass, no
+    // image lookup service and no changes to categories or their order.
+    val categoryLogos = remember(providerCategories, library, tab) {
+        val expected = providerCategories.mapNotNull { option ->
+            CatalogArtworkPolicy.providerArtworkKey(option.label)?.let { option.key to it }
+        }.toMap()
+        val found = mutableMapOf<String, String>()
+        if (expected.isNotEmpty()) {
+            for (item in library) {
+                if (found.size == expected.size) break
+                if (item.kind != MediaKind.LIVE) continue
+                val key = item.categoryKey
+                val brand = expected[key] ?: continue
+                if (key in found || (item.logoUrl.isBlank() && item.posterUrl.isBlank())) continue
+                CatalogArtworkPolicy.representativeLogo(brand, item.title, item.logoUrl, item.posterUrl)
+                    ?.let { found[key] = it }
+            }
+        }
+        found.toMap()
+    }
+    val categories = remember(providerCategories, categoryLogos, favoriteItems.size, tab, library.size) {
         buildList {
             add(BrowserCategory(ALL, "الجميع", library.size))
             if (tab != "FAVORITES") add(BrowserCategory(FAV, "المفضلة", favoriteItems.size))
-            providerCategories.forEach { add(BrowserCategory(it.key, it.label, it.count)) }
+            providerCategories.forEach { add(BrowserCategory(it.key, it.label, it.count, categoryLogos[it.key])) }
         }
     }
     val filtered = remember(section, library, chosenCategory, query, favoriteItems, playbackPreferences.liveSort, tab) {
@@ -384,7 +405,7 @@ private fun CategoryPickerButton(category: BrowserCategory?, modifier: Modifier 
         Row(Modifier.fillMaxWidth().heightIn(min = 49.dp).background(wajedDepthFace(focused, true))
             .wajedBevel(10.dp, focused).padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CategoryArtwork(category?.name ?: "الجميع", Modifier.size(36.dp, 25.dp))
+            CategoryArtwork(category?.name ?: "الجميع", Modifier.size(36.dp, 25.dp), providerLogo = category?.logoUrl)
             Column(Modifier.weight(1f)) {
                 Text("التصنيف", color = BrowserAccent, fontSize = 11.sp)
                 Text(category?.name ?: "الجميع", color = WajedInk.text, fontSize = 15.sp,
@@ -458,7 +479,7 @@ private fun CategoryLine(category: BrowserCategory, selected: Boolean, compact: 
                 .background(if (focused) WajedInk.amber else if (selected) BrowserAccent else Color.Transparent,
                     RoundedCornerShape(2.dp)))
             CategoryArtwork(category.name, Modifier.size(if (compact) 32.dp else 38.dp, if (compact) 22.dp else 26.dp),
-                tint = if (selected) WajedInk.amber else WajedInk.muted)
+                tint = if (selected) WajedInk.amber else WajedInk.muted, providerLogo = category.logoUrl)
             Text(category.name, Modifier.weight(1f),
                 color = if (selected && !focused) WajedInk.amber else Color.White,
                 fontSize = if (compact) 14.sp else 16.sp,

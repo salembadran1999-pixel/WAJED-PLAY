@@ -79,7 +79,7 @@ private fun LoginAction(
         else Brush.horizontalGradient(listOf(WajedInk.raised, WajedInk.panel))
     Button(
         onClick = action, shape = shape,
-        modifier = modifier.height(if (dense) 36.dp else if (compact) 44.dp else 52.dp)
+        modifier = modifier.height(if (dense) 36.dp else if (compact) 40.dp else 52.dp)
             .onFocusChanged { focused = it.isFocused }
             .clip(shape).background(brush)
             .border(if (focused) 2.dp else 1.dp, if (focused) WajedInk.focus else
@@ -105,7 +105,11 @@ internal fun LoginScreen(
     val clipboard = LocalClipboardManager.current
     val focus = LocalFocusManager.current
     val tv = WajedRemoteMode()
+    // Initial focus is a one-shot entry decision. IME/input-mode changes must not
+    // request focus back to the tab while a user is typing.
+    val initialRemoteFocus = remember { tv }
     val firstFocus = remember { FocusRequester() }
+    val manualScrollState = rememberScrollState()
     val passwordFocus = remember { FocusRequester() }
     val packageFocus = remember { FocusRequester() }
     val code = remember { DeviceEnrollment.supportReference(context) }
@@ -122,7 +126,7 @@ internal fun LoginScreen(
         focus.clearFocus()
         onConnectGolden(draft.name.trim(), draft.secret, draft.activation.trim())
     }
-    WajedInitialFocus(firstFocus, tv)
+    WajedInitialFocus(firstFocus, initialRemoteFocus)
     val visibleError = local ?: error
     var dismissedError by remember(visibleError) { mutableStateOf(false) }
     if (visibleError != null && !dismissedError) {
@@ -136,25 +140,23 @@ internal fun LoginScreen(
         BoxWithConstraints(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.Center) {
             val layout = LoginLayoutPolicy.forViewport(maxWidth.value, maxHeight.value, manual, keyboardOpen, tv)
             val compact = layout.compact
-            val sideBrand = layout.sideBrand
-            val narrowSideBrand = maxWidth < 680.dp
-            val showBrand = layout.showBrand
             val showQr = layout.showQr
-            val dense = !manual && maxHeight < 265.dp
+            val dense = layout.dense
             val form: @Composable (Modifier) -> Unit = { formModifier ->
                 Surface(
                     modifier = formModifier,
                     shape = RoundedCornerShape(if (compact) 16.dp else 24.dp),
                     color = WajedInk.panel,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, WajedInk.line)
+                    border = androidx.compose.foundation.BorderStroke(1.dp, WajedInk.line.copy(alpha = .65f))
                 ) {
                     // Remote activation is never scrollable. Manual entry can scroll only
                     // when the IME or an unusually short window leaves insufficient space.
-                    val manualScroll = layout.manualScroll
                     Column(
                         Modifier.fillMaxWidth()
-                            .then(if (manualScroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                            .padding(if (dense) 5.dp else if (compact) 8.dp else 16.dp),
+                            // Keep the scroll node attached for the entire manual session.
+                            // Only change whether it accepts gestures, never its identity.
+                            .then(if (manual) Modifier.verticalScroll(manualScrollState, enabled = layout.manualScroll) else Modifier)
+                            .padding(if (dense) 6.dp else if (compact) 7.dp else 16.dp),
                         verticalArrangement = Arrangement.spacedBy(if (dense) 3.dp else if (compact) 5.dp else 9.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
@@ -173,7 +175,7 @@ internal fun LoginScreen(
                         if (manual) {
                             LoginField(draft.name, { draft.name = it; local = null }, "اسم المستخدم",
                                 Icons.Rounded.Person, compact, ImeAction.Next, KeyboardType.Text,
-                                VisualTransformation.None, null, KeyboardActions(onNext = { passwordFocus.requestFocus() }))
+                                VisualTransformation.None, null, KeyboardActions(onNext = { passwordFocus.requestFocus() }), dense = dense)
                             LoginField(draft.secret, { draft.secret = it; local = null }, "كلمة المرور",
                                 Icons.Rounded.Lock, compact, ImeAction.Next, KeyboardType.Password,
                                 if (reveal) VisualTransformation.None else PasswordVisualTransformation(),
@@ -182,17 +184,17 @@ internal fun LoginScreen(
                                         Icon(if (reveal) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                                             if (reveal) "إخفاء كلمة المرور" else "إظهار كلمة المرور", tint = WajedInk.muted)
                                     }
-                                }, KeyboardActions(onNext = { packageFocus.requestFocus() }), Modifier.focusRequester(passwordFocus))
+                                }, KeyboardActions(onNext = { packageFocus.requestFocus() }), Modifier.focusRequester(passwordFocus), dense = dense)
                             LoginField(draft.activation, { draft.activation = it; local = null }, "كود الباقة",
                                 Icons.Rounded.VpnKey, compact, ImeAction.Done, KeyboardType.Text,
                                 VisualTransformation.None, null, KeyboardActions(onDone = { dismissedError = false; submit() }),
-                                Modifier.focusRequester(packageFocus))
-                            LoginAction("تسجيل الدخول", true, Modifier.fillMaxWidth(), compact) {
+                                Modifier.focusRequester(packageFocus), dense = dense)
+                            LoginAction("تسجيل الدخول", true, Modifier.fillMaxWidth(), compact, dense = dense) {
                                 dismissedError = false; submit()
                             }
                         } else {
                             BoxWithConstraints(Modifier.fillMaxWidth()) {
-                                if (maxWidth >= 340.dp || (maxWidth >= 260.dp && compact && !showBrand)) {
+                                if (layout.inlineCodes) {
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         RemoteCodeCard("عنوان الجهاز", code, compact, Modifier.weight(1.9f), dense)
                                         RemoteCodeCard("رمز المطابقة", checkCode.ifBlank { "—" }, compact, Modifier.weight(1f), dense)
@@ -230,21 +232,18 @@ internal fun LoginScreen(
                     }
                 }
             }
-            if (sideBrand) {
-                Row(Modifier.widthIn(max = 800.dp).fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                    form(Modifier.weight(1f))
-                    Box(Modifier.width(if (narrowSideBrand) 146.dp else 210.dp), contentAlignment = Alignment.Center) {
-                        WajedBrandLockup(compact = true, wordmarkWidth = if (narrowSideBrand) 140.dp else 190.dp)
+            // Same layout and same form call site at every IME height. Only the
+            // branding slot changes size; the focused TextField stays composed.
+            Column(Modifier.widthIn(max = 480.dp).fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.fillMaxWidth().height(layout.brandHeightDp.dp),
+                    contentAlignment = Alignment.Center) {
+                    if (layout.showBrand) {
+                        WajedBrandLockup(compact, wordmarkWidth = layout.brandWidthDp.dp)
                     }
                 }
-            } else {
-                Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 12.dp)) {
-                    if (showBrand) WajedBrandLockup(compact, wordmarkWidth = if (compact) 110.dp else 170.dp)
-                    form(Modifier.fillMaxWidth())
-                }
+                form(Modifier.fillMaxWidth())
             }
         }
     }
@@ -277,7 +276,8 @@ private fun RemoteCodeCard(label: String, value: String, compact: Boolean, modif
 private fun LoginField(
     value: String, change: (String) -> Unit, title: String, icon: ImageVector,
     compact: Boolean, ime: ImeAction, keyboard: KeyboardType, transformation: VisualTransformation,
-    trailing: (@Composable () -> Unit)?, actions: KeyboardActions, modifier: Modifier = Modifier
+    trailing: (@Composable () -> Unit)?, actions: KeyboardActions, modifier: Modifier = Modifier,
+    dense: Boolean = false
 ) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(12.dp)
@@ -290,7 +290,7 @@ private fun LoginField(
         keyboardOptions = KeyboardOptions(keyboardType = keyboard, imeAction = ime, autoCorrectEnabled = false),
         keyboardActions = actions,
         decorationBox = { inner ->
-            Row(Modifier.fillMaxWidth().height(if (compact) 46.dp else 60.dp)
+            Row(Modifier.fillMaxWidth().height(if (dense) 38.dp else if (compact) 42.dp else 60.dp)
                 .background(WajedInk.canvas, shape)
                 .border(if (focused) 2.dp else 1.dp, if (focused) WajedInk.focus else WajedInk.line, shape)
                 .padding(horizontal = 8.dp),

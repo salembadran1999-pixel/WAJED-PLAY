@@ -143,6 +143,38 @@ internal fun PlayerScreen(
     onZap: (Int) -> Unit = {},
     soundState: PlayerSoundState
 ) {
+    var alternative by remember(item.sourceKey, item.id, item.streamUrl) {
+        mutableStateOf(if (UniversalPlaybackPolicy.altFirst(item.streamUrl)) AlternativePlayback(item.streamUrl, resumePositionMs) else null)
+    }
+    val target = alternative
+    if (target != null) {
+        UniversalPlayerScreen(item.copy(streamUrl = target.url), target.positionMs,
+            onProgress, onBack, { onCompleted(item) }, nextEpisode, onPlayNext, onZap, soundState)
+    } else {
+        PrimaryPlayerScreen(item, resumePositionMs, onProgress, onBack, onClearProgress, onCompleted,
+            nextEpisode, onPlayNext, reportingHostId, onZap, soundState,
+            onAlternative = { url, position -> alternative = AlternativePlayback(url, position) })
+    }
+}
+
+private data class AlternativePlayback(val url: String, val positionMs: Long)
+
+@OptIn(UnstableApi::class)
+@Composable
+private fun PrimaryPlayerScreen(
+    item: MediaItem,
+    resumePositionMs: Long,
+    onProgress: (Long, Long) -> Unit,
+    onBack: () -> Unit,
+    onClearProgress: (MediaItem) -> Unit = {},
+    onCompleted: (MediaItem) -> Unit = {},
+    nextEpisode: MediaItem? = null,
+    onPlayNext: (MediaItem) -> Unit = {},
+    reportingHostId: Int? = null,
+    onZap: (Int) -> Unit = {},
+    soundState: PlayerSoundState,
+    onAlternative: (String, Long) -> Unit
+) {
     val context = LocalContext.current
     val activity = context.findActivity()
     val view = LocalView.current
@@ -436,6 +468,21 @@ internal fun PlayerScreen(
         }
     }
 
+    val latestAlternative by rememberUpdatedState(onAlternative)
+    var switchingEngine by remember(player) { mutableStateOf(false) }
+    fun switchEngine(): Boolean {
+        if (switchingEngine || player.deviceInfo.playbackType != 0) return false
+        val config = player.currentMediaItem?.localConfiguration
+        if (config?.drmConfiguration != null) return false
+        val url = config?.uri?.toString() ?: item.streamUrl
+        if (!UniversalPlaybackPolicy.allowed(url)) return false
+        val position = if (isLive) 0L else maxOf(player.currentPosition.coerceAtLeast(0L),
+            if (showResumePrompt) resumePositionMs else 0L)
+        switchingEngine = true
+        player.pause()
+        latestAlternative(url, position)
+        return true
+    }
     DisposableEffect(player, item.id) {
         val formats = LiveFormatRetry(item)
         val listener = object : Player.Listener {
@@ -444,10 +491,15 @@ internal fun PlayerScreen(
                     playbackError = false
                     return
                 }
+                if (player.playWhenReady && UniversalPlaybackPolicy.decoderOrContainerError(error.errorCode) && switchEngine()) return
                 playbackError = true
                 controlsVisible = true
             }
-            override fun onTracksChanged(tracks: Tracks) { audioWarning = currentAudioWarning(player) }
+            override fun onTracksChanged(tracks: Tracks) {
+                audioWarning = currentAudioWarning(player)
+                val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+                if (player.playWhenReady && audio.isNotEmpty() && audio.none { it.isSupported }) switchEngine()
+            }
             override fun onVolumeChanged(volume: Float) { muted = volume <= 0.001f; soundState.muted = muted }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { wantsPlayback = playWhenReady }
             override fun onIsPlayingChanged(playing: Boolean) {
@@ -858,6 +910,9 @@ internal fun PlayerScreen(
                         player.prepare()
                         player.playWhenReady = true
                     }) { Text(stringResource(R.string.retry)) }
+                    if (player.deviceInfo.playbackType == 0 && UniversalPlaybackPolicy.allowed(item.streamUrl)) {
+                        OutlinedButton(onClick = { switchEngine() }) { Text("المشغل البديل VLC") }
+                    }
                 }
             }
 
@@ -1056,7 +1111,8 @@ private fun resizeModeToMedia3(value: String): Int = when (value) {
 
 @OptIn(UnstableApi::class)
 internal fun mimeTypeFor(extension: String, url: String): String? {
-    val ext = extension.lowercase().ifBlank { url.substringBefore('?').substringAfterLast('.', "").lowercase() }
+    if (url.startsWith("rtsp://", true) || url.startsWith("rtsps://", true)) return null
+    val ext = UniversalPlaybackPolicy.extension(url, extension)
     return when (ext) {
         "m3u8" -> MimeTypes.APPLICATION_M3U8
         "mpd" -> MimeTypes.APPLICATION_MPD

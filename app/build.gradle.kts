@@ -147,6 +147,9 @@ dependencies {
     compileOnly("org.checkerframework:checker-qual:3.13.0")
     implementation("androidx.media3:media3-exoplayer-hls:1.11.1")
     implementation("androidx.media3:media3-exoplayer-dash:1.11.1")
+    implementation("androidx.media3:media3-exoplayer-rtsp:1.11.1")
+    // Stable alternative decoder, initialized only when a stream needs it.
+    implementation("org.videolan.android:libvlc-all:3.6.5")
     implementation("androidx.media3:media3-ui:1.11.1")
     implementation("androidx.media3:media3-cast:1.11.1")
 

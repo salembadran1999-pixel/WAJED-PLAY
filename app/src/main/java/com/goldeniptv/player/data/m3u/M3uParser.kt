@@ -29,7 +29,11 @@ object M3uParser {
                     line.startsWith("#") -> Unit
                     pending != null && (line.startsWith("http://", true) ||
                         line.startsWith("https://", true) || line.startsWith("rtsp://", true) ||
-                        line.startsWith("rtmp://", true)) -> {
+                        line.startsWith("rtmp://", true) || line.startsWith("rtmps://", true) ||
+                        line.startsWith("rtmpt://", true) || line.startsWith("rtsps://", true) ||
+                        line.startsWith("udp://", true) || line.startsWith("rtp://", true) ||
+                        line.startsWith("srt://", true) || line.startsWith("mms://", true) ||
+                        line.startsWith("mmsh://", true)) -> {
                         val p = pending!!
                         entries += ParsedM3uEntry(
                             title = p.title.ifBlank { line.substringAfterLast('/').ifBlank { "Untitled" } },

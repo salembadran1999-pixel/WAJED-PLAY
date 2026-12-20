@@ -182,7 +182,7 @@ fun SettingsScreen(
                 Text(if (root) stringResource(R.string.settings_title) else currentTile?.title.orEmpty(),
                     color = WajedInk.text, fontSize = 21.sp, fontWeight = FontWeight.Bold)
             }
-            Text("WAJED PLAY", color = WajedInk.amber, fontSize = 12.sp, fontWeight = FontWeight.Black)
+            WajedBrandLockup(compact = true, wordmarkWidth = 80.dp)
         }
         Spacer(Modifier.height(10.dp))
 

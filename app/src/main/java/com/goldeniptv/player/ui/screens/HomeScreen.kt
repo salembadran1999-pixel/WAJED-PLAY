@@ -339,7 +339,7 @@ internal fun HomeScreen(
                                 if (state.isLoading) {
                                     Text(stringResource(R.string.loading), color = WajedInk.muted, fontSize = 11.sp)
                                 } else {
-                                    Text("WAJED PLAY", color = WajedInk.muted, fontSize = 11.sp, letterSpacing = 1.2.sp)
+                                    WajedBrandLockup(compact = true, wordmarkWidth = 66.dp)
                                 }
                             }
 
@@ -462,15 +462,7 @@ private fun HomeTopBar(
     ) {
         if (isHome) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Image(
-                    painter = painterResource(R.drawable.wajed_brand_mark),
-                    contentDescription = stringResource(R.string.app_name),
-                    modifier = Modifier.size(if (compact) 34.dp else 42.dp).clip(RoundedCornerShape(10.dp))
-                )
-                Column {
-                    Text(stringResource(R.string.app_name), color = WajedInk.text, fontSize = if (compact) 17.sp else 21.sp, fontWeight = FontWeight.Black, letterSpacing = 1.2.sp)
-                    Text(stringResource(R.string.home_tagline), color = BrandGold, fontSize = 11.sp, maxLines = 1)
-                }
+                WajedBrandLockup(compact = true, wordmarkWidth = if (compact) 84.dp else 94.dp)
             }
         } else {
             Column(Modifier.weight(1f)) {
@@ -1360,25 +1352,9 @@ private fun PrimaryNavigation(
             .padding(horizontal = if (compact) 7.dp else 11.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 22.dp, top = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Image(
-                painter = painterResource(R.drawable.wajed_brand_mark),
-                contentDescription = stringResource(R.string.app_name),
-                modifier = Modifier.size(42.dp).clip(RoundedCornerShape(13.dp))
-            )
-            if (!compact) {
-                Column(Modifier.padding(start = 8.dp)) {
-                    Text(stringResource(R.string.app_name), color = WajedInk.text, fontWeight = FontWeight.Black, fontSize = 13.sp)
-                    Text("PLAYER VIP", color = BrandGold, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 2.sp)
-                }
-            }
-        }
+        WajedBrandLockup(compact = true,
+            modifier = Modifier.padding(bottom = 16.dp, top = 2.dp),
+            wordmarkWidth = if (compact) 45.dp else 102.dp)
 
         NavigationItem(
             label = stringResource(R.string.home),

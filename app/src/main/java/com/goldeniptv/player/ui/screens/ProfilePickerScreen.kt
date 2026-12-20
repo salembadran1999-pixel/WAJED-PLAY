@@ -150,23 +150,12 @@ fun ProfilePickerScreen(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Image(
-                        painter = painterResource(R.drawable.wajed_brand_mark),
-                        contentDescription = "WAJED PLAY",
-                        modifier = Modifier.size(54.dp).clip(RoundedCornerShape(13.dp))
-                    )
+                    WajedBrandLockup(compact = true, wordmarkWidth = 94.dp)
                     Spacer(Modifier.width(12.dp))
                     Column(
                         Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        Text(
-                            stringResource(R.string.app_name),
-                            color = ProfileGold,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Black,
-                            letterSpacing = 2.1.sp
-                        )
                         Text(
                             "اختر ملفك الشخصي",
                             color = WajedInk.text,

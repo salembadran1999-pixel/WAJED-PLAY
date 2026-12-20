@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -41,17 +42,23 @@ internal fun wajedPremiumBrush(): Brush = premiumBrush
 
 /** The supplied WAJED artwork is kept separate from controls, never a screenshot. */
 @Composable
-internal fun WajedBrandLockup(compact: Boolean, modifier: Modifier = Modifier) {
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Row(modifier, verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 9.dp)) {
-            Image(painterResource(R.drawable.wajed_brand_mark), null,
-                Modifier.size(width = if (compact) 73.dp else 105.dp, height = if (compact) 46.dp else 66.dp),
-                contentScale = ContentScale.Fit)
-            Image(painterResource(R.drawable.wajed_wordmark), "WAJED PLAY",
-                Modifier.width(if (compact) 151.dp else 212.dp).aspectRatio(4.8f), contentScale = ContentScale.Fit)
-        }
+internal fun WajedBrandLockup(
+    compact: Boolean, modifier: Modifier = Modifier,
+    wordmarkWidth: Dp = if (compact) 108.dp else 156.dp
+) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp)) {
+        Image(painterResource(R.drawable.wajed_brand_mark), null,
+            Modifier.size(width = wordmarkWidth * .65f, height = wordmarkWidth * .40625f),
+            contentScale = ContentScale.Fit)
+        WajedWordmark(wordmarkWidth)
     }
+}
+
+@Composable
+private fun WajedWordmark(width: Dp) {
+    Image(painterResource(R.drawable.wajed_wordmark), "WAJED PLAY",
+        Modifier.width(width).aspectRatio(4.8f), contentScale = ContentScale.Fit)
 }
 
 /** The two screens share the orbit; no fixed delay or simulated progress. */
@@ -68,32 +75,16 @@ internal fun WajedStartupScreen(message: String?, starting: Boolean = false,
         val detail = if (!starting && contentLoading)
             message?.takeIf { it.isNotBlank() && it != title } ?: "يتم تجهيز القنوات والأفلام والمسلسلات"
         else null
-        if (starting) {
-            Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(if (compact) 9.dp else 18.dp)) {
-                WajedOrbit(Modifier.size(if (compact) 112.dp else 166.dp))
-                Image(painterResource(R.drawable.wajed_wordmark), "WAJED PLAY",
-                    Modifier.width(if (compact) 205.dp else 286.dp).aspectRatio(4.8f), contentScale = ContentScale.Fit)
-                Text(title, color = WajedInk.text, fontSize = if (compact) 16.sp else 21.sp,
-                    fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-            }
-        } else {
-            Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                WajedBrandLockup(compact)
-                Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
-                    color = WajedInk.panel, border = androidx.compose.foundation.BorderStroke(1.dp, WajedInk.line)) {
-                    Column(Modifier.fillMaxWidth().padding(if (compact) 12.dp else 24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 14.dp)) {
-                        WajedOrbit(Modifier.size(if (compact) 78.dp else 112.dp))
-                        Text(title, color = WajedInk.text, fontSize = if (compact) 16.sp else 23.sp,
-                            fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                        if (detail != null) Text(detail, color = WajedInk.muted,
-                            fontSize = if (compact) 12.sp else 15.sp, textAlign = TextAlign.Center)
-                    }
-                }
-            }
+        Column(Modifier.widthIn(max = 500.dp).fillMaxWidth().padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 16.dp)) {
+            // The orbit contains the only emblem; the name is immediately underneath.
+            WajedOrbit(Modifier.size(if (compact) 104.dp else 164.dp))
+            WajedWordmark(if (compact) 184.dp else 260.dp)
+            Text(title, color = WajedInk.text, fontSize = if (compact) 17.sp else 23.sp,
+                fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            if (detail != null) Text(detail, color = WajedInk.muted,
+                fontSize = if (compact) 12.sp else 15.sp, textAlign = TextAlign.Center)
         }
     }
 }

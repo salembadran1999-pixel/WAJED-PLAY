@@ -340,7 +340,7 @@ internal fun CatalogTopBar(
             if (onParental != null) CatalogIcon(Icons.Rounded.Lock, "الرقابة الأبوية", onParental)
             CatalogIcon(Icons.Rounded.NotificationsNone, "الإشعارات", onNotifications)
             CatalogIcon(Icons.Rounded.Settings, "الإعدادات") { onTab("SETTINGS") }
-            Image(painterResource(R.drawable.wajed_brand_mark), "WAJED PLAY", Modifier.size(29.dp))
+            WajedBrandLockup(compact = true, wordmarkWidth = 61.dp)
         }
     } else {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {

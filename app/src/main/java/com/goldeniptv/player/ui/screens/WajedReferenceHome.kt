@@ -118,7 +118,7 @@ internal fun WajedReferenceHome(
             val short = wide && maxHeight < 365.dp
             val gap = if (short) 6.dp else if (compact) 9.dp else 14.dp
             val pad = if (wide) (maxWidth * .026f).coerceIn(12.dp, 38.dp) else 14.dp
-            val headerHeight = if (wide) (maxHeight * .17f).coerceIn(64.dp, 96.dp) else 142.dp
+            val headerHeight = if (wide) (maxHeight * .21f).coerceIn(72.dp, 112.dp) else 174.dp
             val footerHeight = if (wide) (maxHeight * .075f).coerceIn(23.dp, 34.dp) else 35.dp
 
             HomeBackdrop(Modifier.matchParentSize())
@@ -217,9 +217,10 @@ private fun ReferenceHeader(
     portrait: Boolean = false
 ) {
     val headerActionSize = if (portrait) 36.dp else if (compact) 42.dp else 46.dp
-    Box(modifier, contentAlignment = Alignment.Center) {
+    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         WajedBrandLockup(
             compact = compact || portrait,
+            wordmarkWidth = if (portrait) 120.dp else (maxHeight * 1.52f).coerceAtMost(if (compact) 136.dp else 166.dp),
             modifier = Modifier.align(if (portrait) Alignment.TopCenter else Alignment.Center)
                 .padding(top = if (portrait) 49.dp else 0.dp)
         )
@@ -345,7 +346,7 @@ private fun ReferenceAd(ads: List<GoldenAd>, index: Int, onFocus: (Boolean) -> U
                     modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
             } else {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    WajedBrandLockup(compact = true)
+                    WajedBrandLockup(compact = true, wordmarkWidth = 108.dp)
                 }
             }
             if (ad != null) Text("إعلان", color = HomeText, fontWeight = FontWeight.Medium, fontSize = 10.sp,

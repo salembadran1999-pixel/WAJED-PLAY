@@ -11,8 +11,28 @@ class LoginLayoutPolicyTest {
             assertTrue(manual.showBrand)
             assertEquals(manual.brandWidthDp, remote.brandWidthDp, .01f)
             assertEquals(manual.brandHeightDp, remote.brandHeightDp, .01f)
+            assertEquals(manual.headerTopDp, remote.headerTopDp, .01f)
+            assertEquals(manual.headerRowDp, remote.headerRowDp, .01f)
+            assertEquals(manual.headerGapDp, remote.headerGapDp, .01f)
             assertFalse(remote.scrollEnabled)
             assertFalse(manual.manualScroll)
+        }
+    }
+
+    @Test fun asymmetricCutoutDoesNotDisplaceTheContentCentre() {
+        assertEquals(74, LoginLayoutPolicy.symmetricHorizontalInset(74, 0))
+        assertEquals(74, LoginLayoutPolicy.symmetricHorizontalInset(0, 74))
+        assertEquals(12, LoginLayoutPolicy.symmetricHorizontalInset(12, 8))
+        assertEquals(0, LoginLayoutPolicy.symmetricHorizontalInset(0, 0))
+    }
+
+    @Test fun commonHeaderStaysInsideLandscapeViewport() {
+        for (height in listOf(280f, 320f, 350f, 440f, 720f)) {
+            val layout = LoginLayoutPolicy.forViewport(800f, height, false, false, false)
+            val bottomOfHeader = layout.headerTopDp + layout.brandHeightDp + layout.headerRowDp + 2 * layout.headerGapDp
+            assertTrue(bottomOfHeader < height)
+            // At least the shortest tile or a compact form can remain below the header.
+            assertTrue(height - bottomOfHeader >= 100f)
         }
     }
 

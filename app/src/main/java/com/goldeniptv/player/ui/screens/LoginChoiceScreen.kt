@@ -1,5 +1,9 @@
 package com.goldeniptv.player.ui.screens
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,6 +40,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.goldeniptv.player.ui.presentation.LoginRoute
+import com.goldeniptv.player.ui.presentation.LoginLayoutPolicy
 import com.goldeniptv.player.ui.theme.WajedInk
 
 @Composable
@@ -51,25 +56,21 @@ internal fun LoginChoiceScreen(error: String?, onDismissError: () -> Unit, onCho
     WajedInitialFocus(remoteFocus, remember { tv })
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            val compact = maxHeight < 440.dp
+            val layout = LoginLayoutPolicy.forViewport(maxWidth.value, maxHeight.value, false, false, tv)
+            val compact = layout.compact
             val stacked = maxWidth < 360.dp
             val tileHeight = if (compact) (maxHeight * .34f).coerceIn(96.dp, 144.dp)
                 else (maxHeight * .34f).coerceIn(150.dp, 218.dp)
-            val brandWidth = if (compact) (maxHeight * .46f).coerceIn(100.dp, 178.dp) else 220.dp
             val gap = if (compact) 10.dp else 18.dp
             Column(
                 Modifier.widthIn(max = if (tv) 820.dp else 700.dp).fillMaxWidth()
                     .verticalScroll(rememberScrollState(), enabled = stacked || maxHeight < 260.dp)
-                    .heightIn(min = maxHeight).padding(horizontal = 18.dp, vertical = 8.dp),
+                    .heightIn(min = maxHeight).padding(horizontal = 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+                verticalArrangement = Arrangement.Top
             ) {
-                WajedBrandLockup(compact, wordmarkWidth = brandWidth)
-                Spacer(Modifier.height(gap))
-                Text("اختر طريقة الدخول", color = WajedInk.text,
-                    fontSize = if (compact) 20.sp else 29.sp, fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center)
-                Spacer(Modifier.height(gap))
+                LoginEntryHeader(layout, "اختر طريقة الدخول")
+
                 if (stacked) {
                     LoginChoiceTile("تفعيل عن بُعد", Icons.Rounded.LiveTv, Icons.Rounded.Wifi,
                         Modifier.fillMaxWidth().focusRequester(remoteFocus), tileHeight, compact) { onChoose(LoginRoute.REMOTE) }
@@ -95,21 +96,28 @@ private fun LoginChoiceTile(
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(if (compact) 18.dp else 26.dp)
     val iconSize = if (compact) 51.dp else 78.dp
-    val glow = if (focused) WajedInk.magenta else WajedInk.violet
+    val glow by animateColorAsState(if (focused) WajedInk.magenta else WajedInk.violet,
+        tween(150), label = "entry-icon-glow")
+    val rim by animateColorAsState(if (focused) WajedInk.focus else WajedInk.magenta.copy(alpha = .62f),
+        tween(150), label = "entry-card-rim")
+    val halo by animateDpAsState(if (focused) 10.dp else 0.dp, tween(150), label = "entry-card-halo")
+    val centre by animateColorAsState(if (focused) Color(0xEA50216C) else Color(0xC0351849),
+        tween(150), label = "entry-card-fill")
     Column(
-        modifier.height(height).onFocusChanged { focused = it.isFocused }.clip(shape)
-            .background(Brush.radialGradient(listOf(
-                if (focused) Color(0xFF50216C) else Color(0xFF351849), Color(0xF21B0D29)
-            )))
-            .border(if (focused) 2.dp else 1.dp, if (focused) WajedInk.focus else WajedInk.magenta.copy(alpha = .68f), shape)
+        modifier.height(height).onFocusChanged { focused = it.isFocused }
+            .shadow(halo, shape, clip = false, ambientColor = WajedInk.magenta, spotColor = WajedInk.magenta)
+            .clip(shape)
+            .background(Brush.radialGradient(listOf(centre, Color(0xD91B0D29))))
+            .border(if (focused) 2.dp else 1.dp, rim, shape)
             .clickable(role = Role.Button, onClick = onClick).padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Box(Modifier.size(iconSize), contentAlignment = Alignment.Center) {
-            Box(Modifier.matchParentSize().background(glow.copy(alpha = .13f), CircleShape)
-                .border(1.dp, glow.copy(alpha = .56f), CircleShape))
-            Icon(mainIcon, null, Modifier.size(iconSize * .64f), tint = WajedInk.violet)
+            Box(Modifier.matchParentSize().background(
+                Brush.radialGradient(listOf(glow.copy(alpha = if (focused) .38f else .17f), glow.copy(alpha = .04f))),
+                CircleShape).border(if (focused) 2.dp else 1.dp, glow.copy(alpha = .78f), CircleShape))
+            Icon(mainIcon, null, Modifier.size(iconSize * .64f), tint = if (focused) Color.White else WajedInk.violet)
             Box(Modifier.align(Alignment.BottomEnd).size(iconSize * .44f)
                 .background(Color(0xFF251336), CircleShape)
                 .border(1.dp, WajedInk.magenta, CircleShape), contentAlignment = Alignment.Center) {

@@ -2,6 +2,9 @@ package com.goldeniptv.player.ui.screens
 
 import com.goldeniptv.player.ui.theme.WajedInk
 import com.goldeniptv.player.ui.presentation.LoginRoute
+import com.goldeniptv.player.ui.presentation.LoginLayoutPolicy
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -185,8 +188,16 @@ fun GoldenApp(viewModel: GoldenViewModel) {
     CompositionLocalProvider(LocalLivePlayerHandoff provides liveHandoff) {
     // The login screen owns IME accommodation. safeDrawing also contains IME,
     // which can retain keyboard insets during a tab switch and crush the remote form.
-    val drawingInsets = if (loginVisible) WindowInsets.systemBars.union(WindowInsets.displayCutout)
-        else WindowInsets.safeDrawing
+    val drawingInsets = if (loginVisible) {
+        val safe = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+        val density = LocalDensity.current
+        val direction = LocalLayoutDirection.current
+        val horizontal = LoginLayoutPolicy.symmetricHorizontalInset(
+            safe.getLeft(density, direction), safe.getRight(density, direction)
+        )
+        WindowInsets(left = horizontal, right = horizontal,
+            top = safe.getTop(density), bottom = safe.getBottom(density))
+    } else WindowInsets.safeDrawing
     Box(Modifier.fillMaxSize().background(if (!state.connected || startupLoading) wajedPremiumBrush() else wajedStageBrush())) {
         // Keep the artwork outside the safe-area container so it reaches every edge.
         if (loginVisible) Image(painterResource(R.drawable.wajed_gulf_login_background), null,

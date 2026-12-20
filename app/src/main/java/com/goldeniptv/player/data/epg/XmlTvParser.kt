@@ -16,6 +16,17 @@ object XmlTvParser {
         val parser = Xml.newPullParser()
         parser.setInput(reader)
         val programs = ArrayList<EpgProgram>()
+        // SimpleDateFormat is mutable, so keep two instances per parse, not per programme.
+        val formatWithZone = SimpleDateFormat("yyyyMMddHHmmss Z", Locale.US)
+        val formatUtc = SimpleDateFormat("yyyyMMddHHmmss", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+        fun date(value: String): Long {
+            if (value.isBlank()) return 0L
+            val clean = value.trim()
+            return try { formatWithZone.parse(clean)?.time ?: 0L }
+            catch (_: java.text.ParseException) {
+                try { formatUtc.parse(clean)?.time ?: 0L } catch (_: java.text.ParseException) { 0L }
+            }
+        }
         var event = parser.eventType
         var channel = ""
         var start = ""
@@ -46,8 +57,8 @@ object XmlTvParser {
                     "title" -> inTitle = false
                     "desc" -> inDesc = false
                     "programme" -> {
-                        val startMs = parseXmlTvDate(start)
-                        val stopMs = parseXmlTvDate(stop)
+                        val startMs = date(start)
+                        val stopMs = date(stop)
                         if (channel.isNotBlank() && title.isNotBlank() && startMs > 0L && stopMs > startMs) {
                             programs += EpgProgram(channel, title.trim(), description.trim(), startMs, stopMs)
                         }
@@ -59,18 +70,4 @@ object XmlTvParser {
         return programs
     }
 
-    private fun parseXmlTvDate(value: String): Long {
-        if (value.isBlank()) return 0L
-        val patterns = listOf("yyyyMMddHHmmss Z", "yyyyMMddHHmmss")
-        for (pattern in patterns) {
-            try {
-                val format = SimpleDateFormat(pattern, Locale.US)
-                if (pattern.endsWith("ss")) format.timeZone = TimeZone.getTimeZone("UTC")
-                return format.parse(value.trim())?.time ?: 0L
-            } catch (_: Exception) {
-                // Try the next XMLTV timestamp form.
-            }
-        }
-        return 0L
-    }
 }

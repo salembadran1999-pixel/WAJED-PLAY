@@ -83,6 +83,8 @@ internal fun UniversalPlayerScreen(
     var activityTick by remember { mutableIntStateOf(0) }
     var muted by remember { mutableStateOf(soundState.muted) }
     var attached by remember(item.streamUrl, attempt) { mutableStateOf(false) }
+    var foreground by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
+    var started by remember(item.streamUrl, attempt) { mutableStateOf(false) }
     val progress by rememberUpdatedState(onProgress)
     val complete by rememberUpdatedState(onCompleted)
     val prefs = remember(context) { PlayerPreferences.read(context) }
@@ -119,7 +121,7 @@ internal fun UniversalPlayerScreen(
             if (up) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
     }
     fun retry(forceSoftware: Boolean) {
-        if (!live) resume = position
+        if (!live) resume = player?.time?.takeIf { it >= 0 } ?: position
         software = forceSoftware
         ended = false
         attempt++
@@ -149,7 +151,14 @@ internal fun UniversalPlayerScreen(
         }
         if (player != null) audio.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) runCatching { player?.pause() }
+            when (event) {
+                Lifecycle.Event.ON_START -> foreground = true
+                Lifecycle.Event.ON_STOP -> {
+                    foreground = false
+                    runCatching { player?.pause() }
+                }
+                else -> Unit
+            }
         }
         lifecycle.addObserver(observer)
         onDispose {
@@ -173,6 +182,7 @@ internal fun UniversalPlayerScreen(
                     when (type) {
                         MediaPlayer.Event.Buffering -> buffering = percent < 99f
                         MediaPlayer.Event.Playing -> {
+                            if (!foreground) { player.pause(); return@post }
                             playing = true; buffering = false; failed = false
                             player.setVolume(if (muted) 0 else 100)
                             if (pendingSeek > 0 && player.isSeekable) { player.setTime(pendingSeek); pendingSeek = 0 }
@@ -196,19 +206,24 @@ internal fun UniversalPlayerScreen(
         }
         onDispose {
             alive = false
-            if (!live && !ended && duration > 0 && position > 0) progress(position, duration)
+            if (!live && !ended) {
+                val total = runCatching { player?.length ?: 0L }.getOrDefault(0L)
+                val current = runCatching { player?.time ?: 0L }.getOrDefault(0L)
+                if (total > 0 && current > 0) progress(current, total)
+            }
             engine?.close()
         }
     }
-    LaunchedEffect(engine, attached) {
-        if (engine == null || !attached || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@LaunchedEffect
+    LaunchedEffect(engine, attached, foreground) {
+        if (engine == null || !attached || !foreground || started) return@LaunchedEffect
+        started = true
         runCatching {
             engine.start(item.streamUrl, software, prefs.audioLanguage, prefs.subtitleLanguage, prefs.subtitlesEnabled)
             player?.setVolume(if (muted) 0 else 100)
         }.onFailure { buffering = false; failed = true }
     }
-    LaunchedEffect(engine, buffering, playing) {
-        if (buffering && !playing && !failed) {
+    LaunchedEffect(engine, buffering, playing, foreground, started) {
+        if (foreground && started && buffering && !playing && !failed) {
             delay(25_000)
             player?.pause()
             buffering = false
@@ -216,14 +231,21 @@ internal fun UniversalPlayerScreen(
             reveal()
         }
     }
-    LaunchedEffect(engine, playing) {
-        if (player == null || !playing) return@LaunchedEffect
-        var ticks = 0
+    LaunchedEffect(engine, playing, controls) {
+        if (player == null || !playing || live || !controls) return@LaunchedEffect
         while (true) {
             position = player.time.coerceAtLeast(0L)
             duration = player.length.coerceAtLeast(0L)
-            if (++ticks % 10 == 0 && !live && duration > 0 && !ended) progress(position, duration)
             delay(500)
+        }
+    }
+    LaunchedEffect(engine, playing) {
+        if (player == null || !playing || live) return@LaunchedEffect
+        while (true) {
+            delay(5_000)
+            val total = player.length
+            val current = player.time
+            if (total > 0 && current >= 0 && !ended) progress(current, total)
         }
     }
     LaunchedEffect(controls, playing, activityTick) {

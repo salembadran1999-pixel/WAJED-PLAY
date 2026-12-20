@@ -1,6 +1,7 @@
 package com.goldeniptv.player.data.epg
 
 import com.goldeniptv.player.data.model.EpgProgram
+import com.goldeniptv.player.data.network.consumeCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -18,7 +19,7 @@ class XmlTvClient(
 ) {
     suspend fun load(url: String): List<EpgProgram> = withContext(Dispatchers.IO) {
         val request = Request.Builder().url(url.trim()).header("User-Agent", "GOLDEN-PLAYER-VIP/1.0 Android").get().build()
-        client.newCall(request).execute().use { response ->
+        client.newCall(request).consumeCancellable { response ->
             if (!response.isSuccessful) throw IOException("EPG server returned HTTP ${response.code}")
             val body = response.body ?: throw IOException("Empty programme guide")
             body.charStream().use { reader -> XmlTvParser.parse(reader) }

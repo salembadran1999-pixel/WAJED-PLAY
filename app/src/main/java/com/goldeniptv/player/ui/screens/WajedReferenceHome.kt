@@ -368,10 +368,9 @@ private fun ReferenceSearch(items: List<MediaItem>, onDismiss: () -> Unit, onSel
     var result by remember(items, term) { mutableStateOf<List<MediaItem>?>(null) }
     LaunchedEffect(items, term) {
         if (term.isBlank()) { result = emptyList(); return@LaunchedEffect }
+        delay(120L)
         result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            items.asSequence()
-                .filter { it.title.contains(term, true) || it.category.contains(term, true) }
-                .take(100).toList()
+            com.goldeniptv.player.data.model.CatalogueSearch.filter(items, term, category = true, limit = 100)
         }
     }
     val found = result.orEmpty()

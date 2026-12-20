@@ -8,8 +8,7 @@ internal class CatalogueSection(
 ) {
     val categories = CategoryOrdering.build(input)
     val items = if (!byName) input else {
-        val order = compareBy<MediaItem> { it.title.lowercase(java.util.Locale.ROOT) }
-        input.sortedWith(if (descending) order.reversed() else order)
+        CatalogueSearch.byName(input, descending)
     }
     private val byCategory = items.groupBy { it.categoryKey }
     private val bySource = HashMap<String, MutableMap<String, Int>>()

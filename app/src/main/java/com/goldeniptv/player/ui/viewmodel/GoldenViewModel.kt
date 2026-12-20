@@ -24,7 +24,9 @@ import com.goldeniptv.player.ui.presentation.SessionResumePolicy
 import com.goldeniptv.player.ui.presentation.ResumeMode
 import com.goldeniptv.player.ui.presentation.LiveChannelPolicy
 import com.goldeniptv.player.data.repository.MediaRepository
+import com.goldeniptv.player.data.network.consumeCancellable
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
@@ -100,17 +102,23 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
     private var favoritesJob: Job? = null
     private var episodeJob: Job? = null
     private var guideJob: Job? = null
+    private var catalogueRefreshJob: Job? = null
     private var loginJob: Job? = null
     private val progressWrites = Mutex()
     private var liveQueue: List<MediaItem> = emptyList()
+    private var liveQueueIndex = -1
+    private var lastOpenedDelivery: Pair<String, String>? = null
     private fun resetRequests() {
         deliveryGeneration++
+        lastOpenedDelivery = null
         liveQueue = emptyList()
+        liveQueueIndex = -1
         loginJob?.cancel()
         loginJob = null
         directSession = false
         episodeJob?.cancel()
         guideJob?.cancel()
+        catalogueRefreshJob?.cancel()
         playRequestGeneration++
         uiState.value = uiState.value.copy(episodeError = null, isLoadingEpisodes = false,
             guideStatus = null, partialNotice = null)
@@ -200,7 +208,14 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
     suspend fun receiveDelivery(reply: DeviceEnrollment.Reply) {
         val data = reply.playlist ?: return
         if (uiState.value.isLoading || reply.revision.isBlank()) return
+        val receipt = uiState.value.activeProfileId to reply.revision
+        if (lastOpenedDelivery == receipt && uiState.value.connected && uiState.value.remoteSession) {
+            // Panel may redeliver until it receives the ACK; do not fetch all six lists again.
+            DeviceEnrollment.receipt(getApplication<Application>(), reply.revision, true)
+            return
+        }
         val result = openDelivery(data, true) ?: return
+        if (result) lastOpenedDelivery = receipt
         DeviceEnrollment.receipt(getApplication<Application>(), reply.revision, result)
     }
 
@@ -277,43 +292,57 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
             uiState.value = uiState.value.copy(error = "Enter the server URL, username and password.")
             return
         }
-        viewModelScope.launch {
+        resetRequests()
+        val generation = deliveryGeneration
+        val profile = uiState.value.activeProfileId
+        fun valid() = generation == deliveryGeneration && uiState.value.activeProfileId == profile
+        loginJob = viewModelScope.launch {
             uiState.value = uiState.value.copy(isLoading = true, error = null, testResult = null)
             try {
                 val library = repository.connectXtream(credentials)
-                activeXtreamCredentials = credentials
-                activeEpgUrl = epgUrl.trim()
-                val epg = if (activeEpgUrl.isNotBlank()) {
-                    runCatching { repository.loadEpg(activeEpgUrl) }.getOrDefault(emptyList())
-                } else emptyList()
+                if (!valid()) return@launch
+                val guideUrl = epgUrl.trim()
                 val sourceId = sourceId("XTREAM", credentials.serverUrl, credentials.username)
-                if (rememberAccount) {
-                    vault.saveSource(
-                        SavedSource(
+                val savedSources = withContext(Dispatchers.IO) {
+                    if (rememberAccount) {
+                        vault.saveSource(
+                            SavedSource(
                             id = sourceId,
                             name = credentials.serverUrl.removePrefix("https://").removePrefix("http://").substringBefore('/'),
                             type = "XTREAM",
                             serverUrl = credentials.serverUrl,
                             username = credentials.username,
                             password = credentials.password,
-                            epgUrl = activeEpgUrl
+                            epgUrl = guideUrl
+                            )
                         )
-                    )
-                } else {
-                    vault.setActiveSource("")
+                    } else vault.setActiveSource("")
+                    vault.readSources()
                 }
+                if (!valid()) return@launch
+                directSession = true
+                activeEpgUrl = guideUrl
+                activeXtreamCredentials = credentials
+                activeGoldenHostId = null
                 uiState.value = uiState.value.copy(
                     connected = true,
                     isLoading = false,
                     items = library,
-                    epgPrograms = epg,
+                    epgPrograms = emptyList(),
+                    guideStatus = null,
+                    selectedItem = null, lastLiveItem = null, selectedSeries = null, episodes = emptyList(),
                     sourceName = "Xtream · ${credentials.serverUrl}",
-                    savedSources = vault.readSources(),
+                    savedSources = savedSources,
                     activeSourceId = if (rememberAccount) sourceId else "",
                     activeTab = "HOME",
                     error = null
                 )
+                // Guide failures cannot delay or undo a successful media login.
+                if (activeEpgUrl.isNotBlank()) refreshEpg()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
+                if (!valid()) return@launch
                 uiState.value = uiState.value.copy(isLoading = false, error = error.message ?: "Connection failed.")
             }
         }
@@ -388,7 +417,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
                             .header("Accept", "application/json")
                             .build()
 
-                        goldenPanelClient.newCall(request).execute().use { response ->
+                        goldenPanelClient.newCall(request).consumeCancellable { response ->
                             val responseText = response.body?.string().orEmpty()
                             val result = runCatching { JSONObject(responseText) }
                                 .getOrElse {
@@ -446,11 +475,14 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
                         uiState.value = uiState.value.copy(
                             loadingMessage = getApplication<Application>().getString(R.string.golden_loading_catalogue)
                         )
-                        // The resolve endpoint has already authenticated these credentials
-                        // against this exact host. Do not repeat the same authentication call.
-                        val xtreamAccount = repository.testXtream(credentials)
+                        // The panel authenticated this host. Fetch account metadata concurrently
+                        // with its catalogue; still reject invalid/expired accounts.
                         var missing = emptyList<MediaKind>()
-                        val library = repository.loadXtreamLibraryAfterPanelAuthentication(credentials) { missing = it }
+                        val (xtreamAccount, library) = kotlinx.coroutines.coroutineScope {
+                            val accountTask = async { repository.testXtream(credentials) }
+                            val catalogueTask = async { repository.loadXtreamLibraryAfterPanelAuthentication(credentials) { missing = it } }
+                            accountTask.await() to catalogueTask.await()
+                        }
                         if (!valid()) return@launch
                         val names = missing.joinToString("، ") {
                             when (it) {
@@ -563,44 +595,56 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
             uiState.value = uiState.value.copy(error = "Enter your M3U playlist URL.")
             return
         }
-        viewModelScope.launch {
+        resetRequests()
+        val generation = deliveryGeneration
+        val profile = uiState.value.activeProfileId
+        fun valid() = generation == deliveryGeneration && uiState.value.activeProfileId == profile
+        loginJob = viewModelScope.launch {
             uiState.value = uiState.value.copy(isLoading = true, error = null, testResult = null)
             try {
                 val normalizedPlaylist = playlistUrl.trim()
                 val library = repository.connectM3u(normalizedPlaylist)
-                activeEpgUrl = epgUrl.trim()
-                val epg = if (activeEpgUrl.isNotBlank()) {
-                    runCatching { repository.loadEpg(activeEpgUrl) }.getOrDefault(emptyList())
-                } else emptyList()
+                if (!valid()) return@launch
+                val guideUrl = epgUrl.trim()
                 val sourceId = sourceId("M3U", normalizedPlaylist, "")
-                if (rememberAccount) {
-                    vault.saveSource(
-                        SavedSource(
+                val savedSources = withContext(Dispatchers.IO) {
+                    if (rememberAccount) {
+                        vault.saveSource(
+                            SavedSource(
                             id = sourceId,
                             name = normalizedPlaylist.substringAfterLast('/').ifBlank { "M3U Playlist" },
                             type = "M3U",
                             playlistUrl = normalizedPlaylist,
-                            epgUrl = activeEpgUrl
+                            epgUrl = guideUrl
+                            )
                         )
-                    )
-                } else {
-                    vault.setActiveSource("")
+                    } else vault.setActiveSource("")
+                    vault.readSources()
                 }
-                resetRequests()
+                if (!valid()) return@launch
+                directSession = true
+                activeEpgUrl = guideUrl
                 activeXtreamCredentials = null
-        activeGoldenHostId = null
+                activeGoldenHostId = null
                 uiState.value = uiState.value.copy(
                     connected = true,
                     isLoading = false,
                     items = library,
-                    epgPrograms = epg,
+                    epgPrograms = emptyList(),
+                    guideStatus = null,
+                    selectedItem = null, lastLiveItem = null, selectedSeries = null, episodes = emptyList(),
                     sourceName = "M3U Playlist",
-                    savedSources = vault.readSources(),
+                    savedSources = savedSources,
                     activeSourceId = if (rememberAccount) sourceId else "",
                     activeTab = "HOME",
                     error = null
                 )
+                // Guide failures cannot delay or undo a successful media login.
+                if (activeEpgUrl.isNotBlank()) refreshEpg()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
+                if (!valid()) return@launch
                 uiState.value = uiState.value.copy(isLoading = false, error = error.message ?: "Playlist could not be loaded.")
             }
         }
@@ -664,17 +708,21 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
             uiState.value = uiState.value.copy(guideStatus = "المصدر لا يوفّر رابط دليل البرامج")
             return
         }
+        val generation = deliveryGeneration
+        val profile = uiState.value.activeProfileId
+        fun valid() = generation == deliveryGeneration && uiState.value.activeProfileId == profile &&
+            uiState.value.connected && activeEpgUrl == url
         guideJob = viewModelScope.launch {
             uiState.value = uiState.value.copy(guideStatus = "جارٍ تحميل دليل البرامج…")
             try {
                 val programs = repository.loadEpg(url)
-                if (activeEpgUrl == url) uiState.value = uiState.value.copy(
+                if (valid()) uiState.value = uiState.value.copy(
                     epgPrograms = programs.ifEmpty { uiState.value.epgPrograms },
                     guideStatus = if (programs.isEmpty()) "لا توجد برامج جديدة" else null)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                if (activeEpgUrl == url) uiState.value = uiState.value.copy(
+                if (valid()) uiState.value = uiState.value.copy(
                     guideStatus = "تعذر تحميل الدليل. اضغط تحديث للمحاولة مرة أخرى.")
             }
         }
@@ -702,7 +750,9 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
     fun playLive(item: MediaItem, visibleQueue: List<MediaItem>) {
         if (item.kind != MediaKind.LIVE) { play(item); return }
         val candidates = visibleQueue.filter { it.kind == MediaKind.LIVE && it.streamUrl.isNotBlank() }
-        liveQueue = candidates.takeIf { it.any { candidate -> sameChannel(candidate, item) } } ?: listOf(item)
+        val index = candidates.indexOfFirst { sameChannel(it, item) }
+        liveQueue = if (index >= 0) candidates else listOf(item)
+        liveQueueIndex = index.coerceAtLeast(0)
         openLive(item)
     }
 
@@ -718,10 +768,17 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
         val state = uiState.value
         val current = state.selectedItem ?: return
         if (!state.connected || current.kind != MediaKind.LIVE) return
-        val available = filterCatalogue(liveQueue, state)
-        val index = available.indexOfFirst { sameChannel(it, current) }
-        val next = LiveChannelPolicy.adjacent(index, available.size, direction) ?: return
-        openLive(available[next])
+        val index = liveQueueIndex.takeIf { it in liveQueue.indices && sameChannel(liveQueue[it], current) }
+            ?: liveQueue.indexOfFirst { sameChannel(it, current) }
+        val (source, hidden) = hiddenForCatalogue(state)
+        val locked = state.parentalEnabled && !state.parentalUnlocked
+        val next = LiveChannelPolicy.nextVisible(index, liveQueue.size, direction) { candidate ->
+            val item = liveQueue[candidate]
+            (hidden.isEmpty() || item.sourceKey != source || PlayerPreferences.categoryPreferenceKey(item) !in hidden) &&
+                (!locked || (!isRestrictedCategory(item.category) && !isRestrictedCategory(item.title)))
+        } ?: return
+        liveQueueIndex = next
+        openLive(liveQueue[next])
     }
 
     fun play(item: MediaItem) {
@@ -731,6 +788,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         liveQueue = emptyList()
+        liveQueueIndex = -1
         val request = ++playRequestGeneration
         viewModelScope.launch {
             val profileId = uiState.value.activeProfileId
@@ -780,6 +838,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
 
     fun closePlayer() {
         liveQueue = emptyList()
+        liveQueueIndex = -1
         playRequestGeneration++
         uiState.value = uiState.value.copy(selectedItem = null, resumePositionMs = 0L)
     }
@@ -1076,7 +1135,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
             uiState.value = snapshot.copy(catalogueRefreshStatus = "لا يوجد مصدر متاح للتحديث")
             return
         }
-        viewModelScope.launch {
+        catalogueRefreshJob = viewModelScope.launch {
             uiState.value = uiState.value.copy(isLoading = true, catalogueRefreshStatus = "جارٍ تحديث القوائم")
             fun sameSession(): Boolean {
                 val current = uiState.value
@@ -1223,6 +1282,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
         favoritesJob?.cancel()
         favoritesJob = viewModelScope.launch {
             repository.favoriteItems(profileId).collectLatest { favorites ->
+                if (uiState.value.activeProfileId != profileId) return@collectLatest
                 uiState.value = uiState.value.copy(
                     favoriteKeys = favorites.keys,
                     favoriteItems = favorites.items

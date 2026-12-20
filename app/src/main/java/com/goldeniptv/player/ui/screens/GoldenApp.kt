@@ -46,6 +46,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
@@ -105,6 +106,7 @@ fun GoldenApp(viewModel: GoldenViewModel) {
     }
     val owner = LocalLifecycleOwner.current
     val watching = loginRoute.shouldWatchPairing(state.startupReady, state.connected, state.remoteSession, picking)
+    val connectedNow by rememberUpdatedState(state.connected)
     var pairingStatus by remember { mutableStateOf("جارٍ الاتصال باللوحة…") }
     var pairingCheck by remember { mutableStateOf("") }
     LaunchedEffect(owner, watching, state.activeProfileId) {
@@ -126,7 +128,7 @@ fun GoldenApp(viewModel: GoldenViewModel) {
                     if (reply.state == "ready") viewModel.receiveDelivery(reply)
                     waitMs = when (reply.state) {
                         "ready" -> 800L
-                        "waiting" -> if (state.connected) 10000L else 3000L
+                        "waiting" -> if (connectedNow) 10000L else 3000L
                         else -> 15000L
                     }
                 } catch (e: CancellationException) {
@@ -170,15 +172,22 @@ fun GoldenApp(viewModel: GoldenViewModel) {
     // This cache lives above the tab state holder. It is not keyed by tab, favorites or history.
     // Leaving Settings re-reads hidden categories and the provider sort preference.
     val snapshot = state
-    val indexing = snapshot.connected && snapshot.activeTab != "SETTINGS"
+    val indexing = snapshot.connected
     val locked = snapshot.parentalEnabled && !snapshot.parentalUnlocked
-    val catalogueSlot = remember(snapshot.items, snapshot.activeProfileId, locked, indexing) {
+    val source = snapshot.items.firstOrNull()?.sourceKey.orEmpty()
+    // Keep the index while Settings is open, and invalidate only when an actual
+    // visibility/sort input changes. No full rebuild on a visit to Settings alone.
+    val cataloguePreferences = remember(snapshot.activeTab == "SETTINGS", snapshot.activeProfileId, source, indexing) {
+        PlayerPreferences.read(context).liveSort to
+            PlayerPreferences.hiddenCategories(context, snapshot.activeProfileId, source)
+    }
+    val catalogueSlot = remember(snapshot.items, snapshot.activeProfileId, locked, indexing, cataloguePreferences) {
         mutableStateOf<CatalogueIndex?>(null)
     }
     LaunchedEffect(catalogueSlot) {
         if (indexing) {
             catalogueSlot.value = withContext(Dispatchers.Default) {
-                viewModel.prepareCatalogue(snapshot, PlayerPreferences.read(context).liveSort)
+                viewModel.prepareCatalogue(snapshot, cataloguePreferences.first)
             }
         }
     }

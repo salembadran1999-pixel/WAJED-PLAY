@@ -5,7 +5,10 @@ import com.goldeniptv.player.data.model.MediaItem
 import com.goldeniptv.player.data.model.MediaKind
 import com.goldeniptv.player.data.model.XtreamAccount
 import com.goldeniptv.player.data.model.XtreamCredentials
+import com.goldeniptv.player.data.network.consumeCancellable
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.async
 import com.goldeniptv.player.data.model.inPlaybackOrder
 import kotlinx.coroutines.withContext
@@ -186,13 +189,24 @@ class XtreamApi(
     private suspend fun streamArray(credentials: XtreamCredentials, action: String): JSONArray =
         withContext(Dispatchers.IO) { getJsonArray(credentials, mapOf("action" to action)) }
 
-    private fun mapStreams(
+    private suspend fun mapStreams(
         credentials: XtreamCredentials,
         array: JSONArray,
         kind: MediaKind,
         categories: Map<String, CategoryInfo>
     ): List<MediaItem> = buildList {
+        val base = credentials.serverUrl.trim().trimEnd('/').toHttpUrlOrNullCompat()
+            ?: throw IOException("Invalid server URL")
+        val source = "${credentials.serverUrl}|${credentials.username}"
+        val pathType = when (kind) {
+            MediaKind.LIVE -> "live"
+            MediaKind.MOVIE -> "movie"
+            MediaKind.SERIES, MediaKind.EPISODE -> "series"
+        }
+        val streamBase = base.newBuilder().addPathSegment(pathType)
+            .addPathSegment(credentials.username).addPathSegment(credentials.password).build()
         for (i in 0 until array.length()) {
+            if (i % 256 == 0) currentCoroutineContext().ensureActive()
             val obj = array.optJSONObject(i) ?: continue
             val id = when (kind) {
                 MediaKind.SERIES -> obj.optString("series_id")
@@ -205,24 +219,18 @@ class XtreamApi(
                 .ifBlank { if (kind == MediaKind.LIVE) "ts" else "mp4" }
             val categoryId = obj.optString("category_id")
             val categoryInfo = categories[categoryId]
-            val pathType = when (kind) {
-                MediaKind.LIVE -> "live"
-                MediaKind.MOVIE -> "movie"
-                MediaKind.SERIES -> "series"
-                MediaKind.EPISODE -> "series"
-            }
             add(
                 MediaItem(
                     id = id,
                     title = obj.optString("name").ifBlank { obj.optString("title", "Untitled") },
                     kind = kind,
-                    streamUrl = if (kind == MediaKind.SERIES) "" else direct ?: streamUrl(credentials, pathType, id, extension),
+                    streamUrl = if (kind == MediaKind.SERIES) "" else direct ?: streamBase.newBuilder().addPathSegment("$id.$extension").build().toString(),
                     category = categoryInfo?.name ?: "Uncategorized",
                     posterUrl = obj.optString("stream_icon", obj.optString("cover", "")),
                     logoUrl = obj.optString("stream_icon", ""),
                     epgId = obj.optString("epg_channel_id", ""),
                     extension = extension,
-                    sourceKey = "${credentials.serverUrl}|${credentials.username}",
+                    sourceKey = source,
                     categoryId = categoryInfo?.id ?: categoryId,
                     categoryOrder = categoryInfo?.order ?: Int.MAX_VALUE,
                     catalogueTimestampMs = parseProviderTimestamp(obj.optString("added"))
@@ -251,7 +259,7 @@ class XtreamApi(
             .toString()
     }
 
-    private fun getJsonArray(credentials: XtreamCredentials, params: Map<String, String>): JSONArray {
+    private suspend fun getJsonArray(credentials: XtreamCredentials, params: Map<String, String>): JSONArray {
         val body = execute(credentials, params)
         return try {
             val clean = body.trim().removePrefix("\uFEFF").trim()
@@ -269,7 +277,7 @@ class XtreamApi(
         }
     }
 
-    private fun getJsonObject(credentials: XtreamCredentials, params: Map<String, String>): JSONObject {
+    private suspend fun getJsonObject(credentials: XtreamCredentials, params: Map<String, String>): JSONObject {
         val body = execute(credentials, params)
         return try {
             JSONObject(body.trim().removePrefix("\uFEFF").trim())
@@ -278,7 +286,7 @@ class XtreamApi(
         }
     }
 
-    private fun execute(credentials: XtreamCredentials, params: Map<String, String>): String {
+    private suspend fun execute(credentials: XtreamCredentials, params: Map<String, String>): String {
         val base = credentials.serverUrl.trim().trimEnd('/').toHttpUrlOrNullCompat()
             ?: throw IOException("Invalid server URL. Include http:// or https://")
         val builder = base.newBuilder()
@@ -287,9 +295,9 @@ class XtreamApi(
             .addQueryParameter("password", credentials.password)
         params.forEach { (key, value) -> builder.addQueryParameter(key, value) }
         val request = Request.Builder().url(builder.build()).header("User-Agent", "GOLDEN-PLAYER-VIP/1.0 Android").get().build()
-        client.newCall(request).execute().use { response ->
+        return client.newCall(request).consumeCancellable { response ->
             if (!response.isSuccessful) throw IOException("Xtream server returned HTTP ${response.code}")
-            return response.body?.string()?.takeIf { it.isNotBlank() }
+            response.body?.string()?.takeIf { it.isNotBlank() }
                 ?: throw IOException("Xtream server returned an empty response.")
         }
     }

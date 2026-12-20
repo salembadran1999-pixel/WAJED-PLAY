@@ -20,4 +20,13 @@ class LiveSessionPolicyTest {
         assertNull(LiveChannelPolicy.adjacent(0, 1, 1))
         assertNull(LiveChannelPolicy.adjacent(0, 3, 0))
     }
+    @Test fun skipHiddenChannelsWithoutRescanningQueue() {
+        assertEquals(3, LiveChannelPolicy.nextVisible(0, 5, 1) { it !in setOf(1, 2) })
+        assertEquals(3, LiveChannelPolicy.nextVisible(0, 5, -1) { it != 4 })
+        assertNull(LiveChannelPolicy.nextVisible(0, 5, 1) { it == 0 })
+        assertNull(LiveChannelPolicy.nextVisible(0, 5, 1) { it != 0 })
+        var checked = 0
+        assertEquals(1, LiveChannelPolicy.nextVisible(0, 100_000, 1) { checked++; true })
+        assertEquals(2, checked)
+    }
 }

@@ -72,6 +72,10 @@ import coil.compose.AsyncImage
 import com.goldeniptv.player.R
 import com.goldeniptv.player.data.model.CategoryOrdering
 import com.goldeniptv.player.data.model.CatalogueSection
+import com.goldeniptv.player.data.model.CatalogueSearch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
 import com.goldeniptv.player.data.model.EpgProgram
 import com.goldeniptv.player.data.model.MediaItem
 import com.goldeniptv.player.data.model.MediaKind
@@ -135,23 +139,26 @@ internal fun WajedCatalogBrowser(
     val providerCategories = remember(section, library) { section?.categories ?: CategoryOrdering.build(library) }
     // At most one existing provider image per named live package. One pass, no
     // image lookup service and no changes to categories or their order.
-    val categoryLogos = remember(providerCategories, library, tab) {
-        val expected = providerCategories.mapNotNull { option ->
-            CatalogArtworkPolicy.providerArtworkKey(option.label)?.let { option.key to it }
-        }.toMap()
-        val found = mutableMapOf<String, String>()
-        if (expected.isNotEmpty()) {
-            for (item in library) {
-                if (found.size == expected.size) break
-                if (item.kind != MediaKind.LIVE) continue
-                val key = item.categoryKey
-                val brand = expected[key] ?: continue
-                if (key in found || (item.logoUrl.isBlank() && item.posterUrl.isBlank())) continue
-                CatalogArtworkPolicy.representativeLogo(brand, item.title, item.logoUrl, item.posterUrl)
-                    ?.let { found[key] = it }
+    var categoryLogos by remember(providerCategories, library, tab) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    LaunchedEffect(providerCategories, library, tab) {
+        categoryLogos = withContext(Dispatchers.Default) {
+            val expected = providerCategories.mapNotNull { option ->
+                CatalogArtworkPolicy.providerArtworkKey(option.label)?.let { option.key to it }
+            }.toMap()
+            val found = mutableMapOf<String, String>()
+            if (expected.isNotEmpty()) {
+                for (item in library) {
+                    if (found.size == expected.size) break
+                    if (item.kind != MediaKind.LIVE) continue
+                    val key = item.categoryKey
+                    val brand = expected[key] ?: continue
+                    if (key in found || (item.logoUrl.isBlank() && item.posterUrl.isBlank())) continue
+                    CatalogArtworkPolicy.representativeLogo(brand, item.title, item.logoUrl, item.posterUrl)
+                        ?.let { found[key] = it }
+                }
             }
+            found.toMap()
         }
-        found.toMap()
     }
     val categories = remember(providerCategories, categoryLogos, favoriteItems.size, tab, library.size) {
         buildList {
@@ -160,20 +167,20 @@ internal fun WajedCatalogBrowser(
             providerCategories.forEach { add(BrowserCategory(it.key, it.label, it.count, categoryLogos[it.key])) }
         }
     }
-    val filtered = remember(section, library, chosenCategory, query, favoriteItems, playbackPreferences.liveSort, tab) {
-        val base = when (chosenCategory) {
+    val base = remember(section, library, chosenCategory, favoriteItems) {
+        when (chosenCategory) {
             ALL -> library
             FAV -> favoriteItems
             else -> section?.category(chosenCategory) ?: library.filter { it.categoryKey == chosenCategory }
         }
-        val trimmed = query.trim()
-        val matches = if (trimmed.isEmpty()) base else base.filter { it.title.contains(trimmed, true) || it.category.contains(trimmed, true) }
-        matches
     }
+    val searchResult = catalogueQuery(base, query, includeCategory = true)
+    val filtering = searchResult == null
+    val filtered = searchResult.orEmpty()
     var lastFilter by rememberSaveable(tab) { mutableStateOf(chosenCategory + "|" + query) }
-    LaunchedEffect(chosenCategory, query) {
+    LaunchedEffect(chosenCategory, query, filtering) {
         val filter = chosenCategory + "|" + query
-        if (lastFilter != filter) {
+        if (!filtering && lastFilter != filter) {
             lastFilter = filter
             if (filtered.isNotEmpty()) channelState.scrollToItem(0)
         }
@@ -181,12 +188,15 @@ internal fun WajedCatalogBrowser(
     val selected = remember(filtered, selectedKey) {
         selectedKey?.let { key -> filtered.firstOrNull { itemKey(it) == key } }
     }
-    val epgMap = remember(epg, selected != null) {
-        if (selected == null) emptyMap() else epg.groupBy { it.channelId }
+    // Only index the currently selected channel, not all 20,000 programmes on the UI thread.
+    val epgId = selected?.epgId
+    var selectedPrograms by remember(epg, epgId) { mutableStateOf<List<EpgProgram>>(emptyList()) }
+    LaunchedEffect(epg, epgId) {
+        if (!epgId.isNullOrBlank()) selectedPrograms = withContext(Dispatchers.Default) {
+            epg.filter { it.channelId == epgId }
+        }
     }
-    val program = selected?.let { item ->
-        epgMap[item.epgId].orEmpty().firstOrNull { it.startEpochMs <= now && it.endEpochMs > now }
-    }
+    val program = selectedPrograms.firstOrNull { it.startEpochMs <= now && it.endEpochMs > now }
     LaunchedEffect(categories, chosenCategory) {
         if (categories.none { it.key == chosenCategory }) chosenCategory = ALL
     }
@@ -255,7 +265,7 @@ internal fun WajedCatalogBrowser(
                         }
                         Box(Modifier.weight(channelFraction).fillMaxHeight()) {
                             CatalogueItems(filtered, selectedKey ?: lastLiveItem?.let(::itemKey), favorites, favoriteKey, smallHeight, channelState, contentFocus, categoryFocus,
-                                onPreview = { previewSlot.stop(); selectedKey = itemKey(it) }) { item ->
+                                filtering = filtering, onPreview = { previewSlot.stop(); selectedKey = itemKey(it) }) { item ->
                                 if (item.kind == MediaKind.LIVE || selectedKey == itemKey(item)) open(item)
                                 else { previewSlot.stop(); selectedKey = itemKey(item) }
                             }
@@ -276,7 +286,7 @@ internal fun WajedCatalogBrowser(
                         previewSlot, Modifier.fillMaxWidth().height(detailHeight), true)
                     Box(Modifier.fillMaxWidth().weight(1f)) {
                         CatalogueItems(filtered, selectedKey ?: lastLiveItem?.let(::itemKey), favorites, favoriteKey, true, channelState, contentFocus, null,
-                            onPreview = { previewSlot.stop(); selectedKey = itemKey(it) }) { item ->
+                            filtering = filtering, onPreview = { previewSlot.stop(); selectedKey = itemKey(it) }) { item ->
                             if (item.kind == MediaKind.LIVE || selectedKey == itemKey(item)) open(item)
                             else { previewSlot.stop(); selectedKey = itemKey(item) }
                         }
@@ -512,11 +522,15 @@ private fun CatalogueItems(
     items: List<MediaItem>, selected: String?, favorites: Set<String>, favoriteKey: (MediaItem) -> String,
     compact: Boolean, listState: androidx.compose.foundation.lazy.LazyListState,
     contentFocus: FocusRequester, categoryFocus: FocusRequester?,
+    filtering: Boolean = false,
     onPreview: ((MediaItem) -> Unit)? = null,
     onClick: (MediaItem) -> Unit
 ) {
     if (items.isEmpty()) {
-        Box(Modifier.fillMaxSize().background(BrowserPanel), contentAlignment = Alignment.Center) { Text("لا يوجد محتوى", color = BrowserMuted) }
+        Box(Modifier.fillMaxSize().background(BrowserPanel), contentAlignment = Alignment.Center) {
+            if (filtering) CircularProgressIndicator(Modifier.size(28.dp), color = BrowserAccent)
+            else Text("لا يوجد محتوى", color = BrowserMuted)
+        }
     } else LazyColumn(Modifier.fillMaxSize().clip(RoundedCornerShape(9.dp)).background(WajedInk.panel)
         .border(1.dp, wajedDepthRim(), RoundedCornerShape(9.dp)).padding(3.dp).focusRequester(contentFocus)
         .focusRestorer().focusGroup(), state = listState, verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -688,23 +702,32 @@ private fun WajedVodBrowser(
             providerCategories.forEach { add(BrowserCategory(it.key, it.label, it.count)) }
         }
     }
-    val filtered = remember(section, library, favoriteItems, watched, chosenCategory, query, sort) {
-        val base = when (chosenCategory) {
+    val base = remember(section, library, favoriteItems, watched, chosenCategory) {
+        when (chosenCategory) {
             WATCHED -> watched.map { it.item }
             ALL -> library
             FAV -> favoriteItems
             else -> section.category(chosenCategory)
         }
-        val trimmed = query.trim()
-        val matching = if (trimmed.isBlank()) base else base.filter {
-            it.title.contains(trimmed, ignoreCase = true)
-        }
-        if (chosenCategory == WATCHED) matching else when (sort) {
-            VodSort.PROVIDER -> matching
-            VodSort.NEWEST -> MediaRecency.newestFirst(matching)
-            VodSort.NAME -> matching.sortedBy { it.title.lowercase() }
+    }
+    // Sorting is keyed by the category and sort order, not by every keystroke.
+    val workerSort = chosenCategory != WATCHED && sort != VodSort.PROVIDER &&
+        !(latest && chosenCategory == ALL && sort == VodSort.NEWEST)
+    var sorted by remember(base, sort, workerSort) {
+        mutableStateOf<List<MediaItem>?>(if (workerSort) null else base)
+    }
+    LaunchedEffect(base, sort, workerSort) {
+        if (workerSort) sorted = withContext(Dispatchers.Default) {
+            when (sort) {
+                VodSort.NEWEST -> MediaRecency.newestFirst(base)
+                VodSort.NAME -> CatalogueSearch.byName(base)
+                VodSort.PROVIDER -> base
+            }
         }
     }
+    val searchResult = catalogueQuery(sorted, query, includeCategory = false)
+    val filtering = searchResult == null
+    val filtered = searchResult.orEmpty()
     LaunchedEffect(categories, chosenCategory) {
         if (categories.none { it.key == chosenCategory }) chosenCategory = ALL
     }
@@ -717,9 +740,9 @@ private fun WajedVodBrowser(
         }
     }
     var lastGridFilter by rememberSaveable(tab) { mutableStateOf(latestKind + "|" + chosenCategory + "|" + query + "|" + sort.name) }
-    LaunchedEffect(tab, latestKind, chosenCategory, query, sort, filtered.isNotEmpty()) {
+    LaunchedEffect(tab, latestKind, chosenCategory, query, sort, filtering) {
         val filter = latestKind + "|" + chosenCategory + "|" + query + "|" + sort.name
-        if (lastGridFilter != filter) {
+        if (!filtering && lastGridFilter != filter) {
             lastGridFilter = filter
             if (filtered.isNotEmpty()) gridState.scrollToItem(0)
         }
@@ -790,7 +813,8 @@ private fun WajedVodBrowser(
                         }
                         if (filtered.isEmpty()) {
                             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                                Text(
+                                if (filtering) CircularProgressIndicator(Modifier.size(28.dp), color = BrowserAccent)
+                                else Text(
                                     if (chosenCategory == WATCHED) "لا توجد مشاهدات سابقة"
                                     else if (chosenCategory == FAV) "لا توجد عناصر في المفضلة"
                                     else if (latest && library.isEmpty()) "لا توجد إضافات بتاريخ متاح من المصدر"
@@ -965,4 +989,20 @@ private fun VodPosterCard(
             }
         }
     }
+}
+
+
+@Composable
+private fun catalogueQuery(base: List<MediaItem>?, query: String, includeCategory: Boolean): List<MediaItem>? {
+    val term = query.trim()
+    var result by remember(base, term, includeCategory) {
+        mutableStateOf<List<MediaItem>?>(if (term.isBlank()) base else null)
+    }
+    LaunchedEffect(base, term, includeCategory) {
+        if (base != null && term.isNotBlank()) {
+            delay(120L)
+            result = withContext(Dispatchers.Default) { CatalogueSearch.filter(base, term, includeCategory) }
+        }
+    }
+    return result
 }

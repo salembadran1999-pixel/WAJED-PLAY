@@ -16,6 +16,17 @@ internal object SessionResumePolicy {
 }
 
 internal object LiveChannelPolicy {
+    /** Find the next permitted channel without allocating a new filtered queue. */
+    fun nextVisible(index: Int, size: Int, direction: Int, allowed: (Int) -> Boolean): Int? {
+        if (size < 2 || index !in 0 until size || direction == 0 || !allowed(index)) return null
+        var cursor = index
+        repeat(size - 1) {
+            cursor = adjacent(cursor, size, direction) ?: return null
+            if (allowed(cursor)) return cursor
+        }
+        return null
+    }
+
     /** Wrap in the currently displayed playlist; never jump to another package. */
     fun adjacent(index: Int, size: Int, direction: Int): Int? {
         if (size < 2 || index !in 0 until size || direction == 0) return null

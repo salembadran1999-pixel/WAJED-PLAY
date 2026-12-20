@@ -11,6 +11,7 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import com.goldeniptv.player.data.network.consumeCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -82,8 +83,8 @@ object DeviceEnrollment {
         require(url.isHttps)
         val req = Request.Builder().url(url).header("X-Wajed-Device",secret)
             .post(data.toString().toRequestBody("application/json".toMediaType())).build()
-        http.newCall(req).execute().use { response ->
-            if (!response.isSuccessful) return@withContext Reply(when(response.code) {
+        http.newCall(req).consumeCancellable { response ->
+            if (!response.isSuccessful) return@consumeCancellable Reply(when(response.code) {
                 409 -> "conflict"; 404,503 -> "unavailable"; 429 -> "busy"; else -> "offline"
             },checkCode,"",null)
             val json = JSONObject(response.body?.string().orEmpty())

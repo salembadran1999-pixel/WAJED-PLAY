@@ -2,6 +2,7 @@ package com.goldeniptv.player.data.m3u
 
 import com.goldeniptv.player.data.model.MediaItem
 import com.goldeniptv.player.data.model.MediaKind
+import com.goldeniptv.player.data.network.consumeCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -30,9 +31,11 @@ class M3uClient(
             .header("User-Agent", "GOLDEN-PLAYER-VIP/1.0 Android")
             .get()
             .build()
-        client.newCall(request).execute().use { response ->
+        val content = client.newCall(request).consumeCancellable { response ->
             if (!response.isSuccessful) throw IOException("Playlist server returned HTTP ${response.code}")
-            val content = response.body?.string().orEmpty()
+            response.body?.string().orEmpty()
+        }
+        run {
             if (content.isBlank()) throw IOException("The playlist is empty.")
             if (content.lineSequence().any { it.trim().startsWith("#EXT-X-STREAM-INF") || it.trim().startsWith("#EXT-X-TARGETDURATION") }) {
                 return@withContext listOf(MediaItem("hls", "بث مباشر", MediaKind.LIVE, url.trim(),

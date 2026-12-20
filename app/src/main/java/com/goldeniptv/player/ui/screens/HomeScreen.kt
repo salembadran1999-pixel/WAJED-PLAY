@@ -108,6 +108,10 @@ import com.goldeniptv.player.data.model.MediaRecency
 import com.goldeniptv.player.data.model.WatchHistoryEntry
 import com.goldeniptv.player.ui.viewmodel.GoldenUiState
 import kotlinx.coroutines.delay
+import com.goldeniptv.player.data.network.consumeCancellable
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -150,10 +154,12 @@ internal fun HomeScreen(
     var selectedCategory by remember(state.activeTab) { mutableStateOf(ALL_CATEGORIES) }
     var showNotifications by remember { mutableStateOf(false) }
     var currentTimeMs by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            currentTimeMs = System.currentTimeMillis()
-            delay(30_000L)
+    LaunchedEffect(state.activeTab) {
+        if (state.activeTab == "LIVE" || state.activeTab == "FAVORITES") {
+            while (true) {
+                currentTimeMs = System.currentTimeMillis()
+                delay(30_000L)
+            }
         }
     }
 
@@ -668,19 +674,25 @@ internal data class GoldenAd(
 )
 
 internal object GoldenAdsFeed {
-    private val client = OkHttpClient()
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
+        .callTimeout(12, java.util.concurrent.TimeUnit.SECONDS).build()
+    private val gate = Mutex()
+    private var cached = emptyList<GoldenAd>()
+    private var retryAt = 0L
 
-    suspend fun load(): List<GoldenAd> = withContext(Dispatchers.IO) {
-        runCatching {
+    suspend fun load(): List<GoldenAd> = gate.withLock {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now < retryAt) return@withLock cached
+        try {
             val request = Request.Builder()
                 .url(com.goldeniptv.player.BuildConfig.GOLDEN_ADS_API)
                 .header("Accept", "application/json")
                 .get()
                 .build()
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    emptyList()
-                } else {
+            val loaded = client.newCall(request).consumeCancellable { response ->
+                if (!response.isSuccessful) throw java.io.IOException("Ads unavailable")
+                else {
                     val body = response.body?.string().orEmpty()
                     val array = JSONObject(body).optJSONArray("ads")
                     if (array == null) {
@@ -712,7 +724,16 @@ internal object GoldenAdsFeed {
                     }
                 }
             }
-        }.getOrElse { emptyList() }
+            cached = loaded
+            retryAt = android.os.SystemClock.elapsedRealtime() + 15 * 60_000L
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Do not retain expired campaigns when the panel cannot be refreshed.
+            cached = emptyList()
+            retryAt = android.os.SystemClock.elapsedRealtime() + 60_000L
+        }
+        cached
     }
 }
 

@@ -137,6 +137,7 @@ internal fun LoginScreen(
             val layout = LoginLayoutPolicy.forViewport(maxWidth.value, maxHeight.value, manual, keyboardOpen, tv)
             val compact = layout.compact
             val sideBrand = layout.sideBrand
+            val narrowSideBrand = maxWidth < 680.dp
             val showBrand = layout.showBrand
             val showQr = layout.showQr
             val dense = !manual && maxHeight < 265.dp
@@ -233,8 +234,8 @@ internal fun LoginScreen(
                 Row(Modifier.widthIn(max = 800.dp).fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     form(Modifier.weight(1f))
-                    Box(Modifier.width(if (maxWidth < 680.dp) 146.dp else 210.dp), contentAlignment = Alignment.Center) {
-                        WajedBrandLockup(compact = true, wordmarkWidth = if (maxWidth < 680.dp) 140.dp else 190.dp)
+                    Box(Modifier.width(if (narrowSideBrand) 146.dp else 210.dp), contentAlignment = Alignment.Center) {
+                        WajedBrandLockup(compact = true, wordmarkWidth = if (narrowSideBrand) 140.dp else 190.dp)
                     }
                 }
             } else {

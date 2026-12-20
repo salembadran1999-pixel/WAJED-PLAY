@@ -34,17 +34,27 @@ class LoginLayoutPolicyTest {
         assertEquals(before, after)
     }
 
-    @Test fun qrReservedForLargeTvOnly() {
-        assertTrue(LoginLayoutPolicy.forViewport(1280f, 720f, false, false, true).showQr)
-        assertFalse(LoginLayoutPolicy.forViewport(1280f, 540f, false, false, true).showQr)
-        assertFalse(LoginLayoutPolicy.forViewport(1280f, 720f, true, false, true).showQr)
-        assertFalse(LoginLayoutPolicy.forViewport(400f, 800f, false, false, false).showQr)
+    @Test fun inlineFieldsAreStableAcrossImeHeightChanges() {
+        for (width in listOf(300f, 420f, 560f, 800f, 1280f)) {
+            val closed = LoginLayoutPolicy.forViewport(width, 320f, true, false, false)
+            val opened = LoginLayoutPolicy.forViewport(width, 120f, true, true, false)
+            assertEquals(closed.inlineCredentials, opened.inlineCredentials)
+            assertEquals(closed.panelWidthDp, opened.panelWidthDp, .01f)
+        }
+        assertTrue(LoginLayoutPolicy.forViewport(1280f, 720f, true, false, true).inlineCredentials)
+    }
+
+    @Test fun premiumBrandAndRemoteFitOrdinaryTv() {
+        val layout = LoginLayoutPolicy.forViewport(1280f, 720f, false, false, true)
+        assertTrue(layout.brandWidthDp >= 200f)
+        assertFalse(layout.scrollEnabled)
+        assertTrue(layout.panelWidthDp <= 760f)
     }
 
     @Test fun narrowPortraitPreservesBrandAndRemoteDoesNotScroll() {
         val layout = LoginLayoutPolicy.forViewport(300f, 640f, false, false, false)
         assertTrue(layout.showBrand)
-        assertFalse(layout.inlineCodes)
+        assertFalse(layout.inlineCredentials)
         assertFalse(layout.manualScroll)
     }
 

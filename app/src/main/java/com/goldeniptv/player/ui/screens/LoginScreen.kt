@@ -1,10 +1,10 @@
 package com.goldeniptv.player.ui.screens
 
-import android.content.Intent
 import android.os.Build
 import android.view.WindowManager
-import android.net.Uri
 import android.widget.Toast
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -22,7 +22,6 @@ import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -42,6 +41,9 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -57,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.goldeniptv.player.R
 import com.goldeniptv.player.core.enrollment.DeviceEnrollment
 import com.goldeniptv.player.ui.theme.WajedInk
 import com.goldeniptv.player.ui.presentation.LoginLayoutPolicy
@@ -81,22 +84,27 @@ private fun LoginAction(
     val brush = if (primary && tab) Brush.horizontalGradient(listOf(WajedInk.selected, Color(0xFF442052)))
         else if (primary) Brush.horizontalGradient(listOf(WajedInk.actionViolet, WajedInk.actionMagenta))
         else Brush.horizontalGradient(listOf(WajedInk.raised, WajedInk.panel))
-    Button(
-        onClick = action, shape = shape,
-        modifier = modifier.height(if (dense) 36.dp else if (compact) 40.dp else 52.dp)
+    // A directly sized clickable row avoids Material's minimum visual sizing
+    // overflowing compact landscape rows while still retaining button semantics.
+    Row(
+        modifier.height(if (dense) 36.dp else if (compact) 42.dp else 54.dp)
             .onFocusChanged { focused = it.isFocused }
             .clip(shape).background(brush)
             .border(if (focused) 2.dp else 1.dp, if (focused) WajedInk.focus else
-                if (primary) WajedInk.violet else WajedInk.line, shape),
-        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color.White),
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = if (dense) 2.dp else if (compact) 5.dp else 10.dp)
+                if (primary && tab) WajedInk.magenta else WajedInk.line.copy(alpha = .65f), shape)
+            .clickable(role = Role.Button, onClick = action)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
     ) {
         if (icon != null) {
-            Icon(icon, null, Modifier.size(if (compact) 16.dp else 20.dp))
-            Spacer(Modifier.width(6.dp))
+            Icon(icon, null, Modifier.size(if (compact) 16.dp else 20.dp), tint = WajedInk.text)
+            Spacer(Modifier.width(5.dp))
         }
-        Text(text, fontSize = if (compact) 13.sp else 16.sp, fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = if (compact) 18.sp else 23.sp)
+        Text(text, color = if (primary || !tab) WajedInk.text else WajedInk.muted,
+            fontSize = if (compact) 13.sp else 17.sp, fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            lineHeight = if (compact) 18.sp else 23.sp)
     }
 }
 
@@ -119,7 +127,6 @@ internal fun LoginScreen(
     val passwordFocus = remember { FocusRequester() }
     val packageFocus = remember { FocusRequester() }
     val code = remember { DeviceEnrollment.supportReference(context) }
-    val link = remember(code) { DeviceEnrollment.supportLink(code) }
     var reveal by remember { mutableStateOf(false) }
     var local by remember { mutableStateOf<String?>(null) }
     fun submit() {
@@ -167,22 +174,25 @@ internal fun LoginScreen(
                 imeHeight, manual, keyboardOpen)
             val layout = LoginLayoutPolicy.forViewport(maxWidth.value, viewportHeight, manual, keyboardOpen, tv)
             val compact = layout.compact
-            val showQr = layout.showQr
             val dense = layout.dense
+            Image(painterResource(R.drawable.wajed_gulf_login_background), null,
+                Modifier.matchParentSize(), contentScale = ContentScale.Crop,
+                alignment = Alignment.BottomCenter)
             val form: @Composable (Modifier) -> Unit = { formModifier ->
                 Surface(
                     modifier = formModifier,
                     shape = RoundedCornerShape(if (compact) 16.dp else 24.dp),
-                    color = WajedInk.panel,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, WajedInk.line.copy(alpha = .65f))
+                    color = Color(0xEE210F2F),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, WajedInk.magenta.copy(alpha = .48f))
                 ) {
                     Column(
                         Modifier.fillMaxWidth()
-                            .padding(if (dense) 6.dp else if (compact) 7.dp else 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(if (dense) 3.dp else if (compact) 5.dp else 9.dp),
+                            .padding(if (dense) 9.dp else if (compact) 12.dp else 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (dense) 6.dp else if (compact) 8.dp else 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(Modifier.fillMaxWidth().background(WajedInk.canvas.copy(alpha = .6f), RoundedCornerShape(12.dp)),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             LoginAction("تفعيل عن بُعد", !manual,
                                 Modifier.weight(1f).then(if (!manual) Modifier.focusRequester(firstFocus) else Modifier),
                                 compact, tab = true, dense = dense) {
@@ -195,18 +205,29 @@ internal fun LoginScreen(
                             }
                         }
                         if (manual) {
-                            LoginField(draft.name, { draft.name = it; local = null }, "اسم المستخدم",
-                                Icons.Rounded.Person, compact, ImeAction.Next, KeyboardType.Text,
-                                VisualTransformation.None, null, KeyboardActions(onNext = { passwordFocus.requestFocus() }), dense = dense)
-                            LoginField(draft.secret, { draft.secret = it; local = null }, "كلمة المرور",
-                                Icons.Rounded.Lock, compact, ImeAction.Next, KeyboardType.Password,
-                                if (reveal) VisualTransformation.None else PasswordVisualTransformation(),
-                                {
-                                    IconButton(onClick = { reveal = !reveal }, modifier = Modifier.size(if (compact) 32.dp else 40.dp)) {
-                                        Icon(if (reveal) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                            if (reveal) "إخفاء كلمة المرور" else "إظهار كلمة المرور", tint = WajedInk.muted)
-                                    }
-                                }, KeyboardActions(onNext = { packageFocus.requestFocus() }), Modifier.focusRequester(passwordFocus), dense = dense)
+                            // FlowRow retains the same two field compositions when
+                            // the IME changes height; width alone controls wrapping.
+                            FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = if (layout.inlineCredentials) 2 else 1,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                LoginField(draft.name, { draft.name = it; local = null }, "اسم المستخدم",
+                                    Icons.Rounded.Person, compact, ImeAction.Next, KeyboardType.Text,
+                                    VisualTransformation.None, null,
+                                    KeyboardActions(onNext = { passwordFocus.requestFocus() }),
+                                    Modifier.weight(1f), dense = dense)
+                                LoginField(draft.secret, { draft.secret = it; local = null }, "كلمة المرور",
+                                    Icons.Rounded.Lock, compact, ImeAction.Next, KeyboardType.Password,
+                                    if (reveal) VisualTransformation.None else PasswordVisualTransformation(),
+                                    {
+                                        Box(Modifier.size(if (compact) 28.dp else 36.dp).clip(CircleShape)
+                                            .clickable(role = Role.Button) { reveal = !reveal },
+                                            contentAlignment = Alignment.Center) {
+                                            Icon(if (reveal) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                                if (reveal) "إخفاء كلمة المرور" else "إظهار كلمة المرور", tint = WajedInk.muted)
+                                        }
+                                    }, KeyboardActions(onNext = { packageFocus.requestFocus() }),
+                                    Modifier.weight(1f).focusRequester(passwordFocus), dense = dense)
+                            }
                             LoginField(draft.activation, { draft.activation = it; local = null }, "كود الباقة",
                                 Icons.Rounded.VpnKey, compact, ImeAction.Done, KeyboardType.Text,
                                 VisualTransformation.None, null, KeyboardActions(onDone = { dismissedError = false; submit() }),
@@ -215,38 +236,33 @@ internal fun LoginScreen(
                                 dismissedError = false; submit()
                             }
                         } else {
-                            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                                if (layout.inlineCodes) {
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        RemoteCodeCard("عنوان الجهاز", code, compact, Modifier.weight(1.9f), dense)
-                                        RemoteCodeCard("رمز المطابقة", checkCode.ifBlank { "—" }, compact, Modifier.weight(1f), dense)
-                                    }
-                                } else {
-                                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                        RemoteCodeCard("عنوان الجهاز", code, compact, Modifier.fillMaxWidth(), dense)
-                                        RemoteCodeCard("رمز المطابقة", checkCode.ifBlank { "—" }, compact, Modifier.fillMaxWidth(), dense)
+                            RemoteAddressCard(code, compact, dense) {
+                                clipboard.setText(AnnotatedString(code))
+                                Toast.makeText(context, "تم النسخ", Toast.LENGTH_SHORT).show()
+                            }
+                            FlowRow(Modifier.fillMaxWidth().background(WajedInk.raised.copy(alpha = .45f), RoundedCornerShape(10.dp))
+                                .border(1.dp, WajedInk.line.copy(alpha = .48f), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                                maxItemsInEachRow = if (layout.inlineCredentials) 2 else 1,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(Modifier.weight(1f).heightIn(min = if (compact) 28.dp else 36.dp),
+                                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                                    Text("رمز المطابقة", color = WajedInk.muted, fontSize = if (compact) 11.sp else 14.sp)
+                                    Spacer(Modifier.width(7.dp))
+                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                        Text(checkCode.ifBlank { "—" }, color = WajedInk.amber,
+                                            fontSize = if (compact) 17.sp else 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                                     }
                                 }
-                            }
-                            Row(Modifier.fillMaxWidth().heightIn(min = if (dense) 18.dp else if (compact) 22.dp else 28.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center) {
-                                Box(Modifier.size(7.dp).background(
-                                    if (status.startsWith("متصل")) Color(0xFF70DAA5) else WajedInk.amber, CircleShape))
-                                Spacer(Modifier.width(6.dp))
-                                Text(status, color = WajedInk.text, fontSize = if (compact) 12.sp else 14.sp,
-                                    lineHeight = if (compact) 16.sp else 19.sp,
-                                    textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            }
-                            if (showQr) SupportQr(link, Modifier.size(92.dp))
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                LoginAction("نسخ العنوان", false, Modifier.weight(1f), compact, Icons.Rounded.ContentCopy, dense = dense) {
-                                    clipboard.setText(AnnotatedString(code))
-                                    Toast.makeText(context, "تم النسخ", Toast.LENGTH_SHORT).show()
-                                }
-                                LoginAction("واتساب", false, Modifier.weight(1f), compact, Icons.Rounded.Chat, dense = dense) {
-                                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }
-                                        .onFailure { Toast.makeText(context, "انسخ العنوان وأرسله للدعم", Toast.LENGTH_LONG).show() }
+                                Row(Modifier.weight(1f).heightIn(min = if (compact) 28.dp else 36.dp),
+                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                                    Box(Modifier.size(7.dp).background(
+                                        if (status.startsWith("متصل")) Color(0xFF70DAA5) else WajedInk.amber, CircleShape))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(status, color = WajedInk.text, fontSize = if (compact) 11.sp else 14.sp,
+                                        lineHeight = if (compact) 14.sp else 18.sp,
+                                        textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                             LoginAction("فتح آخر قائمة مستلمة", true, Modifier.fillMaxWidth(), compact, dense = dense, action = onSaved)
@@ -258,7 +274,7 @@ internal fun LoginScreen(
             // height. Even during IME animation, no button can be squeezed to zero.
             // Remote remains non-scrollable in normal windows; emergency scrolling
             // is only enabled when the real viewport cannot physically fit the form.
-            Column(Modifier.widthIn(max = 480.dp).fillMaxWidth()
+            Column(Modifier.widthIn(max = layout.panelWidthDp.dp).fillMaxWidth()
                 .height(viewportHeight.dp)
                 .verticalScroll(loginScrollState, enabled = layout.scrollEnabled)
                 .heightIn(min = viewportHeight.dp)
@@ -271,6 +287,7 @@ internal fun LoginScreen(
                         WajedBrandLockup(compact, wordmarkWidth = layout.brandWidthDp.dp)
                     }
                 }
+                Spacer(Modifier.height(if (layout.showBrand) 7.dp else 0.dp))
                 form(Modifier.fillMaxWidth())
             }
         }
@@ -278,24 +295,30 @@ internal fun LoginScreen(
 }
 
 @Composable
-private fun RemoteCodeCard(label: String, value: String, compact: Boolean, modifier: Modifier, dense: Boolean) {
-    Column(modifier.height(if (dense) 46.dp else if (compact) 56.dp else 76.dp)
-        .background(WajedInk.canvas, RoundedCornerShape(10.dp))
-        .border(1.dp, WajedInk.line, RoundedCornerShape(10.dp))
-        .padding(horizontal = 4.dp),
+private fun RemoteAddressCard(value: String, compact: Boolean, dense: Boolean, onCopy: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Column(Modifier.fillMaxWidth()
+        .background(WajedInk.raised.copy(alpha = .43f), shape)
+        .border(1.dp, WajedInk.line.copy(alpha = .60f), shape)
+        .padding(horizontal = 8.dp, vertical = if (dense) 5.dp else 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center) {
-        Text(label, color = WajedInk.muted, fontSize = if (compact) 11.sp else 13.sp,
-            lineHeight = if (compact) 14.sp else 17.sp, textAlign = TextAlign.Center, maxLines = 1)
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                val ideal = if (compact) 17f else 22f
-                val font = (maxWidth.value / (value.length.coerceAtLeast(1) * .66f)).coerceIn(10f, ideal)
-                Text(value, color = WajedInk.amber, modifier = Modifier.fillMaxWidth(),
-                    fontSize = font.sp, lineHeight = (font + 5f).sp,
-                    fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis)
+        verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text("عنوان الجهاز", color = WajedInk.muted, fontSize = if (compact) 12.sp else 15.sp,
+            lineHeight = if (compact) 16.sp else 20.sp, textAlign = TextAlign.Center)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                BoxWithConstraints(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    val ideal = if (compact) 24f else 32f
+                    val font = (maxWidth.value / (value.length.coerceAtLeast(1) * .68f)).coerceIn(9f, ideal)
+                    Text(value, color = WajedInk.amber, modifier = Modifier.fillMaxWidth(),
+                        fontSize = font.sp, lineHeight = (font + 4f).sp,
+                        fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis)
+                }
             }
+            LoginAction("نسخ", false, Modifier.width(if (compact) 76.dp else 104.dp),
+                compact, Icons.Rounded.ContentCopy, dense = dense, action = onCopy)
         }
     }
 }
@@ -319,7 +342,7 @@ private fun LoginField(
         keyboardActions = actions,
         decorationBox = { inner ->
             Row(Modifier.fillMaxWidth().height(if (dense) 38.dp else if (compact) 42.dp else 60.dp)
-                .background(WajedInk.canvas, shape)
+                .background(WajedInk.raised.copy(alpha = .40f), shape)
                 .border(if (focused) 2.dp else 1.dp, if (focused) WajedInk.focus else WajedInk.line, shape)
                 .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {

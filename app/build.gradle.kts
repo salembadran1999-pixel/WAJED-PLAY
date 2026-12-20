@@ -14,8 +14,8 @@ android {
         applicationId = "com.wajedplay.player"
         minSdk = 24
         targetSdk = 36
-        versionCode = 32
-        versionName = "2.1.1-pro"
+        versionCode = 33
+        versionName = "2.1.2-smart-audio"
         buildConfigField(
             "String",
             "GOLDEN_PANEL_API",
@@ -40,7 +40,21 @@ android {
         vectorDrawables.useSupportLibrary = true
     }
 
+    sourceSets.getByName("main").jniLibs.srcDir(project.layout.buildDirectory.dir("generated/wajedAudio/jniLibs"))
+
     signingConfigs {
+        // A dedicated debug-only signing key is restored from a GitHub secret when configured.
+        // Never use the production release key for debuggable APKs.
+        val stableDebugKey = System.getenv("WAJED_DEBUG_KEYSTORE_FILE")
+        if (!stableDebugKey.isNullOrBlank()) {
+            require(file(stableDebugKey).isFile) { "Configured WAJED debug keystore does not exist" }
+            getByName("debug") {
+                storeFile = file(stableDebugKey)
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
         val releaseStoreBase64 = System.getenv("GOLDEN_KEYSTORE_BASE64")
         if (!releaseStoreBase64.isNullOrBlank() &&
             !System.getenv("GOLDEN_KEYSTORE_PASSWORD").isNullOrBlank() &&
@@ -127,6 +141,9 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     implementation("androidx.media3:media3-exoplayer:1.11.1")
+    implementation("androidx.media3:media3-decoder:1.11.1")
+    // Same annotation version used by the matching upstream decoder sources.
+    compileOnly("org.checkerframework:checker-qual:3.13.0")
     implementation("androidx.media3:media3-exoplayer-hls:1.11.1")
     implementation("androidx.media3:media3-exoplayer-dash:1.11.1")
     implementation("androidx.media3:media3-ui:1.11.1")
@@ -148,3 +165,18 @@ dependencies {
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
+
+// CI must not publish an APK that silently omits Smart Audio.
+val requireSmartAudio = providers.gradleProperty("wajedRequireAudioEngine").orElse("false")
+val verifySmartAudioNative by tasks.registering {
+    doLast {
+        if (requireSmartAudio.get().toBoolean()) {
+            val directory = layout.buildDirectory.dir("generated/wajedAudio/jniLibs").get().asFile
+            for (abi in listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")) {
+                val library = directory.resolve("$abi/libffmpegJNI.so")
+                check(library.isFile && library.length() > 0) { "Missing Smart Audio for $abi; run scripts/build-smart-audio.sh" }
+            }
+        }
+    }
+}
+tasks.named("preBuild") { dependsOn(verifySmartAudioNative) }

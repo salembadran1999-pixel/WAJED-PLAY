@@ -5,6 +5,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.decoder.ffmpeg.FfmpegLibrary
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -13,7 +14,11 @@ import androidx.media3.exoplayer.ExoPlayer
 @OptIn(UnstableApi::class)
 internal fun createWajedLocalPlayer(context: Context, live: Boolean = false): ExoPlayer {
     val app = context.applicationContext
-    val renderers = DefaultRenderersFactory(app).setEnableDecoderFallback(true)
+    val renderers = DefaultRenderersFactory(app)
+        .setEnableDecoderFallback(true)
+        // Native Android audio remains first; the bundled software audio decoder is second.
+        // No experimental video extension is included.
+        .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
     val audio = AudioAttributes.Builder()
         .setUsage(C.USAGE_MEDIA)
         .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
@@ -48,7 +53,14 @@ internal fun currentAudioWarning(player: Player): String? {
     val audio = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
     return when {
         audio.isEmpty() -> "لا يحتوي المصدر على مسار صوتي متاح"
-        audio.none { it.isSupported } -> "ترميز الصوت غير مدعوم على هذا الجهاز"
+        audio.none { it.isSupported } -> {
+            val formats = audio.flatMap { group ->
+                (0 until group.length).mapNotNull { group.getTrackFormat(it).sampleMimeType }
+            }.distinct().joinToString("، ")
+            val detail = formats.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+            if (FfmpegLibrary.isAvailable()) "لا يدعم محرك الصوت هذا المسار$detail"
+            else "ترميز الصوت غير مدعوم على الجهاز ومحرك الصوت الإضافي غير متاح$detail"
+        }
         audio.none { it.isSelected } -> "لم يتم اختيار مسار صوتي"
         else -> null
     }

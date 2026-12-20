@@ -10,10 +10,13 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
-        // Keep the QR dependency available during Maven Central rate limiting.
+        // Resolve QR and the pinned VLC artifact from the Google-hosted Central mirror first.
         maven {
             url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
-            content { includeGroup("com.google.zxing") }
+            content {
+                includeGroup("com.google.zxing")
+                includeModule("org.videolan.android", "libvlc-all")
+            }
         }
         mavenCentral()
     }

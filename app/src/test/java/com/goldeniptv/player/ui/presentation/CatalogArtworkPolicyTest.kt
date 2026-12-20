@@ -55,4 +55,26 @@ class CatalogArtworkPolicyTest {
             CatalogArtworkPolicy.logoCandidates(" https://cdn.example/a.png ", "https://cdn.example/a.png"))
         assertTrue(CatalogArtworkPolicy.logoCandidates("null", "").isEmpty())
     }
+    @Test fun recognizesPackageBrands() {
+        val examples = mapOf(
+            "[AR] MBC HD" to CatalogArtworkPolicy.PackageBrand.MBC,
+            "OSN+" to CatalogArtworkPolicy.PackageBrand.OSN,
+            "نت فليكس" to CatalogArtworkPolicy.PackageBrand.NETFLIX,
+            "MBC SHAHID VIP" to CatalogArtworkPolicy.PackageBrand.SHAHID,
+            "[QA] beIN SPORTS 4K" to CatalogArtworkPolicy.PackageBrand.BEIN_SPORTS,
+            "beIN intartimt" to CatalogArtworkPolicy.PackageBrand.BEIN_ENTERTAINMENT,
+            "روتانا سينما" to CatalogArtworkPolicy.PackageBrand.ROTANA,
+            "ART Hekayat" to CatalogArtworkPolicy.PackageBrand.ART,
+            "SSC Sports" to CatalogArtworkPolicy.PackageBrand.SSC,
+            "أبو ظبي الرياضية" to CatalogArtworkPolicy.PackageBrand.ABU_DHABI_SPORTS,
+            "Dubai Sports" to CatalogArtworkPolicy.PackageBrand.DUBAI_SPORTS,
+            "Prime Video" to CatalogArtworkPolicy.PackageBrand.PRIME_VIDEO
+        )
+        examples.forEach { (label, brand) -> assertEquals(label, brand, CatalogArtworkPolicy.packageBrand(label)) }
+    }
+    @Test fun avoidsFalseOrMixedBrands() {
+        listOf("CARTOON", "ART AND CULTURE", "Egypt", "MBC / OSN", "Netflix / Shahid").forEach {
+            assertNull(it, CatalogArtworkPolicy.packageBrand(it))
+        }
+    }
 }

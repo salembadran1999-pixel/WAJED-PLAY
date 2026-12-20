@@ -34,6 +34,8 @@ import coil.compose.AsyncImage
 import com.goldeniptv.player.data.model.MediaItem
 import com.goldeniptv.player.ui.presentation.CatalogArtworkPolicy
 import com.goldeniptv.player.ui.presentation.CatalogArtworkPolicy.CategoryKind
+import com.goldeniptv.player.ui.presentation.CatalogArtworkPolicy.PackageBrand
+import com.goldeniptv.player.R
 import com.goldeniptv.player.ui.theme.WajedInk
 
 private val logoColors = listOf(
@@ -79,13 +81,34 @@ internal fun ChannelLogo(item: MediaItem, modifier: Modifier = Modifier) {
     }
 }
 
-/** Real, locally bundled flag images; icon fallback for unrecognised or mixed categories. */
+private fun brandResource(brand: PackageBrand): Int = when (brand) {
+    PackageBrand.MBC -> R.drawable.wajed_package_mbc
+    PackageBrand.OSN -> R.drawable.wajed_package_osn
+    PackageBrand.NETFLIX -> R.drawable.wajed_package_netflix
+    PackageBrand.SHAHID -> R.drawable.wajed_package_shahid
+    PackageBrand.BEIN_SPORTS -> R.drawable.wajed_package_bein_sports
+    PackageBrand.BEIN_ENTERTAINMENT -> R.drawable.wajed_package_bein_entertainment
+    PackageBrand.ROTANA -> R.drawable.wajed_package_rotana
+    PackageBrand.ART -> R.drawable.wajed_package_art
+    PackageBrand.SSC -> R.drawable.wajed_package_ssc
+    PackageBrand.ABU_DHABI_SPORTS -> R.drawable.wajed_package_abu_dhabi
+    PackageBrand.DUBAI_SPORTS -> R.drawable.wajed_package_dubai_sports
+    PackageBrand.PRIME_VIDEO -> R.drawable.wajed_package_prime
+}
+
+/** Offline brand artwork, then country flags, then existing category icon. */
 @Composable
 internal fun CategoryArtwork(label: String, modifier: Modifier = Modifier, tint: Color = WajedInk.muted) {
+    val brand = remember(label) { CatalogArtworkPolicy.packageBrand(label)?.let(::brandResource) }
     val flag = remember(label) { flagResource(CatalogArtworkPolicy.countryCode(label)) }
     val kind = remember(label) { CatalogArtworkPolicy.categoryKind(label) }
     Box(modifier, contentAlignment = Alignment.Center) {
-        if (flag != null) {
+        if (brand != null) {
+            Image(painterResource(brand), contentDescription = null,
+                modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(4.dp))
+                    .background(Color(0xFFE9EBF2)).padding(1.dp),
+                contentScale = ContentScale.Fit)
+        } else if (flag != null) {
             Image(painterResource(flag), contentDescription = null,
                 modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(3.dp)), contentScale = ContentScale.Fit)
         } else {

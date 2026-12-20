@@ -108,6 +108,46 @@ internal object CatalogArtworkPolicy {
             it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true)
         }.distinct()
 
+    enum class PackageBrand {
+        MBC, OSN, NETFLIX, SHAHID, BEIN_SPORTS, BEIN_ENTERTAINMENT, ROTANA, ART,
+        SSC, ABU_DHABI_SPORTS, DUBAI_SPORTS, PRIME_VIDEO
+    }
+
+    // Match whole normalized names, never substrings like ART in CARTOON.
+    // Recognized brands outrank country flags (e.g. [QA] beIN Sports).
+    private val brandAliases = linkedMapOf(
+        PackageBrand.MBC to "mbc|mbc1|mbc2|mbc3|mbc4|mbc5|ام بي سي|ام بي سي",
+        PackageBrand.OSN to "osn|osnplus|osn plus|او اس ان|اوربت شوتايم",
+        PackageBrand.NETFLIX to "netflix|net flix|نتفليكس|نت فليكس|نت غليكس|نتفلكس|نيتفليكس",
+        PackageBrand.SHAHID to "shahid|shahid vip|shahidvip|شاهد",
+        PackageBrand.ROTANA to "rotana|روتانا",
+        PackageBrand.ART to "art|اي ار تي|راديو وتلفزيون العرب",
+        PackageBrand.SSC to "ssc|ssc1|ssc2|ssc3|اس اس سي|الرياضيه السعوديه",
+        PackageBrand.ABU_DHABI_SPORTS to "abu dhabi sports|ad sports|ابوظبي الرياضيه|ابو ظبي الرياضيه",
+        PackageBrand.DUBAI_SPORTS to "dubai sports|دبي الرياضيه",
+        PackageBrand.PRIME_VIDEO to "prime video|amazon prime|primevideo|برايم فيديو|امازون برايم"
+    ).mapValues { (_, names) -> names.split('|').map(::normalize) }
+
+    fun packageBrand(label: String): PackageBrand? {
+        val value = " ${normalize(label)} "
+        fun has(vararg names: String) = names.any { " ${normalize(it)} " in value }
+        val found = brandAliases.filterValues { names -> names.any { " $it " in value } }.keys.toMutableSet()
+        // "MBC Shahid" is a single product, not a mixed package.
+        if (PackageBrand.SHAHID in found) found.remove(PackageBrand.MBC)
+        // ART as a generic arts category is not the television network.
+        if (has("art and culture", "arts", "art culture", "art documentaries", "fine art"))
+            found.remove(PackageBrand.ART)
+        if (has("bein", "be in", "bein sports", "beinsport", "beinsports", "bein sport",
+                "bein entertainment", "bein intartimt", "bein intartiment", "beinentertainment",
+                "بي ان", "بي ان سبورت", "بين سبورت", "بين سبورتس", "بي إن سبورتس")) {
+            val entertainment = has("entertainment", "intartimt", "intartiment", "entertainments",
+                "beinentertainment", "ترفيه", "ترفيهي", "الترفيه", "افلام", "movies")
+            val sports = has("sports", "sport", "beinsport", "beinsports", "سبورت", "سبورتس", "رياضه", "رياضيه")
+            found.add(if (sports && !entertainment) PackageBrand.BEIN_SPORTS else PackageBrand.BEIN_ENTERTAINMENT)
+        }
+        return found.singleOrNull()
+    }
+
     enum class CategoryKind { ALL, FAVORITE, RECENT, SPORT, NEWS, QURAN, KIDS, MOVIE, SERIES, GENERAL }
     fun categoryKind(label: String): CategoryKind {
         val value = " ${normalize(label)} "

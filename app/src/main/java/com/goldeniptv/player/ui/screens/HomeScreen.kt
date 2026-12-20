@@ -1670,7 +1670,7 @@ private fun CategoryItem(
                 .padding(horizontal = if (compact) 8.dp else 10.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            CategoryArtwork(label, Modifier.size(23.dp, 18.dp),
+            CategoryArtwork(label, Modifier.size(34.dp, 23.dp),
                 tint = if (selected) WajedInk.canvas else Color(0xFF9DA5B2))
             Text(
                 label,

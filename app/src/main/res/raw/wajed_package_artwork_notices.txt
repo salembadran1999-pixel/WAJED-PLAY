@@ -1,0 +1,55 @@
+WAJED package artwork notices
+Logos displayed only to identify provider-supplied category names. No affiliation or endorsement is implied. All trademarks belong to their respective owners.
+Local PNGs were rasterized (where needed), trimmed, resized and padded for display.
+Public-domain assessments are as reported by Wikimedia Commons. Trademark rights may still apply.
+ART Network PNG is redistributed as CC BY-SA 4.0 (same license); credit ART Network; see source and license below.
+
+wajed_package_mbc.png — MBC Group
+  Source: https://commons.wikimedia.org/wiki/File:MBC_Group_Logo.svg
+  License/status: PD-textlogo
+
+wajed_package_osn.png — OSN
+  Source: https://commons.wikimedia.org/wiki/File:OSN_TV_Logo_%282023%29.svg
+  License/status: PD-textlogo
+
+wajed_package_netflix.png — Netflix
+  Source: https://commons.wikimedia.org/wiki/File:Netflix_2015_logo.svg
+  License/status: PD-textlogo
+
+wajed_package_shahid.png — MBC Group
+  Source: https://commons.wikimedia.org/wiki/File:Mbc_Shahid_logo.svg
+  License/status: PD-textlogo
+
+wajed_package_bein_sports.png — beIN Sports
+  Source: https://commons.wikimedia.org/wiki/File:BeIN_Sports.svg
+  License/status: PD-textlogo
+
+wajed_package_bein_entertainment.png — beIN Media Group
+  Source: https://commons.wikimedia.org/wiki/File:Bein_mediagroup_logo.svg
+  License/status: Public domain (group logo, not entertainment-specific)
+
+wajed_package_rotana.png — Rotana Group
+  Source: https://commons.wikimedia.org/wiki/File:Rotana.png
+  License/status: PD-textlogo
+
+wajed_package_art.png — ART Network
+  Source: https://commons.wikimedia.org/wiki/File:Art_Network.png
+  License/status: CC BY-SA 4.0
+
+wajed_package_ssc.png — Saudi Sports Company
+  Source: https://commons.wikimedia.org/wiki/File:Saudi_Sports_Company_Logo.svg
+  License/status: PD-textlogo
+
+wajed_package_abu_dhabi.png — Abu Dhabi Media
+  Source: https://commons.wikimedia.org/wiki/File:Abu_Dhabi_Sports_logo_2023.svg
+  License/status: PD-textlogo
+
+wajed_package_dubai_sports.png — Dubai Media
+  Source: https://commons.wikimedia.org/wiki/File:Dubai_Sports_Logo.svg
+  License/status: PD-textlogo
+
+wajed_package_prime.png — Amazon.com
+  Source: https://commons.wikimedia.org/wiki/File:Prime_Video_logo_%282024%29.svg
+  License/status: PD-textlogo
+
+CC BY-SA 4.0: https://creativecommons.org/licenses/by-sa/4.0/

@@ -384,7 +384,7 @@ private fun CategoryPickerButton(category: BrowserCategory?, modifier: Modifier 
         Row(Modifier.fillMaxWidth().heightIn(min = 49.dp).background(wajedDepthFace(focused, true))
             .wajedBevel(10.dp, focused).padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CategoryArtwork(category?.name ?: "الجميع", Modifier.size(28.dp, 21.dp))
+            CategoryArtwork(category?.name ?: "الجميع", Modifier.size(36.dp, 25.dp))
             Column(Modifier.weight(1f)) {
                 Text("التصنيف", color = BrowserAccent, fontSize = 11.sp)
                 Text(category?.name ?: "الجميع", color = WajedInk.text, fontSize = 15.sp,
@@ -457,7 +457,7 @@ private fun CategoryLine(category: BrowserCategory, selected: Boolean, compact: 
             Box(Modifier.width(3.dp).height(22.dp)
                 .background(if (focused) WajedInk.amber else if (selected) BrowserAccent else Color.Transparent,
                     RoundedCornerShape(2.dp)))
-            CategoryArtwork(category.name, Modifier.size(if (compact) 22.dp else 26.dp, if (compact) 17.dp else 20.dp),
+            CategoryArtwork(category.name, Modifier.size(if (compact) 32.dp else 38.dp, if (compact) 22.dp else 26.dp),
                 tint = if (selected) WajedInk.amber else WajedInk.muted)
             Text(category.name, Modifier.weight(1f),
                 color = if (selected && !focused) WajedInk.amber else Color.White,

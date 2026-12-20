@@ -143,4 +143,34 @@ class CatalogArtworkPolicyTest {
             CatalogArtworkPolicy.PackageBrand.ANGHAMI))
         assertEquals("CINEMA", CatalogArtworkPolicy.channelBadgeLabel("Cinema HD", null))
     }
+    @Test fun threeAdditionalPackageArtworkAliases() {
+        val fajer = CatalogArtworkPolicy.PackageBrand.ALFAJER
+        val alwan = CatalogArtworkPolicy.PackageBrand.ALWAN
+        val kass = CatalogArtworkPolicy.PackageBrand.ALKASS
+        for (label in listOf("[SHOW] ALFAJER - الفجر", "Fajer TV", "تلفزيون الفجر")) {
+            assertEquals(label, fajer, CatalogArtworkPolicy.packageBrand(label))
+        }
+        for (label in listOf("[SPORT] ALWAN SPORTS - ألوان رياضة", "ألوان", "ALWAN SPORT")) {
+            assertEquals(label, alwan, CatalogArtworkPolicy.packageBrand(label))
+        }
+        for (label in listOf("[SPORT] ALKASS - الكأس", "AL KAS", "قنوات الكأس")) {
+            assertEquals(label, kass, CatalogArtworkPolicy.packageBrand(label))
+        }
+        assertEquals(fajer, CatalogArtworkPolicy.channelBrand("ALFAJER1 FHD", "All"))
+        assertEquals(alwan, CatalogArtworkPolicy.channelBrand("ALWAN2 HD", "All"))
+        assertEquals(kass, CatalogArtworkPolicy.channelBrand("ALKAS3 HD", "All"))
+        assertEquals("2", CatalogArtworkPolicy.channelBadgeLabel("ALWAN2 HD", alwan))
+        assertEquals("3", CatalogArtworkPolicy.channelBadgeLabel("ALKAS3 HD", kass))
+    }
+    @Test fun shashaSportsArtwork() {
+        val shasha = CatalogArtworkPolicy.PackageBrand.SHASH
+        for (label in listOf("[SPORT] SHASH | الدوري الإيطالي", "SHASHA SPORTS", "SHAASHA",
+            "شاشا", "شاشا سبورت")) {
+            assertEquals(label, shasha, CatalogArtworkPolicy.packageBrand(label))
+        }
+        assertEquals(shasha, CatalogArtworkPolicy.channelBrand("SHASHA2 FHD", "All"))
+        assertEquals("2", CatalogArtworkPolicy.channelBadgeLabel("SHASHA2 FHD", shasha))
+        assertEquals("1", CatalogArtworkPolicy.channelBadgeLabel("SHASHA SPORTS 1 HD", shasha))
+        assertNull(CatalogArtworkPolicy.packageBrand("شاشة"))
+    }
 }

@@ -135,14 +135,14 @@ internal object CatalogArtworkPolicy {
         PackageBrand.PRIME_VIDEO to "prime video|amazon prime|primevideo|برايم فيديو|امازون برايم",
         PackageBrand.WWE to "wwe|wwe golden",
         PackageBrand.THMANYAH to "thmanyah|thamanyah|thamaniyah|ثمانية|ثمانيه",
-        PackageBrand.SHASH to "shash|shasha|شاش|شاشا",
+        PackageBrand.SHASH to "shash|shasha|shaasha|shash sport|shash sports|shasha sport|shasha sports|shaasha sports|شاش|شاشا|شاشا سبورت|شاشا الرياضيه",
         PackageBrand.STARZPLAY to "starzplay|starz play|starz play sports|ستارز بلاي",
-        PackageBrand.ALWAN to "alwan sports|alwan sport|الوان رياضه|الوان الرياضيه",
+        PackageBrand.ALWAN to "alwan sports|alwan sport|alwan|alwan alriyadia|الوان رياضه|الوان الرياضيه|الوان سبورت|الوان",
         PackageBrand.ARABC to "arabc sports|arabc sport|arabic sports|الرياضه العربيه",
         PackageBrand.STC to "stc sport|stc sports|stc tv|اس تي سي سبورت",
-        PackageBrand.ALKASS to "alkass|al kass|الكاس|قنوات الكاس",
+        PackageBrand.ALKASS to "alkass|al kass|alkas|al kas|al kass sports|alkass sports|الكاس|قنوات الكاس",
         PackageBrand.ROYA to "roya tv|roya|رؤيا",
-        PackageBrand.ALFAJER to "alfajer|al fajer|al fajr|الفجر",
+        PackageBrand.ALFAJER to "alfajer|alfajertv|fajer tv|al fajer tv|al fajr tv|al fajer|al fajr|الفجر|تلفزيون الفجر",
         PackageBrand.ALMAJD to "almajed|almajd|al majd|al majed|المجد",
         PackageBrand.ZINA to "zina tv|zina|زينا",
         PackageBrand.ONC to "onc|on c|اون سي",
@@ -205,7 +205,7 @@ internal object CatalogArtworkPolicy {
     // Split common joined IPTV names (MBC1, SSC2, beINSPORTS3) without
     // splitting arbitrary channel names. Provider titles are never rewritten.
     private val joinedChannelNumber = Regex(
-        "(?i)\\b(mbc|ssc|osn|bein(?:sports?|max)?|alkass|rotana|art|tod)([0-9]+)\\b"
+        "(?i)\\b(mbc|ssc|osn|bein(?:sports?|max)?|alkass|alkas|alfajer|alwan|shaasha|shasha|shash|rotana|art|tod)([0-9]+)\\b"
     )
     private fun splitChannelNumber(title: String): String = joinedChannelNumber.replace(title) {
         it.groupValues[1] + " " + it.groupValues[2]

@@ -155,6 +155,10 @@ private fun brandResource(brand: PackageBrand): Int? = when (brand) {
     PackageBrand.ALARABIYA -> R.drawable.wajed_package_alarabiya
     PackageBrand.ALHADATH -> R.drawable.wajed_package_alhadath
     PackageBrand.SHAARAWY -> R.drawable.wajed_package_shaarawy
+    PackageBrand.SHASH -> R.drawable.wajed_package_shasha
+    PackageBrand.ALFAJER -> R.drawable.wajed_package_alfajer
+    PackageBrand.ALWAN -> R.drawable.wajed_package_alwan
+    PackageBrand.ALKASS -> R.drawable.wajed_package_alkass
     PackageBrand.AMOS -> R.drawable.wajed_package_amos
     else -> null
 }

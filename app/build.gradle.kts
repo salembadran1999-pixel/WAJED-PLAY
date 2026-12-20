@@ -14,6 +14,13 @@ android {
         applicationId = "com.wajedplay.player"
         minSdk = 24
         targetSdk = 36
+        // Optional single APK for ARM phones, TVs and TV boxes (32 + 64 bit).
+        // Normal AAB and local universal builds remain unchanged.
+        if (providers.gradleProperty("wajedArmOnly").orElse("false").get().toBoolean()) {
+            ndk {
+                abiFilters += setOf("arm64-v8a", "armeabi-v7a")
+            }
+        }
         versionCode = 33
         versionName = "2.1.2-smart-audio"
         buildConfigField(

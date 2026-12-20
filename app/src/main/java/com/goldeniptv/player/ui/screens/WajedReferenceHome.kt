@@ -39,7 +39,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -103,7 +102,7 @@ internal fun WajedReferenceHome(
             val loaded = GoldenAdsFeed.load()
             ads = loaded
             adIndex = if (loaded.isEmpty()) 0 else adIndex % loaded.size
-            delay(15 * 60 * 1000L)
+            delay(if (loaded.isEmpty()) 60_000L else 15 * 60_000L)
         }
     }
     LaunchedEffect(ads, adIndex, adFocused) {
@@ -115,7 +114,7 @@ internal fun WajedReferenceHome(
     WajedInitialFocus(firstFocus, tv)
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        BoxWithConstraints(Modifier.fillMaxSize().background(WajedInk.canvas).then(if (confirmation != null) Modifier.blur(5.dp) else Modifier)) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(WajedInk.canvas)) {
             val wide = maxWidth >= 590.dp && maxWidth > maxHeight * 1.16f
             val compact = maxHeight < 480.dp || maxWidth < 840.dp
             val short = wide && maxHeight < 365.dp
@@ -123,7 +122,7 @@ internal fun WajedReferenceHome(
             val pad = if (wide) (maxWidth * .026f).coerceIn(12.dp, 38.dp) else 14.dp
             val headerHeight = if (wide) (maxHeight * .215f).coerceIn(58.dp, 138.dp) else 174.dp
             // Leave the bottom skyline visible, just as in the approved design.
-            val footerHeight = if (wide) (maxHeight * .19f).coerceIn(42.dp, 140.dp) else 35.dp
+            val footerHeight = if (wide) (maxHeight * .11f).coerceIn(22.dp, 85.dp) else 35.dp
 
             HomeBackdrop(Modifier.matchParentSize())
             if (wide) {
@@ -155,7 +154,7 @@ internal fun WajedReferenceHome(
                             }
                         }
                     }
-                    Spacer(Modifier.height(footerHeight))
+                    ReferenceFooter(Modifier.fillMaxWidth().height(footerHeight))
                 }
             } else {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = pad, vertical = 8.dp),
@@ -281,20 +280,23 @@ private fun ReferenceTile(
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         border = BorderStroke(if (focused) 2.5.dp else 1.dp, premiumRim(focused))
     ) {
-        Box(Modifier.fillMaxSize().background(premiumGlass(focused)), contentAlignment = Alignment.Center) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(premiumGlass(focused)), contentAlignment = Alignment.Center) {
+            // Fit artwork and reserve two lines of text even on short TV/phone windows.
+            val availableIcon = (maxHeight - (labelSize * 2 + if (control) 12 else 23).dp).coerceAtLeast(10.dp)
+            val fittedIcon = iconSize.coerceAtMost(availableIcon).coerceAtMost(maxWidth * .72f)
             if (live) Box(Modifier.matchParentSize().background(Brush.linearGradient(
                 listOf(Color(0x07FFB64A), Color(0x15FF26D7), Color(0x10150324)))))
             Column(Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = if (control) 2.dp else 5.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 if (live) {
                     Image(painterResource(R.drawable.wajed_premium_live_icon), null,
-                        Modifier.size(iconSize), contentScale = ContentScale.Fit)
+                        Modifier.size(fittedIcon), contentScale = ContentScale.Fit)
                 } else {
-                    Box(Modifier.size(iconSize).background(Brush.radialGradient(listOf(
+                    Box(Modifier.size(fittedIcon).background(Brush.radialGradient(listOf(
                         accent.copy(alpha = if (focused) .27f else .16f), Color.Transparent
                     )), CircleShape), contentAlignment = Alignment.Center) {
                         Icon(icon ?: Icons.Rounded.NewReleases, null,
-                            modifier = Modifier.size(iconSize * (if (control) .78f else .92f)),
+                            modifier = Modifier.size(fittedIcon * (if (control) .78f else .92f)),
                             tint = if (focused) Color.White else accent)
                     }
                 }
@@ -374,12 +376,15 @@ private fun ReferenceSearch(items: List<MediaItem>, onDismiss: () -> Unit, onSel
         }
     }
     val found = result.orEmpty()
+    val searchFocus = remember { FocusRequester() }
+    val remote = WajedRemoteMode()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("البحث") },
         text = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(),
+                WajedInitialFocus(searchFocus, remote)
+                OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth().focusRequester(searchFocus),
                     label = { Text("ابحث عن قناة أو فيلم أو مسلسل") }, singleLine = true,
                     leadingIcon = { Icon(Icons.Rounded.Search, null) })
                 if (term.isNotBlank() && result == null) LinearProgressIndicator(Modifier.fillMaxWidth())

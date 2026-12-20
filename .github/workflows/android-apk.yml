@@ -85,7 +85,7 @@ jobs:
               echo "Temporary dependency download failure. Retrying in $wait seconds."
               sleep "$wait"
             fi
-            if ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug -PwajedRequireAudioEngine=true 2>&1 | tee "$log"; then
+            if ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug -PwajedRequireAudioEngine=true -PwajedArmOnly=true 2>&1 | tee "$log"; then
               exit 0
             fi
             if ! grep -Eiq 'Received status code (429|502|503|504)|Too Many Requests|Read timed out|Connection timed out' "$log"; then
@@ -98,10 +98,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for apk in app/build/outputs/apk/debug/*.apk; do
-            python3 scripts/verify-smart-audio-apk.py "$apk"
-            "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 "$apk"
-          done
+          shopt -s nullglob
+          apks=(app/build/outputs/apk/debug/*.apk)
+          [[ "${#apks[@]}" -eq 1 ]] || { echo "Expected exactly one APK"; exit 1; }
+          apk="${apks[0]}"
+          python3 scripts/verify-smart-audio-apk.py "$apk" arm64-v8a armeabi-v7a
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 "$apk"
+          du -h "$apk"
+          mkdir -p build/wajed-apk
+          cp "$apk" build/wajed-apk/WAJED-PLAY.apk
 
       - name: Upload Smart Audio corresponding source and relinking materials
         uses: actions/upload-artifact@v5
@@ -115,6 +120,6 @@ jobs:
         uses: actions/upload-artifact@v5
         with:
           name: WAJED-PLAY-debug-${{ github.run_number }}
-          path: app/build/outputs/apk/debug/*.apk
+          path: build/wajed-apk/WAJED-PLAY.apk
           if-no-files-found: error
           retention-days: 14

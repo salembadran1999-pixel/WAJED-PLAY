@@ -56,6 +56,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -102,13 +106,27 @@ fun EpgScreen(
 ) {
     var selectedProgram by remember { mutableStateOf<EpgProgram?>(null) }
     var search by remember { mutableStateOf("") }
-    val now = System.currentTimeMillis()
-    val programMap = remember(programs) { programs.groupBy { it.channelId }.mapValues { it.value.sortedBy(EpgProgram::startEpochMs) } }
-    val matchedChannels = remember(channels, search) {
-        channels.filter { channel ->
-            channel.epgId.isNotBlank() && (search.isBlank() || channel.title.contains(search, true))
-        }.distinctBy { it.epgId }
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) { now = System.currentTimeMillis(); delay(30_000L) }
     }
+    var programMap by remember(programs) { mutableStateOf<Map<String, List<EpgProgram>>?>(null) }
+    LaunchedEffect(programs) {
+        programMap = withContext(Dispatchers.Default) {
+            programs.groupBy { it.channelId }.mapValues { it.value.sortedBy(EpgProgram::startEpochMs) }
+        }
+    }
+    val term = search.trim()
+    var channelMatches by remember(channels, term) { mutableStateOf<List<MediaItem>?>(null) }
+    LaunchedEffect(channels, term) {
+        if (term.isNotBlank()) delay(120L)
+        channelMatches = withContext(Dispatchers.Default) {
+            channels.asSequence().filter { channel ->
+                channel.epgId.isNotBlank() && (term.isBlank() || channel.title.contains(term, true))
+            }.distinctBy { it.epgId }.toList()
+        }
+    }
+    val matchedChannels = channelMatches.orEmpty()
 
     Column(Modifier.fillMaxSize().background(ToolsBackground).padding(18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -128,7 +146,11 @@ fun EpgScreen(
             label = { Text(stringResource(R.string.search)) }
         )
         Spacer(Modifier.height(12.dp))
-        if (programs.isEmpty() || matchedChannels.isEmpty()) {
+        if (programMap == null || channelMatches == null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                androidx.compose.material3.CircularProgressIndicator(color = ToolsGold)
+            }
+        } else if (programs.isEmpty() || matchedChannels.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
                     status ?: stringResource(if (programs.isEmpty()) R.string.no_epg else R.string.no_epg_matches),
@@ -138,9 +160,9 @@ fun EpgScreen(
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 items(matchedChannels, key = { it.epgId }) { channel ->
-                    val schedule = programMap[channel.epgId].orEmpty()
+                    val schedule = programMap?.get(channel.epgId).orEmpty()
                     val current = schedule.firstOrNull { it.startEpochMs <= now && it.endEpochMs > now }
-                    val upcoming = schedule.filter { it.startEpochMs > now }.take(5)
+                    val upcoming = schedule.asSequence().filter { it.startEpochMs > now }.take(5).toList()
                     Card(
                         onClick = { onPlay(channel) },
                         modifier = Modifier.fillMaxWidth(),
@@ -227,7 +249,7 @@ fun HistoryScreen(
             IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, stringResource(R.string.back), tint = Color.White) }
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.history_title), color = WajedInk.text, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                Text("${history.size} items", color = WajedInk.muted, fontSize = 11.sp)
+                Text("${history.size} عنصر", color = WajedInk.muted, fontSize = 11.sp)
             }
             TextButton(onClick = { confirmClear = true }, enabled = history.isNotEmpty()) { Text(stringResource(R.string.clear_history), color = ToolsGold) }
         }
@@ -280,7 +302,7 @@ fun HistoryScreen(
         AlertDialog(
             onDismissRequest = { confirmClear = false },
             title = { Text(stringResource(R.string.clear_history)) },
-            text = { Text("Remove all watch history for this profile?") },
+            text = { Text("هل تريد مسح سجل المشاهدة بالكامل لهذا الملف الشخصي؟") },
             confirmButton = { TextButton(onClick = { onClear(); confirmClear = false }) { Text(stringResource(R.string.confirm)) } },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.cancel)) } }
         )
@@ -395,6 +417,7 @@ fun ProfilesScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     val columns = when {
+                        maxWidth < 370.dp -> 1
                         maxWidth < 700.dp -> 2
                         profiles.size <= 1 -> 2
                         else -> 3
@@ -413,11 +436,11 @@ fun ProfilesScreen(
                                 modifier = Modifier.fillMaxWidth().height(205.dp),
                                 shape = RoundedCornerShape(22.dp),
                                 colors = CardDefaults.cardColors(
-                                    containerColor = if (active) Color(0xF2342E51) else Color(0xED191F30)
+                                    containerColor = if (active) WajedInk.raised else WajedInk.panel
                                 ),
                                 border = BorderStroke(
                                     if (active) 2.dp else 1.dp,
-                                    if (active) ToolsGold else Color(0x66434C5A)
+                                    if (active) WajedInk.amber else WajedInk.line
                                 ),
                                 elevation = CardDefaults.cardElevation(
                                     defaultElevation = if (active) 7.dp else 2.dp
@@ -530,7 +553,7 @@ fun ProfilesScreen(
                                     ),
                                 shape = addShape,
                                 colors = CardDefaults.cardColors(
-                                    containerColor = if (addFocused) WajedInk.selected else Color(0xEE191F30)
+                                    containerColor = if (addFocused) WajedInk.selected else WajedInk.panel
                                 ),
                                 elevation = CardDefaults.cardElevation(defaultElevation = if (addFocused) 9.dp else 2.dp)
                             ) {

@@ -39,6 +39,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,12 +73,22 @@ fun SeriesScreen(
     onPlay: (MediaItem) -> Unit
 ) {
     val seasons = remember(episodes) { episodes.map { it.category.ifBlank { "Season 1" } }.distinct().sortedWith(compareBy { it.filter(Char::isDigit).toIntOrNull() ?: Int.MAX_VALUE }) }
-    var selectedSeason by rememberSaveable(series.id) { mutableStateOf("All") }
-    val visibleEpisodes = if (selectedSeason == "All") episodes else episodes.filter { it.category.ifBlank { "Season 1" } == selectedSeason }
+    var selectedSeason by rememberSaveable(series.sourceKey, series.id) { mutableStateOf("All") }
+    LaunchedEffect(seasons, loading) {
+        if (!loading && selectedSeason != "All" && selectedSeason !in seasons) selectedSeason = "All"
+    }
+    val visibleEpisodes = remember(episodes, selectedSeason) {
+        if (selectedSeason == "All") episodes else episodes.filter { it.category.ifBlank { "Season 1" } == selectedSeason }
+    }
 
-    val episodeFocus = remember(series.id) { FocusRequester() }
+    val episodeFocus = remember(series.sourceKey, series.id) { FocusRequester() }
+    val backFocus = remember { FocusRequester() }
+    val retryFocus = remember { FocusRequester() }
     val remote = WajedRemoteMode()
-    WajedInitialFocus(episodeFocus, remote && visibleEpisodes.isNotEmpty())
+    val episodeReady = !loading && failure == null && visibleEpisodes.isNotEmpty()
+    WajedInitialFocus(episodeFocus, remote && episodeReady)
+    WajedInitialFocus(retryFocus, remote && !loading && failure != null)
+    WajedInitialFocus(backFocus, remote && (loading || (failure == null && !episodeReady)))
     BoxWithConstraints(Modifier.fillMaxSize().background(wajedStageBrush())) {
     val compact = maxHeight < 440.dp
     Column(
@@ -86,7 +97,7 @@ fun SeriesScreen(
             .padding(horizontal = if (compact) 8.dp else 18.dp, vertical = if (compact) 3.dp else 12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
+            IconButton(onClick = onBack, modifier = Modifier.focusRequester(backFocus)) {
                 Icon(Icons.Rounded.ArrowBack, contentDescription = stringResource(R.string.back), tint = Color.White)
             }
             Column(Modifier.weight(1f)) {
@@ -142,9 +153,7 @@ fun SeriesScreen(
                 }
             }
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                Text(series.title, color = WajedInk.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(5.dp))
-                Text(series.category, color = WajedInk.muted, style = MaterialTheme.typography.bodySmall)
+                Text(series.category, color = WajedInk.text, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(8.dp))
                 Text(
                     if (loading) stringResource(R.string.series_loading) else stringResource(R.string.episodes) + "  ·  " + episodes.size,
@@ -177,9 +186,15 @@ fun SeriesScreen(
         Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
 
         when {
-            loading -> Text(stringResource(R.string.series_loading), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            failure != null -> androidx.compose.material3.Button(onClick = onRetry) {
-                Text("$failure · إعادة المحاولة")
+            loading -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                Text(stringResource(R.string.series_loading), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            failure != null -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(failure, color = WajedInk.muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                androidx.compose.material3.Button(onClick = onRetry, modifier = Modifier.focusRequester(retryFocus)) {
+                    Text("إعادة المحاولة")
+                }
             }
             episodes.isEmpty() -> Text(stringResource(R.string.no_episodes), color = MaterialTheme.colorScheme.onSurfaceVariant)
             visibleEpisodes.isEmpty() -> Text(stringResource(R.string.no_episodes), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -217,7 +232,7 @@ fun SeriesScreen(
                                     color = WajedInk.text,
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 15.sp,
-                                    lineHeight = 20.sp
+                                    lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     episode.category,

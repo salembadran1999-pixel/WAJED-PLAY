@@ -56,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalContext
@@ -932,10 +933,15 @@ private fun VodPosterCard(
 ) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(14.dp)
+    val ramadan = remember(item.kind, item.category) {
+        item.kind == MediaKind.SERIES && (item.category.contains("رمضان") || item.category.contains("ramadan", ignoreCase = true))
+    }
+    val rim = if (ramadan && !focused) Brush.linearGradient(listOf(WajedInk.amber, Color(0xFF94643A), WajedInk.amber))
+        else wajedDepthRim(focused)
     Column(
         modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }
             .wajedLift(focused, shape, compactMotion = true)
-            .border(if (focused) 3.dp else 1.dp, wajedDepthRim(focused), shape)
+            .border(if (focused) 3.dp else if (ramadan) 2.dp else 1.dp, rim, shape)
             .clip(shape).background(wajedDepthFace(focused)).wajedBevel(14.dp, focused)
             .combinedClickable(onClick = onClick, onLongClick = onOptions,
                 onClickLabel = if (item.kind == MediaKind.SERIES) "عرض الحلقات" else "تشغيل",
@@ -979,7 +985,7 @@ private fun VodPosterCard(
             Text(item.title, color = WajedInk.text, fontSize = if (compact) 13.sp else 15.sp,
                 lineHeight = if (compact) 19.sp else 22.sp,
                 fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             if (showDate && item.catalogueTimestampMs > 0L) {
                 val date = remember(item.catalogueTimestampMs) {
                     java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())

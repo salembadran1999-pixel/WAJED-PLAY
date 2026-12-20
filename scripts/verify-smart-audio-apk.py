@@ -60,10 +60,17 @@ def verify_elf(data, abi):
     print(f"OK {abi}: ELF architecture, 16 KiB segments, dynamic JNI registrations")
 
 
-def verify(apk):
+def verify(apk, expected_abis=None):
     with zipfile.ZipFile(apk) as archive:
-        for abi in ABI:
+        expected = set(expected_abis) if expected_abis else set(ABI)
+        assert expected and expected <= set(ABI), "Unknown ABI"
+        packaged = {name.split("/")[1] for name in archive.namelist()
+                    if name.startswith("lib/") and name.endswith(".so")}
+        assert packaged == expected, f"APK ABIs {packaged} differ from expected {expected}"
+        for abi in sorted(expected):
             verify_elf(archive.read(f"lib/{abi}/libffmpegJNI.so"), abi)
+            assert any(name.startswith(f"lib/{abi}/libvlc") and name.endswith(".so")
+                       for name in archive.namelist()), f"Missing VLC native library for {abi}"
         dex = [archive.read(info) for info in archive.namelist() if info.startswith("classes") and info.endswith(".dex")]
         assert any(b"Landroidx/media3/decoder/ffmpeg/FfmpegAudioRenderer;" in d for d in dex)
         assert not any(b"Landroidx/media3/decoder/ffmpeg/ExperimentalFfmpegVideoRenderer;" in d for d in dex)
@@ -73,5 +80,5 @@ def verify(apk):
 
 
 if __name__ == "__main__":
-    assert len(sys.argv) == 2, "Pass APK path"
-    verify(Path(sys.argv[1]))
+    assert len(sys.argv) >= 2, "Pass APK path and optional list of expected ABIs"
+    verify(Path(sys.argv[1]), sys.argv[2:] or None)

@@ -690,7 +690,7 @@ internal object GoldenAdsFeed {
                 .header("Accept", "application/json")
                 .get()
                 .build()
-            val loaded = client.newCall(request).consumeCancellable { response ->
+            val loaded = client.newCall(request).consumeCancellable<List<GoldenAd>> { response ->
                 if (!response.isSuccessful) throw java.io.IOException("Ads unavailable")
                 else {
                     val body = response.body?.string().orEmpty()

@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Verify the APK packages Smart Audio Java classes and 16 KiB-aligned ELF JNI for four ABIs."""
 import struct
+import subprocess
+import tempfile
 import sys
 import zipfile
 from pathlib import Path
@@ -29,8 +31,33 @@ def verify_elf(data, abi):
             alignment = struct.unpack_from(format_, data, at + alignment_offset)[0]
             assert alignment >= 16384, f"{abi}: PT_LOAD alignment {alignment} < 16 KiB"
     assert load, f"{abi}: no loadable ELF segment"
-    assert b"Java_androidx_media3_decoder_ffmpeg_FfmpegLibrary_ffmpegHasDecoder" in data, f"{abi}: JNI symbol missing"
-    print(f"OK {abi}: ELF architecture, 16 KiB segments, JNI symbol")
+    # Media3 1.11.1 registers native methods dynamically in JNI_OnLoad.
+    # Java_* symbols are not expected; require an exported, defined entry point.
+    with tempfile.NamedTemporaryFile(suffix=".so") as library:
+        library.write(data)
+        library.flush()
+        symbols = subprocess.check_output(
+            ["readelf", "--dyn-syms", "--wide", library.name], text=True
+        )
+    exported = False
+    for line in symbols.splitlines():
+        fields = line.split()
+        if (len(fields) >= 8 and fields[3] == "FUNC"
+                and fields[4] in ("GLOBAL", "WEAK")
+                and fields[5] in ("DEFAULT", "PROTECTED")
+                and fields[6] != "UND" and fields[7] == "JNI_OnLoad"):
+            exported = True
+            break
+    assert exported, f"{abi}: exported JNI_OnLoad missing"
+    for name in (
+        b"androidx/media3/decoder/ffmpeg/FfmpegLibrary",
+        b"androidx/media3/decoder/ffmpeg/FfmpegAudioDecoder",
+        b"ffmpegGetVersion", b"ffmpegGetInputBufferPaddingSize", b"ffmpegHasDecoder",
+        b"ffmpegInitialize", b"ffmpegDecode", b"ffmpegGetChannelCount",
+        b"ffmpegGetSampleRate", b"ffmpegReset", b"ffmpegRelease",
+    ):
+        assert name + b"\0" in data, f"{abi}: missing JNI registration name {name!r}"
+    print(f"OK {abi}: ELF architecture, 16 KiB segments, dynamic JNI registrations")
 
 
 def verify(apk):

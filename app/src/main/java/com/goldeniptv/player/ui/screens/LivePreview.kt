@@ -73,8 +73,7 @@ internal fun LiveBrowser(
                         if (focused) Color.White else if (active) Violet else WajedInk.line)) {
                     Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (item.logoUrl.isNotBlank()) AsyncImage(item.logoUrl, null, Modifier.size(34.dp), contentScale = ContentScale.Fit)
-                        else Icon(Icons.Rounded.LiveTv, null, tint = Violet, modifier = Modifier.size(28.dp))
+                        ChannelLogo(item, Modifier.size(42.dp, 34.dp))
                         Column(Modifier.weight(1f)) {
                             Text(item.title, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
                             Text(current(item)?.title ?: item.category, color = WajedInk.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 11.sp)

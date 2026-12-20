@@ -149,12 +149,7 @@ fun EpgScreen(
                     ) {
                         Column(Modifier.padding(12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                AsyncImage(
-                                    model = channel.logoUrl.ifBlank { channel.posterUrl },
-                                    contentDescription = channel.title,
-                                    modifier = Modifier.size(42.dp).clip(RoundedCornerShape(9.dp)),
-                                    contentScale = ContentScale.Crop
-                                )
+                                ChannelLogo(channel, Modifier.size(46.dp, 38.dp))
                                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
                                     Text(channel.title, color = WajedInk.text, fontWeight = FontWeight.Bold, maxLines = 1)
                                     Text(channel.epgId, color = Color(0xFF858C99), fontSize = 11.sp, maxLines = 1)

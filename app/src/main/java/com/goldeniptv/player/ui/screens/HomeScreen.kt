@@ -563,22 +563,7 @@ private fun LiveChannelRow(
                     .border(1.dp, WajedInk.line, RoundedCornerShape(15.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                val logo = item.logoUrl.ifBlank { item.posterUrl }
-                if (logo.isNotBlank()) {
-                    AsyncImage(
-                        model = logo,
-                        contentDescription = item.title,
-                        modifier = Modifier.fillMaxSize().padding(5.dp),
-                        contentScale = ContentScale.Fit
-                    )
-                } else {
-                    Icon(
-                        Icons.Rounded.LiveTv,
-                        contentDescription = null,
-                        tint = BrandGold,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
+                ChannelLogo(item, Modifier.fillMaxSize().padding(3.dp))
             }
             Column(
                 Modifier.weight(1f).padding(start = 11.dp),
@@ -1685,12 +1670,8 @@ private fun CategoryItem(
                 .padding(horizontal = if (compact) 8.dp else 10.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = categoryIcon(label),
-                contentDescription = null,
-                tint = if (selected) WajedInk.canvas else Color(0xFF9DA5B2),
-                modifier = Modifier.size(16.dp)
-            )
+            CategoryArtwork(label, Modifier.size(23.dp, 18.dp),
+                tint = if (selected) WajedInk.canvas else Color(0xFF9DA5B2))
             Text(
                 label,
                 color = if (selected) WajedInk.canvas else Color(0xFFB9BFCA),

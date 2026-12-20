@@ -11,7 +11,7 @@ class LoginLayoutPolicyTest {
             assertTrue(manual.showBrand)
             assertEquals(manual.brandWidthDp, remote.brandWidthDp, .01f)
             assertEquals(manual.brandHeightDp, remote.brandHeightDp, .01f)
-            assertFalse(remote.manualScroll)
+            assertFalse(remote.scrollEnabled)
             assertFalse(manual.manualScroll)
         }
     }
@@ -48,8 +48,29 @@ class LoginLayoutPolicyTest {
         assertFalse(layout.manualScroll)
     }
 
-    @Test fun tinyWindowOnlyManualCanScroll() {
+    @Test fun staleImeCannotShrinkRemotePage() {
+        val full = LoginLayoutPolicy.availableHeight(320f, 360f, 24f, 290f, false, true)
+        assertEquals(320f, full, .01f)
+        val remote = LoginLayoutPolicy.forViewport(800f, full, false, true, false)
+        assertTrue(remote.showBrand)
+        assertFalse(remote.scrollEnabled)
+    }
+
+    @Test fun adjustResizeIsNotSubtractedTwice() {
+        assertEquals(140f, LoginLayoutPolicy.availableHeight(140f, 360f, 20f, 200f, true, true), .01f)
+        assertEquals(140f, LoginLayoutPolicy.availableHeight(320f, 360f, 20f, 200f, true, true), .01f)
+        assertEquals(320f, LoginLayoutPolicy.availableHeight(320f, 360f, 20f, 200f, true, false), .01f)
+    }
+
+    @Test fun oversizedImeDoesNotCollapseViewport() {
+        assertEquals(96f, LoginLayoutPolicy.availableHeight(320f, 360f, 20f, 350f, true, true), .01f)
+        assertEquals(60f, LoginLayoutPolicy.availableHeight(60f, 360f, 20f, 350f, true, true), .01f)
+    }
+
+    @Test fun tinyWindowProvidesEmergencyScroll() {
         assertTrue(LoginLayoutPolicy.forViewport(800f, 190f, true, false, false).manualScroll)
-        assertFalse(LoginLayoutPolicy.forViewport(800f, 190f, false, false, false).manualScroll)
+        val remote = LoginLayoutPolicy.forViewport(800f, 190f, false, false, false)
+        assertFalse(remote.manualScroll)
+        assertTrue(remote.emergencyScroll)
     }
 }

@@ -1,6 +1,8 @@
 package com.goldeniptv.player.ui.screens
 
 import android.content.Intent
+import android.os.Build
+import android.view.WindowManager
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -38,6 +40,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -96,6 +100,7 @@ private fun LoginAction(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LoginScreen(
     draft: LoginDraft, manual: Boolean, onMode: (Boolean) -> Unit, status: String, checkCode: String,
@@ -104,12 +109,13 @@ internal fun LoginScreen(
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val focus = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val tv = WajedRemoteMode()
     // Initial focus is a one-shot entry decision. IME/input-mode changes must not
     // request focus back to the tab while a user is typing.
     val initialRemoteFocus = remember { tv }
     val firstFocus = remember { FocusRequester() }
-    val manualScrollState = rememberScrollState()
+    val loginScrollState = rememberScrollState()
     val passwordFocus = remember { FocusRequester() }
     val packageFocus = remember { FocusRequester() }
     val code = remember { DeviceEnrollment.supportReference(context) }
@@ -123,7 +129,8 @@ internal fun LoginScreen(
             return
         }
         reveal = false
-        focus.clearFocus()
+        focus.clearFocus(force = true)
+        keyboardController?.hide()
         onConnectGolden(draft.name.trim(), draft.secret, draft.activation.trim())
     }
     WajedInitialFocus(firstFocus, initialRemoteFocus)
@@ -135,10 +142,30 @@ internal fun LoginScreen(
             text = { Text(visibleError, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
             confirmButton = { TextButton(onClick = { dismissedError = true }) { Text("حسنًا") } })
     }
-    val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val density = LocalDensity.current
+    val configuration = LocalConfiguration.current
+    val keyboardOpen = manual && WindowInsets.isImeVisible
+    val imeHeight = with(density) { WindowInsets.ime.getBottom(density).toDp().value }
+    val topInset = with(density) { WindowInsets.systemBars.union(WindowInsets.displayCutout).getTop(density).toDp().value }
+    val bottomInset = with(density) { WindowInsets.systemBars.getBottom(density).toDp().value }
+    val fullHeight = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        context.getSystemService(WindowManager::class.java)?.currentWindowMetrics?.bounds?.height()
+            ?.let { with(density) { it.toDp().value } }
+            ?: (configuration.screenHeightDp + topInset + bottomInset)
+    } else configuration.screenHeightDp + topInset + bottomInset
+    // Leaving manual entry explicitly dismisses the IME, including on Android TV.
+    LaunchedEffect(manual) {
+        if (!manual) {
+            keyboardController?.hide()
+            loginScrollState.scrollTo(0)
+        }
+    }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        BoxWithConstraints(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.Center) {
-            val layout = LoginLayoutPolicy.forViewport(maxWidth.value, maxHeight.value, manual, keyboardOpen, tv)
+        BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            // Constraints may already reflect adjustResize. Never subtract the IME twice.
+            val viewportHeight = LoginLayoutPolicy.availableHeight(maxHeight.value, fullHeight, topInset,
+                imeHeight, manual, keyboardOpen)
+            val layout = LoginLayoutPolicy.forViewport(maxWidth.value, viewportHeight, manual, keyboardOpen, tv)
             val compact = layout.compact
             val showQr = layout.showQr
             val dense = layout.dense
@@ -149,13 +176,8 @@ internal fun LoginScreen(
                     color = WajedInk.panel,
                     border = androidx.compose.foundation.BorderStroke(1.dp, WajedInk.line.copy(alpha = .65f))
                 ) {
-                    // Remote activation is never scrollable. Manual entry can scroll only
-                    // when the IME or an unusually short window leaves insufficient space.
                     Column(
                         Modifier.fillMaxWidth()
-                            // Keep the scroll node attached for the entire manual session.
-                            // Only change whether it accepts gestures, never its identity.
-                            .then(if (manual) Modifier.verticalScroll(manualScrollState, enabled = layout.manualScroll) else Modifier)
                             .padding(if (dense) 6.dp else if (compact) 7.dp else 16.dp),
                         verticalArrangement = Arrangement.spacedBy(if (dense) 3.dp else if (compact) 5.dp else 9.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
@@ -164,12 +186,12 @@ internal fun LoginScreen(
                             LoginAction("تفعيل عن بُعد", !manual,
                                 Modifier.weight(1f).then(if (!manual) Modifier.focusRequester(firstFocus) else Modifier),
                                 compact, tab = true, dense = dense) {
-                                if (!tv) focus.clearFocus(); local = null; reveal = false; onMode(false)
+                                if (manual) { focus.clearFocus(force = true); keyboardController?.hide() }; local = null; reveal = false; onMode(false)
                             }
                             LoginAction("دخول يدوي", manual,
                                 Modifier.weight(1f).then(if (manual) Modifier.focusRequester(firstFocus) else Modifier),
                                 compact, tab = true, dense = dense) {
-                                if (!tv) focus.clearFocus(); local = null; onMode(true)
+                                if (!manual && !tv) focus.clearFocus(); local = null; onMode(true)
                             }
                         }
                         if (manual) {
@@ -232,11 +254,17 @@ internal fun LoginScreen(
                     }
                 }
             }
-            // Same layout and same form call site at every IME height. Only the
-            // branding slot changes size; the focused TextField stays composed.
+            // The outer scroll viewport measures the complete form at its natural
+            // height. Even during IME animation, no button can be squeezed to zero.
+            // Remote remains non-scrollable in normal windows; emergency scrolling
+            // is only enabled when the real viewport cannot physically fit the form.
             Column(Modifier.widthIn(max = 480.dp).fillMaxWidth()
+                .height(viewportHeight.dp)
+                .verticalScroll(loginScrollState, enabled = layout.scrollEnabled)
+                .heightIn(min = viewportHeight.dp)
                 .padding(horizontal = 12.dp, vertical = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally) {
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center) {
                 Box(Modifier.fillMaxWidth().height(layout.brandHeightDp.dp),
                     contentAlignment = Alignment.Center) {
                     if (layout.showBrand) {

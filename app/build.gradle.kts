@@ -6,6 +6,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val wajedDirectUpdates = providers.gradleProperty("wajedDirectUpdates").orElse("false").get().toBoolean()
+
 android {
     namespace = "com.goldeniptv.player"
     compileSdk = 36
@@ -21,7 +23,8 @@ android {
                 abiFilters += setOf("arm64-v8a", "armeabi-v7a")
             }
         }
-        versionCode = 33
+        buildConfigField("boolean", "WAJED_DIRECT_UPDATES", wajedDirectUpdates.toString())
+        versionCode = 34
         versionName = "2.1.2-smart-audio"
         buildConfigField(
             "String",
@@ -47,6 +50,7 @@ android {
         vectorDrawables.useSupportLibrary = true
     }
 
+    if (wajedDirectUpdates) sourceSets.getByName("main").manifest.srcFile("src/main/AndroidManifest-direct.xml")
     sourceSets.getByName("main").jniLibs.srcDir(project.layout.buildDirectory.dir("generated/wajedAudio/jniLibs"))
 
     signingConfigs {

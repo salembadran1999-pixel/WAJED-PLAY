@@ -85,7 +85,7 @@ jobs:
               echo "Temporary dependency download failure. Retrying in $wait seconds."
               sleep "$wait"
             fi
-            if ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug -PwajedRequireAudioEngine=true -PwajedArmOnly=true 2>&1 | tee "$log"; then
+            if ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug -PwajedRequireAudioEngine=true -PwajedArmOnly=true -PwajedDirectUpdates=true 2>&1 | tee "$log"; then
               exit 0
             fi
             if ! grep -Eiq 'Received status code (429|502|503|504)|Too Many Requests|Read timed out|Connection timed out' "$log"; then

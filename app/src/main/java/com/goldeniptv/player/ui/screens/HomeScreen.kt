@@ -75,6 +75,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import com.goldeniptv.player.notifications.PanelMessages
+import com.goldeniptv.player.notifications.PanelNotice
+import com.goldeniptv.player.notifications.PanelUpdate
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -153,6 +158,37 @@ internal fun HomeScreen(
     var pinError by remember { mutableStateOf(false) }
     var selectedCategory by remember(state.activeTab) { mutableStateOf(ALL_CATEGORIES) }
     var showNotifications by remember { mutableStateOf(false) }
+    val panelContext = LocalContext.current
+    val panelScope = rememberCoroutineScope()
+    var notices by remember(state.activeProfileId) { mutableStateOf(emptyList<PanelNotice>()) }
+    var noticeError by remember(state.activeProfileId) { mutableStateOf(false) }
+    var popup by remember(state.activeProfileId) { mutableStateOf<PanelNotice?>(null) }
+    var pendingUpdate by remember { mutableStateOf<PanelUpdate?>(null) }
+    var updateBusy by remember { mutableStateOf(false) }
+    var updateFile by remember { mutableStateOf<java.io.File?>(null) }
+    var updateError by remember { mutableStateOf("") }
+    val seen = remember(state.activeProfileId) { panelContext.getSharedPreferences("wajed_panel_seen_" + state.activeProfileId, android.content.Context.MODE_PRIVATE) }
+    LaunchedEffect(state.activeProfileId) {
+        var ticks = 0
+        while (true) {
+            try {
+                notices = PanelMessages.notices(panelContext)
+                noticeError = false
+                val next = notices.firstOrNull { it.popup && !seen.getBoolean("notice_" + it.id,false) }
+                if (popup == null && next != null) {
+                    popup = next
+                    seen.edit().putBoolean("notice_" + next.id,true).apply()
+                }
+            } catch (e: CancellationException) { throw e } catch (_: Exception) { notices = emptyList(); noticeError = true }
+            if (ticks++ % 5 == 0 && pendingUpdate == null) {
+                try {
+                    val update = PanelMessages.update(panelContext)
+                    if (update != null && !seen.getBoolean("update_" + update.code,false)) pendingUpdate = update
+                } catch (e: CancellationException) { throw e } catch (_: Exception) { }
+            }
+            delay(60_000L)
+        }
+    }
     var currentTimeMs by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(state.activeTab) {
         if (state.activeTab == "LIVE" || state.activeTab == "FAVORITES") {
@@ -408,16 +444,54 @@ internal fun HomeScreen(
             }
         }
     }
-    if (showNotifications) {
+    if (showNotifications || popup != null) {
+        val shown = popup?.let { listOf(it) } ?: notices
         AlertDialog(
-            onDismissRequest = { showNotifications = false },
+            onDismissRequest = { showNotifications = false; popup = null },
             title = { Text(stringResource(R.string.notifications_title)) },
-            text = { Text(stringResource(R.string.notifications_empty)) },
-            confirmButton = {
-                TextButton(onClick = { showNotifications = false }) {
-                    Text(stringResource(R.string.confirm))
+            text = {
+                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (shown.isEmpty()) Text(if (noticeError) "تعذر الاتصال بالإشعارات. حاول مرة أخرى." else stringResource(R.string.notifications_empty))
+                    for (notice in shown) {
+                        Text(notice.title, fontWeight = FontWeight.Bold)
+                        if (notice.image.isNotBlank()) AsyncImage(model = notice.image, contentDescription = null, modifier = Modifier.fillMaxWidth().heightIn(max=150.dp), contentScale = ContentScale.Fit)
+                        Text(notice.body)
+                        if (notice.link.isNotBlank()) TextButton(onClick = {
+                            runCatching { panelContext.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(notice.link))) }
+                        }) { Text(notice.button) }
+                        Divider()
+                    }
                 }
-            }
+            },
+            confirmButton = { TextButton(onClick = { showNotifications = false; popup = null }) { Text(stringResource(R.string.confirm)) } }
+        )
+    }
+    if (pendingUpdate != null && popup == null && !showNotifications) {
+        val release = pendingUpdate!!
+        AlertDialog(
+            onDismissRequest = { if (!updateBusy) { seen.edit().putBoolean("update_" + release.code,true).apply(); pendingUpdate = null; updateFile = null; panelScope.launch { try { PanelMessages.report(panelContext,release,"dismissed") } catch (e: CancellationException) { throw e } catch (_: Exception) { } } } },
+            title = { Text((if (release.mandatory) "تحديث مهم " else "تحديث ") + "WAJED PLAY " + release.version) },
+            text = { Column {
+                Text(release.notes.ifBlank { "يتوفر إصدار أحدث من التطبيق." })
+                if (updateBusy) Text("جارٍ تنزيل التحديث والتحقق منه…")
+                if (updateError.isNotBlank()) Text(updateError,color=MaterialTheme.colorScheme.error)
+                if (updateFile != null) Text("الملف جاهز. اضغط تثبيت ووافق على طلب Android.")
+            } },
+            confirmButton = {
+                TextButton(enabled = !updateBusy,onClick = {
+                    panelScope.launch {
+                        updateBusy = true; updateError = ""
+                        try {
+                            val file = updateFile ?: PanelMessages.download(panelContext,release).also { updateFile = it }
+                            PanelMessages.install(panelContext,file)
+                        } catch (e: CancellationException) { throw e } catch (_: Exception) { updateError = "تعذر تنزيل أو تثبيت التحديث. تحقق من الاتصال وتوقيع الملف." }
+                        finally { updateBusy = false }
+                    }
+                }) { Text(if (updateFile == null) "تنزيل التحديث" else "تثبيت") }
+            },
+            dismissButton = { TextButton(enabled = !updateBusy,onClick = {
+                seen.edit().putBoolean("update_" + release.code,true).apply(); pendingUpdate = null; updateFile = null; panelScope.launch { try { PanelMessages.report(panelContext,release,"dismissed") } catch (e: CancellationException) { throw e } catch (_: Exception) { } }; updateError = ""
+            }) { Text("لاحقاً") } }
         )
     }
 
@@ -707,13 +781,13 @@ internal object GoldenAdsFeed {
                                     .ifBlank { item.optString("url") }
                                 val imageUri = runCatching { Uri.parse(image) }.getOrNull()
                                 if (imageUri?.scheme != "https" || imageUri.host.isNullOrBlank()) continue
-                                val target = item.optString("target_url").ifBlank { item.optString("link") }
+                                val target = item.optString("target_url").ifBlank { item.optString("click_url") }.ifBlank { item.optString("link") }
                                 val targetUri = runCatching { Uri.parse(target) }.getOrNull()
                                 add(
                                     GoldenAd(
                                         imageUrl = image,
                                         title = item.optString("title"),
-                                        description = item.optString("description"),
+                                        description = item.optString("description").ifBlank { item.optString("body") },
                                         targetUrl = if (targetUri?.scheme == "https" && !targetUri.host.isNullOrBlank()) target else "",
                                         durationSeconds = item.optInt("duration_seconds", 5).coerceIn(3, 15)
                                     )
@@ -725,7 +799,7 @@ internal object GoldenAdsFeed {
                 }
             }
             cached = loaded
-            retryAt = android.os.SystemClock.elapsedRealtime() + 15 * 60_000L
+            retryAt = android.os.SystemClock.elapsedRealtime() + 60_000L
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -764,7 +838,7 @@ private fun DashboardContent(
         while (true) {
             goldenAds = GoldenAdsFeed.load()
             if (goldenAds.isNotEmpty()) goldenAdIndex %= goldenAds.size
-            delay(15 * 60 * 1000L)
+            delay(60_000L)
         }
     }
     LaunchedEffect(goldenAds, goldenAdIndex, goldenAdFocused) {

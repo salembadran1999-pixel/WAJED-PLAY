@@ -102,7 +102,7 @@ internal fun WajedReferenceHome(
             val loaded = GoldenAdsFeed.load()
             ads = loaded
             adIndex = if (loaded.isEmpty()) 0 else adIndex % loaded.size
-            delay(if (loaded.isEmpty()) 60_000L else 15 * 60_000L)
+            delay(60_000L)
         }
     }
     LaunchedEffect(ads, adIndex, adFocused) {

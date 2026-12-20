@@ -23,13 +23,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 
 private val stage = Brush.verticalGradient(
-    0f to Color(0xFF260D39), .54f to WajedInk.canvas, 1f to Color(0xFF10041B)
+    0f to Color(0xFF310D4A), .54f to WajedInk.canvas, 1f to Color(0xFF10041B)
 )
-private val restingFace = Brush.verticalGradient(listOf(Color(0xFF29123B), WajedInk.panel))
-private val selectedFace = Brush.verticalGradient(listOf(WajedInk.selected, Color(0xFF321644)))
+private val restingFace = Brush.verticalGradient(listOf(Color(0xFF33104A), WajedInk.panel))
+private val selectedFace = Brush.verticalGradient(listOf(WajedInk.selected, Color(0xFF401352)))
 private val focusFace = Brush.verticalGradient(listOf(WajedInk.focusPanel, WajedInk.selected))
-private val restingEdge = Brush.verticalGradient(listOf(WajedInk.line, Color(0xFF4D2C60)))
-private val selectedEdge = Brush.verticalGradient(listOf(Color(0xFFC17CE1), Color(0xFF89549E)))
+private val restingEdge = Brush.verticalGradient(listOf(WajedInk.line, Color(0xFF693584)))
+private val selectedEdge = Brush.verticalGradient(listOf(Color(0xFFC17CE1), Color(0xFFB571CF)))
 private val focusEdge = Brush.verticalGradient(listOf(Color(0xFFFFE59C), WajedInk.focus))
 
 internal fun wajedStageBrush(): Brush = stage

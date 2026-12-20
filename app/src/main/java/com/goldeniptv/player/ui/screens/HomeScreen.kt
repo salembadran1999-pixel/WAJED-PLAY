@@ -133,6 +133,7 @@ internal fun HomeScreen(
     favoriteKey: (MediaItem) -> String,
     onTab: (String) -> Unit,
     onSelect: (MediaItem) -> Unit,
+    onLiveOpen: (MediaItem, List<MediaItem>) -> Unit,
     onFavorite: (MediaItem) -> Unit,
     onLogout: () -> Unit,
     onRestart: () -> Unit,
@@ -243,6 +244,8 @@ internal fun HomeScreen(
                 history = history,
                 onTab = onTab,
                 onSelect = onSelect,
+                onLiveOpen = onLiveOpen,
+                lastLiveItem = state.lastLiveItem,
                 onFavorite = onFavorite,
                 onNotifications = { showNotifications = true },
                 onParental = if (parentalEnabled) ({

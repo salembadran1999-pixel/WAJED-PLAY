@@ -316,6 +316,13 @@ class CredentialVault(context: Context) {
     }
 
     /** Stores the server-issued device bearer token encrypted with the Android Keystore key. */
+    // Non-secret preference only; playlist and credentials remain encrypted.
+    fun resumeMode(profile: String): String? = preferences.getString("resume_mode_$profile", null)
+
+    fun setResumeMode(profile: String, mode: String) {
+        preferences.edit().putString("resume_mode_$profile", mode).apply()
+    }
+
     fun saveDelivery(profile: String, data: JSONObject) {
         saveEncrypted("remote_source_$profile", data.toString())
     }

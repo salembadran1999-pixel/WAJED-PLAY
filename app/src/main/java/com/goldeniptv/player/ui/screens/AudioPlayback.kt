@@ -28,7 +28,7 @@ internal fun createWajedLocalPlayer(context: Context, live: Boolean = false): Ex
         .setBufferDurationsMs(
             if (live) 12_000 else 15_000,
             if (live) 30_000 else 45_000,
-            if (live) 1_500 else 1_200,
+            if (live) 850 else 1_200,
             3_500
         )
         .build()

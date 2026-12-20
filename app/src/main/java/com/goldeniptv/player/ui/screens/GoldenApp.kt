@@ -166,6 +166,7 @@ fun GoldenApp(viewModel: GoldenViewModel) {
     }
     val prepared = catalogueSlot.value
     val liveHandoff = remember(state.activeProfileId, state.connected) { LivePlayerHandoff() }
+    val liveSound = remember(state.activeProfileId, state.connected) { PlayerSoundState() }
     DisposableEffect(liveHandoff) { onDispose { liveHandoff.clear() } }
     CompositionLocalProvider(LocalLivePlayerHandoff provides liveHandoff) {
     Box(Modifier.fillMaxSize().background(if (!state.connected || startupLoading) wajedPremiumBrush() else wajedStageBrush())
@@ -213,7 +214,9 @@ fun GoldenApp(viewModel: GoldenViewModel) {
                     onClearProgress = viewModel::clearProgress,
                     onCompleted = viewModel::clearProgress,
                     nextEpisode = nextEpisode,
-                    onPlayNext = viewModel::play
+                    onPlayNext = viewModel::play,
+                    onZap = viewModel::zapLive,
+                    soundState = liveSound
                 )
             }
             }
@@ -310,6 +313,7 @@ fun GoldenApp(viewModel: GoldenViewModel) {
                 if (item.kind == MediaKind.SERIES && item.streamUrl.isBlank()) viewModel.openSeries(item)
                 else viewModel.play(item)
             },
+            onLiveOpen = viewModel::playLive,
             onFavorite = viewModel::toggleFavorite,
             onLogout = viewModel::disconnect,
             onRestart = viewModel::restartSession,
@@ -350,7 +354,7 @@ fun GoldenApp(viewModel: GoldenViewModel) {
             status = pairingStatus,
             checkCode = pairingCheck,
             error = state.error,
-            onSaved = viewModel::reopenDelivery,
+            onSaved = { viewModel.reopenDelivery() },
             onConnectGolden = viewModel::connectGolden
         )
     }

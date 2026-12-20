@@ -13,6 +13,7 @@ import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.Intent
 import android.view.KeyEvent
+import android.media.AudioManager
 import android.os.Build
 import android.provider.Settings
 import android.util.Rational
@@ -23,6 +24,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +44,10 @@ import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
@@ -83,6 +89,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -116,12 +123,14 @@ import com.goldeniptv.player.data.model.MediaKind
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
-private val PlayerGold = WajedInk.violet
+private val PlayerGold = WajedInk.amber
+
+internal class PlayerSoundState(var muted: Boolean = false)
 private val PlayerPanel = Color(0xE6101422)
 
 @OptIn(UnstableApi::class)
 @Composable
-fun PlayerScreen(
+internal fun PlayerScreen(
     item: MediaItem,
     resumePositionMs: Long,
     onProgress: (Long, Long) -> Unit,
@@ -130,7 +139,9 @@ fun PlayerScreen(
     onCompleted: (MediaItem) -> Unit = {},
     nextEpisode: MediaItem? = null,
     onPlayNext: (MediaItem) -> Unit = {},
-    reportingHostId: Int? = null
+    reportingHostId: Int? = null,
+    onZap: (Int) -> Unit = {},
+    soundState: PlayerSoundState
 ) {
     val context = LocalContext.current
     val activity = context.findActivity()
@@ -155,12 +166,12 @@ fun PlayerScreen(
     }
 
     var playbackError by remember(item.streamUrl) { mutableStateOf(false) }
-    var muted by remember(player) { mutableStateOf(reuseWarm && warm?.muted == true) }
+    var muted by remember(player) { mutableStateOf(soundState.muted || (reuseWarm && warm?.muted == true)) }
     var audioWarning by remember(player) { mutableStateOf(currentAudioWarning(player)) }
     var resizeMode by remember(item.streamUrl) { mutableStateOf(preferences.resizeMode) }
     var resizeMenuExpanded by remember { mutableStateOf(false) }
     var fullscreen by remember { mutableStateOf(true) }
-    var controlsVisible by remember(player) { mutableStateOf(!reuseWarm) }
+    var controlsVisible by remember(player) { mutableStateOf(!isLive && !reuseWarm) }
     var controlsLocked by remember { mutableStateOf(false) }
     var isPlaying by remember(player) { mutableStateOf(player.isPlaying) }
     var wantsPlayback by remember(player) { mutableStateOf(player.playWhenReady) }
@@ -179,6 +190,60 @@ fun PlayerScreen(
     fun seekBy(delta: Long) {
         if (!player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) return
         player.seekTo(PlaybackSeekPolicy.relative(player.currentPosition, delta, player.duration))
+    }
+    val audioManager = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    var volumePercent by remember { mutableStateOf(0) }
+    var volumeVisible by remember { mutableStateOf(false) }
+    var volumeEvent by remember { mutableStateOf(0L) }
+    var channelBanner by remember(item.streamUrl) { mutableStateOf(isLive) }
+    fun showVolume() {
+        val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        volumePercent = if (muted) 0 else (audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / max)
+        volumeVisible = true
+        volumeEvent++
+    }
+    fun setMuted(value: Boolean) {
+        if (player.isCommandAvailable(Player.COMMAND_SET_VOLUME)) {
+            muted = value
+            soundState.muted = value
+            player.volume = if (value) 0f else 1f
+            showVolume()
+        }
+    }
+    fun changeVolume(direction: Int): Boolean {
+        if (audioManager.isVolumeFixed) return false
+        return runCatching {
+            if (direction > 0 && muted) setMuted(false)
+            audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC,
+                if (direction > 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER, 0)
+            showVolume()
+            true
+        }.getOrDefault(false)
+    }
+    fun handleQuickKey(event: KeyEvent): Boolean {
+        if (event.action != KeyEvent.ACTION_DOWN || controlsLocked) return false
+        return when (event.keyCode) {
+            KeyEvent.KEYCODE_VOLUME_UP -> changeVolume(1)
+            KeyEvent.KEYCODE_VOLUME_DOWN -> changeVolume(-1)
+            KeyEvent.KEYCODE_VOLUME_MUTE, KeyEvent.KEYCODE_MUTE -> {
+                if (event.repeatCount == 0 && player.isCommandAvailable(Player.COMMAND_SET_VOLUME)) {
+                    setMuted(!muted); true
+                } else false
+            }
+            KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_CHANNEL_DOWN -> {
+                if (!isLive) false else {
+                    if (event.repeatCount == 0) onZap(if (event.keyCode == KeyEvent.KEYCODE_CHANNEL_UP) 1 else -1)
+                    true
+                }
+            }
+            else -> false
+        }
+    }
+    LaunchedEffect(volumeEvent) {
+        if (volumeVisible) { delay(1500); volumeVisible = false }
+    }
+    LaunchedEffect(item.streamUrl) {
+        if (isLive) { delay(2200); channelBanner = false }
     }
     var showResumePrompt by remember(item.sourceKey, item.id, item.streamUrl) {
         mutableStateOf(resumePositionMs > 5_000L)
@@ -223,14 +288,9 @@ fun PlayerScreen(
         onDispose { lifecycle.removeObserver(observer) }
     }
 
-    DisposableEffect(activity, view) {
-        onDispose {
-            activity?.window?.let { window ->
-                WindowInsetsControllerCompat(window, view).show(WindowInsetsCompat.Type.systemBars())
-            }
-        }
-    }
-    SideEffect {
+    // GoldenApp restores the bar policy after leaving playback. Do not reveal
+    // the bars between two live channels (that causes a visible layout flash).
+    LaunchedEffect(activity, view, fullscreen) {
         activity?.window?.let { window ->
             val controller = WindowInsetsControllerCompat(window, view)
             if (fullscreen) {
@@ -388,11 +448,11 @@ fun PlayerScreen(
                 controlsVisible = true
             }
             override fun onTracksChanged(tracks: Tracks) { audioWarning = currentAudioWarning(player) }
-            override fun onVolumeChanged(volume: Float) { muted = volume <= 0.001f }
+            override fun onVolumeChanged(volume: Float) { muted = volume <= 0.001f; soundState.muted = muted }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { wantsPlayback = playWhenReady }
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
-                if (!playing) controlsVisible = true
+                if (!playing && !isLive) controlsVisible = true
             }
             override fun onPlaybackStateChanged(playbackState: Int) {
                 isBuffering = playbackState == Player.STATE_BUFFERING
@@ -422,7 +482,7 @@ fun PlayerScreen(
         onDispose {
             val duration = runCatching { player.duration }.getOrDefault(0L)
             val position = runCatching { player.currentPosition }.getOrDefault(0L)
-            if (duration > 0L && !playbackCompleted && !showResumePrompt && player.playbackState != Player.STATE_ENDED) {
+            if (!isLive && duration > 0L && !playbackCompleted && !showResumePrompt && player.playbackState != Player.STATE_ENDED) {
                 runCatching { latestOnProgress(position, duration) }
             }
             runCatching { player.removeListener(listener) }
@@ -443,7 +503,7 @@ fun PlayerScreen(
     LaunchedEffect(player, item.streamUrl) {
         while (isActive) {
             delay(if (isLive) 30_000L else 5_000L)
-            if (!playbackCompleted && !showResumePrompt && player.playbackState != Player.STATE_ENDED &&
+            if (!isLive && !playbackCompleted && !showResumePrompt && player.playbackState != Player.STATE_ENDED &&
                 player.isPlaying && player.duration > 0L) latestOnProgress(player.currentPosition, player.duration)
         }
     }
@@ -497,6 +557,7 @@ fun PlayerScreen(
                     playerView.setResizeMode(selectedResizeMode)
                     playerView.setOnKeyListener { _, keyCode, event ->
                         if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+                        if (handleQuickKey(event)) return@setOnKeyListener true
                         if (showNextEpisodePrompt) {
                             when (keyCode) {
                                 KeyEvent.KEYCODE_DPAD_CENTER,
@@ -537,13 +598,13 @@ fun PlayerScreen(
                             KeyEvent.KEYCODE_MEDIA_PLAY -> { player.play(); controlsVisible = true; true }
                             KeyEvent.KEYCODE_MEDIA_PAUSE -> { player.pause(); controlsVisible = true; true }
                             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> {
-                                seekBy(-10_000L)
-                                controlsVisible = true
+                                if (isLive) { if (event.repeatCount == 0) onZap(-1) }
+                                else { seekBy(-10_000L); controlsVisible = true }
                                 true
                             }
                             KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
-                                seekBy(10_000L)
-                                controlsVisible = true
+                                if (isLive) { if (event.repeatCount == 0) onZap(1) }
+                                else { seekBy(10_000L); controlsVisible = true }
                                 true
                             }
                             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
@@ -554,13 +615,46 @@ fun PlayerScreen(
                         }
                     }
                 },
+                onRelease = { playerView -> playerView.player = null; playerView.setOnKeyListener(null) },
                 modifier = Modifier.fillMaxSize().pointerInput(controlsLocked) {
                     detectTapGestures(
                         onTap = { if (!controlsLocked) controlsVisible = !controlsVisible },
                         onLongPress = { controlsVisible = true }
                     )
+                }.pointerInput(controlsLocked, player, tv) {
+                    if (!tv && !controlsLocked) {
+                        var active = false
+                        var accumulated = 0f
+                        detectVerticalDragGestures(
+                            onDragStart = { point -> active = point.x >= size.width * .72f; accumulated = 0f },
+                            onVerticalDrag = { change, amount ->
+                                if (active) {
+                                    change.consume()
+                                    accumulated -= amount
+                                    val step = (size.height / 12f).coerceAtLeast(24f)
+                                    if (kotlin.math.abs(accumulated) >= step) {
+                                        changeVolume(if (accumulated > 0) 1 else -1)
+                                        accumulated = 0f
+                                    }
+                                }
+                            }
+                        )
+                    }
                 }
             )
+
+            if (channelBanner && !controlsVisible && isLive) {
+                Row(Modifier.align(Alignment.TopStart).padding(16.dp)
+                    .background(PlayerPanel, RoundedCornerShape(12.dp))
+                    .border(1.dp, WajedInk.magenta, RoundedCornerShape(12.dp)).padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ChannelLogo(item, Modifier.size(52.dp, 40.dp))
+                    Column(Modifier.widthIn(max = 300.dp)) {
+                        Text(item.title, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(item.category, color = WajedInk.amber, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
 
             if (busy || (isBuffering && !playbackError)) {
                 CircularProgressIndicator(
@@ -573,7 +667,7 @@ fun PlayerScreen(
             if (controlsVisible && !controlsLocked) {
                 Column(Modifier.fillMaxSize().onPreviewKeyEvent {
                     if (tv) remoteActivity++
-                    false
+                    handleQuickKey(it.nativeKeyEvent)
                 }) {
                     Row(
                         modifier = Modifier.fillMaxWidth()
@@ -596,7 +690,7 @@ fun PlayerScreen(
                         }
                         IconButton(
                             enabled = player.isCommandAvailable(Player.COMMAND_SET_VOLUME),
-                            onClick = { val next = !muted; player.volume = if (next) 0f else 1f; muted = next }
+                            onClick = { setMuted(!muted) }
                         ) {
                             Icon(if (muted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
                                 contentDescription = if (muted) "تشغيل الصوت" else "كتم الصوت", tint = PlayerGold)
@@ -617,11 +711,11 @@ fun PlayerScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(
-                            onClick = { seekBy(-10_000L) },
-                            enabled = player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM),
+                            onClick = { if (isLive) onZap(-1) else seekBy(-10_000L) },
+                            enabled = isLive || player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM),
                             modifier = Modifier.size(58.dp).transportSurface()
                         ) {
-                            Icon(Icons.Rounded.FastRewind, contentDescription = stringResource(R.string.rewind_10), tint = Color.White, modifier = Modifier.size(30.dp))
+                            Icon(if (isLive) Icons.Rounded.SkipPrevious else Icons.Rounded.FastRewind, contentDescription = if (isLive) "القناة السابقة" else stringResource(R.string.rewind_10), tint = Color.White, modifier = Modifier.size(30.dp))
                         }
                         Spacer(Modifier.width(34.dp))
                         IconButton(
@@ -637,11 +731,11 @@ fun PlayerScreen(
                         }
                         Spacer(Modifier.width(34.dp))
                         IconButton(
-                            onClick = { seekBy(10_000L) },
-                            enabled = player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM),
+                            onClick = { if (isLive) onZap(1) else seekBy(10_000L) },
+                            enabled = isLive || player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM),
                             modifier = Modifier.size(58.dp).transportSurface()
                         ) {
-                            Icon(Icons.Rounded.FastForward, contentDescription = stringResource(R.string.forward_10), tint = Color.White, modifier = Modifier.size(30.dp))
+                            Icon(if (isLive) Icons.Rounded.SkipNext else Icons.Rounded.FastForward, contentDescription = if (isLive) "القناة التالية" else stringResource(R.string.forward_10), tint = Color.White, modifier = Modifier.size(30.dp))
                         }
                     }
 
@@ -650,7 +744,7 @@ fun PlayerScreen(
                             .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF0070B15))))
                             .padding(horizontal = 18.dp, vertical = 8.dp)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (!isLive) Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(formatTime(scrubPosition ?: positionMs), color = Color.White, fontSize = 10.sp)
                             Slider(
                                 value = if (durationMs > 0L) ((scrubPosition ?: positionMs).toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f,
@@ -712,13 +806,17 @@ fun PlayerScreen(
                                     )
                                 }
                             }
+                            if (!tv) {
+                                IconButton(onClick = { changeVolume(-1) }) { Icon(Icons.Rounded.Remove, "خفض الصوت", tint = PlayerGold) }
+                                IconButton(onClick = { changeVolume(1) }) { Icon(Icons.Rounded.Add, "رفع الصوت", tint = PlayerGold) }
+                            }
                             Spacer(Modifier.weight(1f))
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && activity != null) {
                                 IconButton(onClick = { enterPictureInPicture(activity) }) {
                                     Icon(Icons.Rounded.PictureInPictureAlt, contentDescription = stringResource(R.string.picture_in_picture), tint = PlayerGold)
                                 }
                             }
-                            IconButton(onClick = { fullscreen = !fullscreen }) {
+                            if (!isLive) IconButton(onClick = { fullscreen = !fullscreen }) {
                                 Icon(if (fullscreen) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen, contentDescription = stringResource(if (fullscreen) R.string.exit_fullscreen else R.string.fullscreen), tint = PlayerGold)
                             }
                         }
@@ -730,6 +828,22 @@ fun PlayerScreen(
                     modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).background(PlayerPanel, CircleShape)
                 ) {
                     Icon(Icons.Rounded.Lock, contentDescription = stringResource(R.string.controls_locked), tint = PlayerGold)
+                }
+            }
+
+            if (volumeVisible) {
+                Column(Modifier.align(Alignment.CenterEnd).padding(end = 18.dp)
+                    .width(124.dp).background(PlayerPanel, RoundedCornerShape(16.dp))
+                    .border(1.dp, WajedInk.violet, RoundedCornerShape(16.dp)).padding(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(if (muted || volumePercent == 0) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
+                        "الصوت", tint = WajedInk.amber)
+                    Text(if (muted) "مكتوم" else "$volumePercent%", color = Color.White, fontWeight = FontWeight.Bold)
+                    Box(Modifier.fillMaxWidth().height(5.dp).background(WajedInk.line, RoundedCornerShape(3.dp))) {
+                        Box(Modifier.fillMaxWidth(volumePercent / 100f).height(5.dp)
+                            .background(Brush.horizontalGradient(listOf(WajedInk.actionViolet, WajedInk.magenta)), RoundedCornerShape(3.dp)))
+                    }
                 }
             }
 

@@ -99,6 +99,7 @@ internal fun WajedCatalogBrowser(
     tab: String, library: List<MediaItem>, epg: List<EpgProgram>, now: Long,
     favorites: Set<String>, favoriteKey: (MediaItem) -> String,
     onTab: (String) -> Unit, onSelect: (MediaItem) -> Unit,
+    onLiveOpen: (MediaItem, List<MediaItem>) -> Unit, lastLiveItem: MediaItem?,
     onFavorite: (MediaItem) -> Unit, onNotifications: () -> Unit,
     onParental: (() -> Unit)?, history: List<WatchHistoryEntry>
 ) {
@@ -195,7 +196,17 @@ internal fun WajedCatalogBrowser(
             !previewSlot.handoff(target, liveHandoff, muted)) previewSlot.stop()
         selectedKey = null
         returnToLiveItems = true
-        onSelect(item)
+        if (item.kind == MediaKind.LIVE) onLiveOpen(item, if (chosenCategory == ALL) filtered.filter { it.sourceKey == item.sourceKey && it.categoryKey == item.categoryKey } else filtered)
+        else onSelect(item)
+    }
+    // Keep the last watched channel in view after zapping; don't restart its preview.
+    LaunchedEffect(lastLiveItem, filtered, returnToLiveItems) {
+        if (returnToLiveItems && lastLiveItem != null) {
+            val index = filtered.indexOfFirst { itemKey(it) == itemKey(lastLiveItem) }
+            if (index >= 0 && channelState.layoutInfo.visibleItemsInfo.none { it.index == index }) {
+                channelState.scrollToItem(index)
+            }
+        }
     }
     fun selectCategory(key: String) {
         previewSlot.stop()
@@ -243,8 +254,9 @@ internal fun WajedCatalogBrowser(
                             }
                         }
                         Box(Modifier.weight(channelFraction).fillMaxHeight()) {
-                            CatalogueItems(filtered, selectedKey, favorites, favoriteKey, smallHeight, channelState, contentFocus, categoryFocus) { item ->
-                                if (selectedKey == itemKey(item)) open(item)
+                            CatalogueItems(filtered, selectedKey ?: lastLiveItem?.let(::itemKey), favorites, favoriteKey, smallHeight, channelState, contentFocus, categoryFocus,
+                                onPreview = { previewSlot.stop(); selectedKey = itemKey(it) }) { item ->
+                                if (item.kind == MediaKind.LIVE || selectedKey == itemKey(item)) open(item)
                                 else { previewSlot.stop(); selectedKey = itemKey(item) }
                             }
                         }
@@ -263,8 +275,9 @@ internal fun WajedCatalogBrowser(
                         favoriteKey(selected) in favorites, { onFavorite(selected) }, { open(selected) },
                         previewSlot, Modifier.fillMaxWidth().height(detailHeight), true)
                     Box(Modifier.fillMaxWidth().weight(1f)) {
-                        CatalogueItems(filtered, selectedKey, favorites, favoriteKey, true, channelState, contentFocus, null) { item ->
-                            if (selectedKey == itemKey(item)) open(item)
+                        CatalogueItems(filtered, selectedKey ?: lastLiveItem?.let(::itemKey), favorites, favoriteKey, true, channelState, contentFocus, null,
+                            onPreview = { previewSlot.stop(); selectedKey = itemKey(it) }) { item ->
+                            if (item.kind == MediaKind.LIVE || selectedKey == itemKey(item)) open(item)
                             else { previewSlot.stop(); selectedKey = itemKey(item) }
                         }
                     }
@@ -394,7 +407,7 @@ private fun CategoryRailHeader(label: String, count: Int, onSearch: () -> Unit) 
 }
 
 @Composable
-private fun CategoryPickerButton(category: BrowserCategory?, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun CategoryPickerButton(category: BrowserCategory?, modifier: Modifier = Modifier, showArtwork: Boolean = true, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(10.dp)
     Card(onClick = onClick,
@@ -405,7 +418,7 @@ private fun CategoryPickerButton(category: BrowserCategory?, modifier: Modifier 
         Row(Modifier.fillMaxWidth().heightIn(min = 49.dp).background(wajedDepthFace(focused, true))
             .wajedBevel(10.dp, focused).padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CategoryArtwork(category?.name ?: "الجميع", Modifier.size(36.dp, 25.dp), providerLogo = category?.logoUrl)
+            if (showArtwork) CategoryArtwork(category?.name ?: "الجميع", Modifier.size(36.dp, 25.dp), providerLogo = category?.logoUrl)
             Column(Modifier.weight(1f)) {
                 Text("التصنيف", color = BrowserAccent, fontSize = 11.sp)
                 Text(category?.name ?: "الجميع", color = WajedInk.text, fontSize = 15.sp,
@@ -420,7 +433,7 @@ private fun CategoryPickerButton(category: BrowserCategory?, modifier: Modifier 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun CategoryChooser(categories: List<BrowserCategory>, selected: String,
-    onDismiss: () -> Unit, onSelect: (BrowserCategory) -> Unit) {
+    showArtwork: Boolean = true, onDismiss: () -> Unit, onSelect: (BrowserCategory) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     val matches = remember(categories, query) {
         if (query.isBlank()) categories else categories.filter { it.name.contains(query.trim(), true) }
@@ -449,7 +462,7 @@ private fun CategoryChooser(categories: List<BrowserCategory>, selected: String,
                 LazyColumn(Modifier.fillMaxWidth().weight(1f).focusRequester(focus).focusRestorer().focusGroup(),
                     state = listState, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     items(matches, key = { it.key }) { category ->
-                        CategoryLine(category, category.key == selected, compact = false) { onSelect(category) }
+                        CategoryLine(category, category.key == selected, compact = false, showArtwork = showArtwork) { onSelect(category) }
                     }
                     if (matches.isEmpty()) item {
                         Text("لا توجد نتائج", color = BrowserMuted, modifier = Modifier.padding(10.dp))
@@ -464,7 +477,7 @@ private fun CategoryChooser(categories: List<BrowserCategory>, selected: String,
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CategoryLine(category: BrowserCategory, selected: Boolean, compact: Boolean,
-    modifier: Modifier = Modifier, onClick: () -> Unit) {
+    modifier: Modifier = Modifier, showArtwork: Boolean = true, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     Card(onClick = onClick, modifier = modifier.fillMaxWidth()
         .onFocusChanged { focused = it.isFocused },
@@ -478,7 +491,7 @@ private fun CategoryLine(category: BrowserCategory, selected: Boolean, compact: 
             Box(Modifier.width(3.dp).height(22.dp)
                 .background(if (focused) WajedInk.amber else if (selected) BrowserAccent else Color.Transparent,
                     RoundedCornerShape(2.dp)))
-            CategoryArtwork(category.name, Modifier.size(if (compact) 32.dp else 38.dp, if (compact) 22.dp else 26.dp),
+            if (showArtwork) CategoryArtwork(category.name, Modifier.size(if (compact) 32.dp else 38.dp, if (compact) 22.dp else 26.dp),
                 tint = if (selected) WajedInk.amber else WajedInk.muted, providerLogo = category.logoUrl)
             Text(category.name, Modifier.weight(1f),
                 color = if (selected && !focused) WajedInk.amber else Color.White,
@@ -499,6 +512,7 @@ private fun CatalogueItems(
     items: List<MediaItem>, selected: String?, favorites: Set<String>, favoriteKey: (MediaItem) -> String,
     compact: Boolean, listState: androidx.compose.foundation.lazy.LazyListState,
     contentFocus: FocusRequester, categoryFocus: FocusRequester?,
+    onPreview: ((MediaItem) -> Unit)? = null,
     onClick: (MediaItem) -> Unit
 ) {
     if (items.isEmpty()) {
@@ -510,9 +524,11 @@ private fun CatalogueItems(
         itemsIndexed(items, key = { _, item -> itemKey(item) }) { i, item ->
             var focused by remember { mutableStateOf(false) }
             val active = selected == itemKey(item)
-            Card(onClick = { onClick(item) }, modifier = Modifier.fillMaxWidth()
+            Card(modifier = Modifier.fillMaxWidth()
                     .focusProperties { if (categoryFocus != null) left = categoryFocus }
-                    .onFocusChanged { focused = it.isFocused },
+                    .onFocusChanged { focused = it.isFocused }
+                    .combinedClickable(onClick = { onClick(item) },
+                        onLongClick = if (item.kind == MediaKind.LIVE && onPreview != null) ({ onPreview(item) }) else null),
                 shape = RoundedCornerShape(10.dp), border = BorderStroke(if (focused) 2.dp else 1.dp,
                     wajedDepthRim(focused, active)),
                 colors = CardDefaults.cardColors(containerColor = Color.Transparent)) {
@@ -556,7 +572,7 @@ private fun CatalogDetails(
             when {
                 item == null -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     WajedRaisedIcon(Icons.Rounded.LiveTv, 49.dp, false)
-                    Text("اختر قناة للمعاينة", color = WajedInk.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    Text("اختر قناة للتشغيل", color = WajedInk.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                 }
                 live && item.streamUrl.isNotBlank() -> {
                     StreamPreview(item, muted, slot, onOpen)
@@ -567,8 +583,7 @@ private fun CatalogDetails(
                         .clickable(onClickLabel = "ملء الشاشة", onClick = onOpen)
                         .then(if (previewFocused) Modifier.border(2.dp, Color.White, RoundedCornerShape(6.dp)) else Modifier),
                         contentAlignment = Alignment.BottomEnd) {
-                        if (previewFocused) Icon(Icons.Rounded.Fullscreen, null, tint = Color.White,
-                            modifier = Modifier.padding(8.dp).size(28.dp))
+
                     }
                 }
                 item.posterUrl.isNotBlank() || item.logoUrl.isNotBlank() ->
@@ -578,7 +593,7 @@ private fun CatalogDetails(
             }
         }
         if (item == null && previewHeight != null) {
-            Text("اضغط OK للمعاينة، ثم مرة أخرى لملء الشاشة", color = BrowserMuted,
+            Text("OK للتشغيل · ضغط مطوّل للمعاينة", color = BrowserMuted,
                 fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(8.dp))
         }
         if (item != null) {
@@ -590,12 +605,12 @@ private fun CatalogDetails(
                 if (program != null) Text(program.title, color = BrowserAccent, fontSize = 12.sp, lineHeight = 16.sp)
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Button(onClick = onOpen, modifier = Modifier.weight(1f).heightIn(min = 37.dp),
+                if (!live) Button(onClick = onOpen, modifier = Modifier.weight(1f).heightIn(min = 37.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = BrowserOrange, contentColor = Color.Black),
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 5.dp), shape = RoundedCornerShape(8.dp)) {
-                    Icon(if (live) Icons.Rounded.Fullscreen else Icons.Rounded.PlayArrow, null, modifier = Modifier.size(17.dp))
+                    Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(if (live) "ملء الشاشة" else if (item.kind == MediaKind.SERIES) "الحلقات" else "تشغيل", fontSize = 12.sp, maxLines = 1)
+                    Text(if (item.kind == MediaKind.SERIES) "الحلقات" else "تشغيل", fontSize = 12.sp, maxLines = 1)
                 }
                 CatalogIcon(if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                     if (favorite) "إزالة من المفضلة" else "إضافة إلى المفضلة", onFavorite)
@@ -817,7 +832,7 @@ private fun WajedVodBrowser(
                                 state = categoryState, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 items(categories, key = { it.key }) { category ->
                                     CategoryLine(category, category.key == chosenCategory, compact,
-                                        Modifier.focusProperties { if (filtered.isNotEmpty()) right = contentFocus }) {
+                                        Modifier.focusProperties { if (filtered.isNotEmpty()) right = contentFocus }, showArtwork = false) {
                                         chosenCategory = category.key
                                         returnToPosters = false
                                     }
@@ -828,12 +843,12 @@ private fun WajedVodBrowser(
                     }
                 } else {
                     CategoryPickerButton(categories.firstOrNull { it.key == chosenCategory },
-                        Modifier.focusRequester(categoryFocus)) { categoryPickerOpen = true }
+                        Modifier.focusRequester(categoryFocus), showArtwork = false) { categoryPickerOpen = true }
                     catalogue(Modifier.fillMaxWidth().weight(1f))
                 }
             }
         }
-        if (categoryPickerOpen) CategoryChooser(categories, chosenCategory,
+        if (categoryPickerOpen) CategoryChooser(categories, chosenCategory, showArtwork = false,
             onDismiss = { categoryPickerOpen = false },
             onSelect = { category ->
                 categoryPickerOpen = false

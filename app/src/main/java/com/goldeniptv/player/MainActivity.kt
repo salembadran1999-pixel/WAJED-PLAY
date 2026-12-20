@@ -1,6 +1,7 @@
 package com.goldeniptv.player
 
 import android.os.Bundle
+import android.media.AudioManager
 import androidx.core.content.ContextCompat
 import androidx.activity.result.contract.ActivityResultContracts
 import android.util.Log
@@ -12,6 +13,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import androidx.media3.cast.Cast
 import androidx.media3.cast.CastParams
 import androidx.media3.common.util.UnstableApi
@@ -39,9 +44,6 @@ class MainActivity : ComponentActivity() {
             )
         }
 
-        // If this installation already has an activated GOLDEN profile, retry
-        // device registration on app start. The registrar never logs the token.
-        GoldenDeviceRegistrar.registerForActiveProfile(this)
     }
 
     private val viewModel: GoldenViewModel by viewModels()
@@ -49,6 +51,7 @@ class MainActivity : ComponentActivity() {
     @OptIn(UnstableApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        volumeControlStream = AudioManager.STREAM_MUSIC
 
         // Render the branded first frame before optional Cast/notification setup.
         setContent {
@@ -56,6 +59,8 @@ class MainActivity : ComponentActivity() {
                 GoldenApp(viewModel)
                 LaunchedEffect(Unit) {
                     withFrameNanos { }
+                    // Storage is required; optional Cast/registration must not delay the first screen.
+                    snapshotFlow { viewModel.uiState.value.startupReady }.first { it }
                     withFrameNanos { }
                     runCatching {
                         Cast.getSingletonInstance(applicationContext).initialize(
@@ -66,6 +71,9 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     runCatching { initializeGoldenNotifications() }
+                    withContext(Dispatchers.IO) {
+                        runCatching { GoldenDeviceRegistrar.registerForActiveProfile(applicationContext) }
+                    }
                 }
             }
         }

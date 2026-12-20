@@ -51,6 +51,7 @@ internal object CatalogArtworkPolicy {
         "fi" to "finland|فنلندا",
         "gr" to "greece|اليونان",
         "pl" to "poland|بولندا",
+        "hu" to "hungary|hungarian|magyar|magyarorszag|المجر|مجر|مجري|المجريه|هنغاريا|هنغاري|هنجاريا",
         "ro" to "romania|رومانيا",
         "ua" to "ukraine|اوكرانيا",
         "ru" to "russia|روسيا|روسي",
@@ -58,6 +59,7 @@ internal object CatalogArtworkPolicy {
         "ca" to "canada|كندا",
         "mx" to "mexico|المكسيك",
         "br" to "brazil|brasil|البرازيل",
+        "co" to "colombia|colombian|كولومبيا|كلومبيا|كولومبي|كلومبي|الكولومبيه",
         "ar" to "argentina|الارجنتين",
         "in" to "india|الهند|هندي",
         "pk" to "pakistan|باكستان",
@@ -115,7 +117,7 @@ internal object CatalogArtworkPolicy {
         ROYA, ALFAJER, ALMAJD, ZINA, ONC, BABYTV, FORJA, POWER_CINEMA, ALRABIAA,
         SPOTIFY, ANGHAMI, TOD, SOLO_SPORT, SHAARAWY,
         ALJAZEERA, ALARABIYA, ALHADATH, SKY_NEWS, BBC, CNN, ALQAHERA,
-        ALMASHHAD, RT_ARABIC, FRANCE24, ASHARQ, DW, ALGHAD, ALEKHBARIYA, EXTRA_NEWS
+        ALMASHHAD, RT_ARABIC, FRANCE24, ASHARQ, DW, ALGHAD, ALEKHBARIYA, EXTRA_NEWS, AMOS
     }
 
     // Match whole normalized names, never substrings like ART in CARTOON.
@@ -167,7 +169,8 @@ internal object CatalogArtworkPolicy {
         PackageBrand.DW to "dw|deutsche welle|دويتشه فيله",
         PackageBrand.ALGHAD to "alghad|al ghad|الغد",
         PackageBrand.ALEKHBARIYA to "alekhbariya|al ekhbariya|الاخباريه السعوديه",
-        PackageBrand.EXTRA_NEWS to "extra news|extranews|اكسترا نيوز"
+        PackageBrand.EXTRA_NEWS to "extra news|extranews|اكسترا نيوز",
+        PackageBrand.AMOS to "amos|amos satellite|اموس|عاموس"
     ).mapValues { (_, names) -> names.split('|').map(::normalize) }
 
     fun packageBrand(label: String): PackageBrand? {
@@ -197,7 +200,53 @@ internal object CatalogArtworkPolicy {
 
     /** Own channel brand wins; otherwise use its provider category's recognized brand. */
     fun channelBrand(title: String, category: String): PackageBrand? =
-        packageBrand(title) ?: packageBrand(category)
+        packageBrand(splitChannelNumber(title)) ?: packageBrand(category)
+
+    // Split common joined IPTV names (MBC1, SSC2, beINSPORTS3) without
+    // splitting arbitrary channel names. Provider titles are never rewritten.
+    private val joinedChannelNumber = Regex(
+        "(?i)\\b(mbc|ssc|osn|bein(?:sports?|max)?|alkass|rotana|art|tod)([0-9]+)\\b"
+    )
+    private fun splitChannelNumber(title: String): String = joinedChannelNumber.replace(title) {
+        it.groupValues[1] + " " + it.groupValues[2]
+    }
+    private val leadingChannelTag = Regex("^\\s*(?:\\[[^]]+]|\\([^)]*\\)|[A-Za-z]{2,3}\\s*[:|])\\s*")
+    private val channelQuality = quality + setOf("raw", "hdr", "1080p", "720p", "2160p", "50fps", "60fps")
+
+    /**
+     * Individual offline badge label: MBC1 -> 1, MBC MASR 2 -> MASR 2,
+     * beIN SPORTS MAX 1 -> MAX 1. Inherited package branding never replaces
+     * the channel's own name. A null label means a channel is the brand itself.
+     */
+    fun channelBadgeLabel(title: String, brand: PackageBrand?): String? {
+        var cleaned = title.trim()
+        repeat(3) { cleaned = leadingChannelTag.replaceFirst(cleaned, "") }
+        cleaned = normalize(splitChannelNumber(cleaned)).split(' ').filter { it.isNotEmpty() && it !in channelQuality }.joinToString(" ")
+        if (cleaned.isEmpty()) return null
+        if (brand != null) {
+            val names = when (brand) {
+                PackageBrand.BEIN_SPORTS, PackageBrand.BEIN_ENTERTAINMENT -> listOf(
+                    "bein sports", "bein sport", "beinsports", "beinsport", "bein entertainment",
+                    "beinentertainment", "bein", "be in", "بي ان سبورتس", "بي ان سبورت", "بي ان"
+                ).map(::normalize)
+                else -> brandAliases[brand].orEmpty()
+            }
+            // Numbered names such as MBC1 must retain their number.
+            val prefix = names.filter { name ->
+                cleaned == name || cleaned.startsWith("$name ")
+            }.maxByOrNull { it.length }
+            if (prefix != null) cleaned = cleaned.removePrefix(prefix).trim()
+        }
+        if (cleaned.isEmpty()) return null
+        val label = cleaned.uppercase(Locale.ROOT)
+        // Prefer a short recognizable name and preserve the final channel number.
+        if (label.length <= 13) return label
+        val words = label.split(' ')
+        val last = words.last()
+        return if (words.size > 1 && last.all { it.isDigit() } && last.length <= 4) {
+            words.dropLast(1).joinToString(" ").take(12 - last.length).trimEnd() + " " + last
+        } else label.take(13).trimEnd()
+    }
 
     enum class CategoryKind { ALL, FAVORITE, RECENT, SPORT, NEWS, QURAN, KIDS, MOVIE, SERIES, MUSIC, DOCUMENTARY, EDUCATION, ISLAMIC, CHRISTIAN, GENERAL }
     fun categoryKind(label: String): CategoryKind {

@@ -108,4 +108,39 @@ class CatalogArtworkPolicyTest {
         assertEquals(CatalogArtworkPolicy.CategoryKind.KIDS,
             CatalogArtworkPolicy.categoryKind("[VOD] BOX OFFICE KIDS"))
     }
+    @Test fun hungaryColombiaAndAmosArtwork() {
+        for (label in listOf("Hungary", "Hungarian TV", "[HU] HD", "HU: channels", "المجر", "هنغاريا")) {
+            assertEquals(label, "hu", CatalogArtworkPolicy.countryCode(label))
+        }
+        for (label in listOf("Colombia", "Colombian TV", "[CO] HD", "CO: channels", "كولومبيا", "كلومبيا")) {
+            assertEquals(label, "co", CatalogArtworkPolicy.countryCode(label))
+        }
+        for (label in listOf("AMOS", "AMOS 4°W", "أموس", "[SAT] AMOS 4W")) {
+            assertEquals(label, CatalogArtworkPolicy.PackageBrand.AMOS, CatalogArtworkPolicy.packageBrand(label))
+        }
+        assertEquals(CatalogArtworkPolicy.PackageBrand.AMOS,
+            CatalogArtworkPolicy.channelBrand("Channel 1", "AMOS 4W"))
+        assertNull(CatalogArtworkPolicy.countryCode("Hungary / Colombia"))
+        assertNull(CatalogArtworkPolicy.packageBrand("FAMOUS TV"))
+    }
+    @Test fun individualChannelBadgeLabels() {
+        val mbc = CatalogArtworkPolicy.PackageBrand.MBC
+        assertEquals(mbc, CatalogArtworkPolicy.channelBrand("AR: MBC1 FHD", "All"))
+        assertEquals(CatalogArtworkPolicy.PackageBrand.BEIN_SPORTS,
+            CatalogArtworkPolicy.channelBrand("beINSPORTS3 HD", "All"))
+        assertEquals("1", CatalogArtworkPolicy.channelBadgeLabel("AR: MBC1 FHD", mbc))
+        assertEquals("2", CatalogArtworkPolicy.channelBadgeLabel("MBC 2 HD", mbc))
+        assertEquals("MASR 2", CatalogArtworkPolicy.channelBadgeLabel("MBC MASR 2 4K", mbc))
+        assertEquals("مصر", CatalogArtworkPolicy.channelBadgeLabel("MBC مصر HD", mbc))
+        assertEquals("ACTION", CatalogArtworkPolicy.channelBadgeLabel("MBC Action", mbc))
+        assertNull(CatalogArtworkPolicy.channelBadgeLabel("MBC HD", mbc))
+        assertEquals("MAX 1", CatalogArtworkPolicy.channelBadgeLabel("beIN SPORTS MAX 1 HD",
+            CatalogArtworkPolicy.PackageBrand.BEIN_SPORTS))
+        assertEquals("CINEMA 2", CatalogArtworkPolicy.channelBadgeLabel("ROTANA CINEMA 2",
+            CatalogArtworkPolicy.PackageBrand.ROTANA))
+        assertEquals("CHANNEL 7", CatalogArtworkPolicy.channelBadgeLabel("Channel 7 HD", mbc))
+        assertEquals("FAIRUZ", CatalogArtworkPolicy.channelBadgeLabel("AR: ANGHAMI FAIRUZ 4K",
+            CatalogArtworkPolicy.PackageBrand.ANGHAMI))
+        assertEquals("CINEMA", CatalogArtworkPolicy.channelBadgeLabel("Cinema HD", null))
+    }
 }

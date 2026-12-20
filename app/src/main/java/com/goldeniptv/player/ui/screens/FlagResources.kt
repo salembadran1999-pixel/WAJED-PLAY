@@ -39,6 +39,7 @@ internal fun flagResource(code: String?): Int? = when (code) {
     "dk" -> R.drawable.wajed_flag_dk
     "fi" -> R.drawable.wajed_flag_fi
     "gr" -> R.drawable.wajed_flag_gr
+    "hu" -> R.drawable.wajed_flag_hu
     "pl" -> R.drawable.wajed_flag_pl
     "ro" -> R.drawable.wajed_flag_ro
     "ua" -> R.drawable.wajed_flag_ua
@@ -46,6 +47,7 @@ internal fun flagResource(code: String?): Int? = when (code) {
     "us" -> R.drawable.wajed_flag_us
     "ca" -> R.drawable.wajed_flag_ca
     "mx" -> R.drawable.wajed_flag_mx
+    "co" -> R.drawable.wajed_flag_co
     "br" -> R.drawable.wajed_flag_br
     "ar" -> R.drawable.wajed_flag_ar
     "in" -> R.drawable.wajed_flag_in

@@ -1,0 +1,13 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="152dp" android:height="88dp"
+    android:viewportWidth="152" android:viewportHeight="88">
+    <!-- Original WAJED satellite-category illustration, not the AMOS operator logo. -->
+    <path android:fillColor="#19283E" android:pathData="M8,0 L144,0 Q152,0 152,8 L152,80 Q152,88 144,88 L8,88 Q0,88 0,80 L0,8 Q0,0 8,0Z"/>
+    <path android:strokeColor="#4CB9D5" android:strokeWidth="2.5" android:fillColor="#274862" android:pathData="M17,22 L50,22 L50,43 L17,43Z M102,22 L135,22 L135,43 L102,43Z"/>
+    <path android:strokeColor="#6CD2EC" android:strokeWidth="1" android:pathData="M28,22 L28,43 M39,22 L39,43 M17,32.5 L50,32.5 M113,22 L113,43 M124,22 L124,43 M102,32.5 L135,32.5"/>
+    <path android:strokeColor="#CDD9E9" android:strokeWidth="5" android:pathData="M50,32 L64,32 M88,32 L102,32"/>
+    <path android:fillColor="#E4EDF6" android:pathData="M64,19 L88,19 L93,25 L93,42 L88,48 L64,48 L59,42 L59,25Z"/>
+    <path android:fillColor="#93AABE" android:pathData="M67,25 L85,25 L85,42 L67,42Z"/>
+    <path android:strokeColor="#E7B762" android:strokeWidth="3" android:fillColor="#E7B762" android:pathData="M76,48 L76,54 M64,54 Q76,64 88,54 Q76,76 64,54Z"/>
+    <path android:strokeColor="#4CB9D5" android:strokeWidth="2.5" android:strokeLineCap="round" android:pathData="M60,68 Q76,79 92,68 M50,74 Q76,89 102,74"/>
+</vector>

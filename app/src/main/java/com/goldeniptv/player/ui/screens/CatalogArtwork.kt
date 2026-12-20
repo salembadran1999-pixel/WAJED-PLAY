@@ -3,6 +3,8 @@ package com.goldeniptv.player.ui.screens
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -33,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -67,6 +70,7 @@ internal fun ChannelLogo(item: MediaItem, modifier: Modifier = Modifier) {
                 CategoryKind.ALL, CategoryKind.FAVORITE, CategoryKind.RECENT
             )
     }
+    val badgeLabel = remember(item.title, brand) { CatalogArtworkPolicy.channelBadgeLabel(item.title, brand) }
     val letters = remember(item.title) { CatalogArtworkPolicy.logoLetters(item.title) }
     val color = remember(item.title) { logoColors[CatalogArtworkPolicy.logoColorIndex(item.title, logoColors.size)] }
     var attempt by remember(candidates) { mutableIntStateOf(0) }
@@ -76,10 +80,15 @@ internal fun ChannelLogo(item: MediaItem, modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center) {
         if (!loaded) {
             when {
+                badgeLabel != null && (brand != null || categoryHasArt) ->
+                    IndividualChannelBadge(brand, item.category, badgeLabel, Modifier.fillMaxSize())
                 brand != null -> PackageLogo(brand, Modifier.fillMaxSize())
                 categoryHasArt -> CategoryArtwork(item.category, Modifier.fillMaxSize(), Color.White)
-                else -> Text(letters, color = Color.White, fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp, maxLines = 1)
+                else -> Text(badgeLabel ?: letters, modifier = Modifier.padding(horizontal = 2.dp),
+                    color = Color.White, fontWeight = FontWeight.Bold,
+                    fontSize = if ((badgeLabel ?: letters).length <= 4) 12.sp else 9.sp,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
         if (url != null) {
@@ -99,6 +108,26 @@ internal fun ChannelLogo(item: MediaItem, modifier: Modifier = Modifier) {
                 )
             }
         }
+    }
+}
+
+/** Reuse bundled package artwork and add the individual channel label offline. */
+@Composable
+private fun IndividualChannelBadge(
+    brand: PackageBrand?, category: String, label: String, modifier: Modifier = Modifier
+) {
+    Column(modifier.clip(RoundedCornerShape(5.dp)).background(Color(0xFF202A40)),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            if (brand != null) PackageLogo(brand, Modifier.fillMaxSize())
+            else CategoryArtwork(category, Modifier.fillMaxSize(), Color.White)
+        }
+        Text(label, modifier = Modifier.fillMaxWidth().background(Color(0xFF111827))
+            .padding(horizontal = 1.dp),
+            color = Color.White, fontWeight = FontWeight.Bold,
+            fontSize = if (label.length <= 5) 9.sp else 7.sp,
+            lineHeight = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
@@ -126,6 +155,7 @@ private fun brandResource(brand: PackageBrand): Int? = when (brand) {
     PackageBrand.ALARABIYA -> R.drawable.wajed_package_alarabiya
     PackageBrand.ALHADATH -> R.drawable.wajed_package_alhadath
     PackageBrand.SHAARAWY -> R.drawable.wajed_package_shaarawy
+    PackageBrand.AMOS -> R.drawable.wajed_package_amos
     else -> null
 }
 

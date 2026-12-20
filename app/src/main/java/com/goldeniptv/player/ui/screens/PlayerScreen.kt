@@ -20,6 +20,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -73,12 +75,14 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -131,6 +135,10 @@ fun PlayerScreen(
     val context = LocalContext.current
     val activity = context.findActivity()
     val view = LocalView.current
+    val tv = WajedRemoteMode()
+    val transportFocus = remember { FocusRequester() }
+    var nativePlayerView by remember { mutableStateOf<PlayerView?>(null) }
+    var remoteActivity by remember { mutableStateOf(0L) }
     val preferences = remember(context) { PlayerPreferences.read(context) }
     val liveHandoff = LocalLivePlayerHandoff.current
     val isLive = item.kind == MediaKind.LIVE
@@ -155,11 +163,23 @@ fun PlayerScreen(
     var controlsVisible by remember(player) { mutableStateOf(!reuseWarm) }
     var controlsLocked by remember { mutableStateOf(false) }
     var isPlaying by remember(player) { mutableStateOf(player.isPlaying) }
+    var wantsPlayback by remember(player) { mutableStateOf(player.playWhenReady) }
     var isBuffering by remember(player) {
         mutableStateOf(player.playbackState == Player.STATE_BUFFERING || player.playbackState == Player.STATE_IDLE)
     }
-    var positionMs by remember { mutableStateOf(0L) }
-    var durationMs by remember { mutableStateOf(0L) }
+    var positionMs by remember(player) { mutableStateOf(0L) }
+    var durationMs by remember(player) { mutableStateOf(0L) }
+    var scrubPosition by remember(player) { mutableStateOf<Long?>(null) }
+    val latestNextEpisode by rememberUpdatedState(nextEpisode)
+    val latestOnProgress by rememberUpdatedState(onProgress)
+    val latestOnCompleted by rememberUpdatedState(onCompleted)
+    fun togglePlayback() {
+        if (player.playWhenReady) player.pause() else player.play()
+    }
+    fun seekBy(delta: Long) {
+        if (!player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) return
+        player.seekTo(PlaybackSeekPolicy.relative(player.currentPosition, delta, player.duration))
+    }
     var showResumePrompt by remember(item.sourceKey, item.id, item.streamUrl) {
         mutableStateOf(resumePositionMs > 5_000L)
     }
@@ -356,7 +376,7 @@ fun PlayerScreen(
         }
     }
 
-    DisposableEffect(player, item.id, nextEpisode?.id) {
+    DisposableEffect(player, item.id) {
         val formats = LiveFormatRetry(item)
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
@@ -369,6 +389,7 @@ fun PlayerScreen(
             }
             override fun onTracksChanged(tracks: Tracks) { audioWarning = currentAudioWarning(player) }
             override fun onVolumeChanged(volume: Float) { muted = volume <= 0.001f }
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { wantsPlayback = playWhenReady }
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
                 if (!playing) controlsVisible = true
@@ -383,11 +404,11 @@ fun PlayerScreen(
                 }
                 if (playbackState == Player.STATE_ENDED) {
                     playbackCompleted = true
-                    onCompleted(item)
+                    latestOnCompleted(item)
                 }
                 if (
                     playbackState == Player.STATE_ENDED &&
-                    nextEpisode != null &&
+                    latestNextEpisode != null &&
                     !autoPlayCancelled &&
                     !showNextEpisodePrompt
                 ) {
@@ -402,7 +423,7 @@ fun PlayerScreen(
             val duration = runCatching { player.duration }.getOrDefault(0L)
             val position = runCatching { player.currentPosition }.getOrDefault(0L)
             if (duration > 0L && !playbackCompleted && !showResumePrompt && player.playbackState != Player.STATE_ENDED) {
-                runCatching { onProgress(position, duration) }
+                runCatching { latestOnProgress(position, duration) }
             }
             runCatching { player.removeListener(listener) }
             runCatching { playback.release() }
@@ -411,9 +432,9 @@ fun PlayerScreen(
 
     LaunchedEffect(player, item.streamUrl, controlsVisible) {
         // No rapid Compose timeline updates while the user is watching without controls.
-        if (!controlsVisible) return@LaunchedEffect
+        if (!controlsVisible) { scrubPosition = null; return@LaunchedEffect }
         while (isActive) {
-            positionMs = player.currentPosition.coerceAtLeast(0L)
+            if (scrubPosition == null) positionMs = player.currentPosition.coerceAtLeast(0L)
             durationMs = player.duration.takeIf { it > 0L } ?: 0L
             delay(if (isLive) 1_000L else 500L)
         }
@@ -423,7 +444,7 @@ fun PlayerScreen(
         while (isActive) {
             delay(if (isLive) 30_000L else 5_000L)
             if (!playbackCompleted && !showResumePrompt && player.playbackState != Player.STATE_ENDED &&
-                player.isPlaying && player.duration > 0L) onProgress(player.currentPosition, player.duration)
+                player.isPlaying && player.duration > 0L) latestOnProgress(player.currentPosition, player.duration)
         }
     }
 
@@ -442,9 +463,14 @@ fun PlayerScreen(
         }
     }
 
-    LaunchedEffect(controlsVisible, isPlaying, controlsLocked) {
-        if (controlsVisible && isPlaying && !controlsLocked) {
-            delay(5_500L)
+    LaunchedEffect(tv, controlsVisible, controlsLocked, showResumePrompt, showNextEpisodePrompt, playbackError) {
+        if (tv && !controlsLocked && !showResumePrompt && !showNextEpisodePrompt && !playbackError) {
+            if (controlsVisible) runCatching { transportFocus.requestFocus() } else nativePlayerView?.requestFocus()
+        }
+    }
+    LaunchedEffect(controlsVisible, isPlaying, controlsLocked, scrubPosition != null, resizeMenuExpanded, remoteActivity) {
+        if (controlsVisible && isPlaying && !controlsLocked && scrubPosition == null && !resizeMenuExpanded) {
+            delay(if (tv) 8_000L else 5_500L)
             controlsVisible = false
         }
     }
@@ -462,7 +488,8 @@ fun PlayerScreen(
                         setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
                         isFocusable = true
                         isFocusableInTouchMode = true
-                        requestFocus()
+                        nativePlayerView = this
+                        if (!tv || !controlsVisible) requestFocus()
                     }
                 },
                 update = { playerView ->
@@ -498,11 +525,11 @@ fun PlayerScreen(
                             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
                             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
                                 if (event.repeatCount > 0) return@setOnKeyListener true
-                                if (isLive && keyCode != KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
+                                if ((isLive || tv) && keyCode != KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
                                     // OK in live fullscreen only reveals controls; don't pause the stream.
                                     controlsVisible = true
                                 } else {
-                                    if (player.isPlaying) player.pause() else player.play()
+                                    togglePlayback()
                                     controlsVisible = true
                                 }
                                 true
@@ -510,13 +537,12 @@ fun PlayerScreen(
                             KeyEvent.KEYCODE_MEDIA_PLAY -> { player.play(); controlsVisible = true; true }
                             KeyEvent.KEYCODE_MEDIA_PAUSE -> { player.pause(); controlsVisible = true; true }
                             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> {
-                                player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L))
+                                seekBy(-10_000L)
                                 controlsVisible = true
                                 true
                             }
                             KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
-                                val end = player.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
-                                player.seekTo((player.currentPosition + 10_000L).coerceAtMost(end))
+                                seekBy(10_000L)
                                 controlsVisible = true
                                 true
                             }
@@ -545,7 +571,10 @@ fun PlayerScreen(
             }
 
             if (controlsVisible && !controlsLocked) {
-                Column(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize().onPreviewKeyEvent {
+                    if (tv) remoteActivity++
+                    false
+                }) {
                     Row(
                         modifier = Modifier.fillMaxWidth()
                             .background(Brush.verticalGradient(listOf(Color(0xEA080B15), Color.Transparent)))
@@ -588,26 +617,28 @@ fun PlayerScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(
-                            onClick = { player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L)) },
+                            onClick = { seekBy(-10_000L) },
+                            enabled = player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM),
                             modifier = Modifier.size(58.dp).transportSurface()
                         ) {
                             Icon(Icons.Rounded.FastRewind, contentDescription = stringResource(R.string.rewind_10), tint = Color.White, modifier = Modifier.size(30.dp))
                         }
                         Spacer(Modifier.width(34.dp))
                         IconButton(
-                            onClick = { if (player.isPlaying) player.pause() else player.play() },
-                            modifier = Modifier.size(76.dp).transportSurface(primary = true)
+                            onClick = { togglePlayback() },
+                            modifier = Modifier.size(76.dp).focusRequester(transportFocus).transportSurface(primary = true)
                         ) {
                             Icon(
-                                if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                contentDescription = stringResource(if (isPlaying) R.string.pause else R.string.play),
+                                if (wantsPlayback) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = stringResource(if (wantsPlayback) R.string.pause else R.string.play),
                                 tint = WajedInk.onAccent,
                                 modifier = Modifier.size(42.dp)
                             )
                         }
                         Spacer(Modifier.width(34.dp))
                         IconButton(
-                            onClick = { player.seekTo((player.currentPosition + 10_000L).coerceAtMost(durationMs.takeIf { it > 0L } ?: Long.MAX_VALUE)) },
+                            onClick = { seekBy(10_000L) },
+                            enabled = player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM),
                             modifier = Modifier.size(58.dp).transportSurface()
                         ) {
                             Icon(Icons.Rounded.FastForward, contentDescription = stringResource(R.string.forward_10), tint = Color.White, modifier = Modifier.size(30.dp))
@@ -620,18 +651,26 @@ fun PlayerScreen(
                             .padding(horizontal = 18.dp, vertical = 8.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(formatTime(positionMs), color = Color.White, fontSize = 10.sp)
+                            Text(formatTime(scrubPosition ?: positionMs), color = Color.White, fontSize = 10.sp)
                             Slider(
-                                value = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f,
+                                value = if (durationMs > 0L) ((scrubPosition ?: positionMs).toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f,
                                 onValueChange = { fraction ->
                                     if (durationMs > 0L) {
                                         val target = (durationMs * fraction).toLong()
-                                        positionMs = target
-                                        player.seekTo(target)
+                                        scrubPosition = target
                                     }
                                 },
+                                onValueChangeFinished = {
+                                    scrubPosition?.let { target ->
+                                        if (player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) {
+                                            player.seekTo(target)
+                                            positionMs = target
+                                        }
+                                    }
+                                    scrubPosition = null
+                                },
                                 modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
-                                enabled = durationMs > 0L
+                                enabled = durationMs > 0L && player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
                             )
                             Text(formatTime(durationMs), color = Color.White, fontSize = 10.sp)
                         }

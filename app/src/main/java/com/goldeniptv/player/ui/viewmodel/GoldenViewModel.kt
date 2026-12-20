@@ -96,9 +96,12 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
     private var favoritesJob: Job? = null
     private var episodeJob: Job? = null
     private var guideJob: Job? = null
+    private var loginJob: Job? = null
     private val progressWrites = Mutex()
     private fun resetRequests() {
         deliveryGeneration++
+        loginJob?.cancel()
+        loginJob = null
         directSession = false
         episodeJob?.cancel()
         guideJob?.cancel()
@@ -304,7 +307,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
      * assigned host by excluding the failed database host ID.
      */
     fun connectGolden(username: String, password: String, activationCode: String) {
-        activeGoldenHostId = null
+        if (uiState.value.isLoading || uiState.value.connected) return
         val cleanUsername = username.trim()
         val cleanCode = activationCode.trim().uppercase()
         if (cleanUsername.isBlank() || password.isBlank() || cleanCode.isBlank()) {
@@ -314,13 +317,18 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
 
-        viewModelScope.launch {
-            uiState.value = uiState.value.copy(
+        val profileId = uiState.value.activeProfileId
+        val ticket = ++deliveryGeneration
+        fun valid() = ticket == deliveryGeneration && uiState.value.activeProfileId == profileId
+        loginJob?.cancel()
+        // Publish loading immediately; a second tap or remote poll cannot start another login.
+        uiState.value = uiState.value.copy(
                 isLoading = true,
                 loadingMessage = getApplication<Application>().getString(R.string.golden_loading_validate),
                 error = null,
                 testResult = null
             )
+        loginJob = viewModelScope.launch {
             try {
                 val excludedHostIds = linkedSetOf<Int>()
                 var connectedCredentials: XtreamCredentials? = null
@@ -336,6 +344,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
                 var activeConnections: Int? = null
 
                 while (attempts < 20 && connectedCredentials == null) {
+                    if (!valid()) return@launch
                     attempts += 1
                     uiState.value = uiState.value.copy(
                         loadingMessage = if (excludedHostIds.isEmpty()) {
@@ -408,6 +417,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
                         }
                     }
 
+                    if (!valid()) return@launch
                     val credentials = XtreamCredentials(
                         serverUrl = resolvedHost.second,
                         username = cleanUsername,
@@ -422,6 +432,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
                         val xtreamAccount = repository.testXtream(credentials)
                         var missing = emptyList<MediaKind>()
                         val library = repository.loadXtreamLibraryAfterPanelAuthentication(credentials) { missing = it }
+                        if (!valid()) return@launch
                         val names = missing.joinToString("، ") {
                             when (it) {
                                 MediaKind.LIVE -> "البث المباشر"
@@ -429,19 +440,12 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
                                 else -> "المسلسلات"
                             }
                         }
-                        connectedCredentials = credentials
-                        activeXtreamCredentials = credentials
-                        activeGoldenHostId = resolvedHost.first
-                        activeEpgUrl = credentials.serverUrl.trimEnd('/').toHttpUrlOrNull()?.newBuilder()
-                            ?.addPathSegment("xmltv.php")
-                            ?.addQueryParameter("username", credentials.username)
-                            ?.addQueryParameter("password", credentials.password)?.build()?.toString().orEmpty()
                         val activeProfile = uiState.value.profiles.firstOrNull {
-                            it.id == uiState.value.activeProfileId
+                            it.id == profileId
                         } ?: UserProfile(
-                            id = uiState.value.activeProfileId,
+                            id = profileId,
                             name = "Main Profile",
-                            isDefault = uiState.value.activeProfileId == "default"
+                            isDefault = profileId == "default"
                         )
                         vault.saveProfile(
                             activeProfile.copy(
@@ -450,9 +454,12 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
                                 password = password
                             )
                         )
-                        uiState.value = uiState.value.copy(profiles = vault.readProfiles())
+                        val profiles = vault.readProfiles()
                         vault.setActiveSource("")
-                        uiState.value = uiState.value.copy(
+                        val savedSources = vault.readSources()
+                        val nextState = uiState.value.copy(
+                            profiles = profiles,
+                            remoteSession = false,
                             connected = true,
                             isLoading = false,
                             loadingMessage = null,
@@ -481,12 +488,25 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
                             xtreamStatus = xtreamAccount.status,
                             xtreamCreatedAt = xtreamAccount.createdAt,
                             xtreamIsTrial = xtreamAccount.isTrial,
-                            savedSources = vault.readSources(),
+                            savedSources = savedSources,
                             activeSourceId = "",
                             activeTab = "HOME",
                             error = null
                         )
+                        if (!valid()) return@launch
+                        connectedCredentials = credentials
+                        activeXtreamCredentials = credentials
+                        activeGoldenHostId = resolvedHost.first
+                        activeEpgUrl = credentials.serverUrl.trimEnd('/').toHttpUrlOrNull()?.newBuilder()
+                            ?.addPathSegment("xmltv.php")
+                            ?.addQueryParameter("username", credentials.username)
+                            ?.addQueryParameter("password", credentials.password)?.build()?.toString().orEmpty()
+                        directSession = false
+                        uiState.value = nextState
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
                     } catch (hostError: Exception) {
+                        if (!valid()) return@launch
                         excludedHostIds.add(resolvedHost.first)
                         lastHostError = hostError
                         uiState.value = uiState.value.copy(
@@ -501,12 +521,15 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
                 // Register this installation only after GOLDEN activation and
                 // Xtream sign-in have both succeeded. Registration is best-effort
                 // and must never block or fail the user's media sign-in.
-                GoldenDeviceRegistrar.registerWithActivationCode(getApplication<Application>(), cleanCode)
+                if (valid()) runCatching { GoldenDeviceRegistrar.registerWithActivationCode(getApplication<Application>(), cleanCode) }
 
                 // Keep the resolved Xtream credentials in memory for playback/series.
                 // They are not saved as a reusable host login; each fresh sign-in must
                 // pass the activation-code check again.
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
+                if (!valid()) return@launch
                 uiState.value = uiState.value.copy(
                     isLoading = false,
                     loadingMessage = null,
@@ -769,7 +792,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
                 }.onFailure { error ->
                     val latest = uiState.value
                     // Roll back only if this request is still the latest visible choice.
-                    if ((key in latest.favoriteKeys) == shouldBeFavorite) {
+                    if (latest.activeProfileId == profileId && (key in latest.favoriteKeys) == shouldBeFavorite) {
                         uiState.value = latest.copy(
                             favoriteKeys = if (wasFavorite) latest.favoriteKeys + key else latest.favoriteKeys - key,
                             favoriteItems = if (wasFavorite) {
@@ -825,6 +848,9 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
             name = clean,
             avatarId = avatarId
         )
+        resetRequests()
+        activeXtreamCredentials = null
+        activeEpgUrl = ""
         vault.saveProfile(profile)
         vault.setActiveProfile(profile.id)
         uiState.value = uiState.value.copy(

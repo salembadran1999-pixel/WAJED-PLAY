@@ -131,14 +131,14 @@ internal fun WajedCatalogBrowser(
 
     val favoriteItems = remember(section, savedFavorites) { section?.favorites(savedFavorites).orEmpty() }
     val providerCategories = remember(section, library) { section?.categories ?: CategoryOrdering.build(library) }
-    val categories = remember(providerCategories, favoriteItems.size, tab) {
+    val categories = remember(providerCategories, favoriteItems.size, tab, library.size) {
         buildList {
             add(BrowserCategory(ALL, "الجميع", library.size))
             if (tab != "FAVORITES") add(BrowserCategory(FAV, "المفضلة", favoriteItems.size))
             providerCategories.forEach { add(BrowserCategory(it.key, it.label, it.count)) }
         }
     }
-    val filtered = remember(library, chosenCategory, query, favoriteItems, playbackPreferences.liveSort, tab) {
+    val filtered = remember(section, library, chosenCategory, query, favoriteItems, playbackPreferences.liveSort, tab) {
         val base = when (chosenCategory) {
             ALL -> library
             FAV -> favoriteItems
@@ -620,7 +620,7 @@ private fun WajedVodBrowser(
     val favoriteItems = remember(section, savedFavorites) { section.favorites(savedFavorites) }
     // Resume movies from the current visible catalogue, not an old stream URL.
     // Series history contains playable episode entries rather than parent IDs.
-    val watched = remember(library, history, movies) {
+    val watched = remember(section, library, history, movies) {
         history.asSequence().sortedByDescending { it.updatedAt }.mapNotNull { entry ->
             val item = entry.item
             if (movies) {
@@ -636,7 +636,7 @@ private fun WajedVodBrowser(
     }
     val watchedByKey = remember(watched) { watched.associateBy { itemKey(it.item) } }
     val providerCategories = section.categories
-    val categories = remember(section, favoriteItems.size, watched.size, movies, latest) {
+    val categories = remember(section, favoriteItems.size, watched.size, movies, latest, library.size) {
         buildList {
             if (!latest) add(BrowserCategory(WATCHED, if (movies) "استئناف المشاهدة" else "شوهدت مؤخرًا", watched.size))
             add(BrowserCategory(ALL, "الجميع", library.size))
@@ -644,7 +644,7 @@ private fun WajedVodBrowser(
             providerCategories.forEach { add(BrowserCategory(it.key, it.label, it.count)) }
         }
     }
-    val filtered = remember(library, favoriteItems, watched, chosenCategory, query, sort) {
+    val filtered = remember(section, library, favoriteItems, watched, chosenCategory, query, sort) {
         val base = when (chosenCategory) {
             WATCHED -> watched.map { it.item }
             ALL -> library

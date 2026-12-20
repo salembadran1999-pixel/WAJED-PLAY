@@ -375,11 +375,18 @@ private fun ReferenceFooter(modifier: Modifier) {
 @Composable
 private fun ReferenceSearch(items: List<MediaItem>, onDismiss: () -> Unit, onSelect: (MediaItem) -> Unit) {
     var query by remember { mutableStateOf("") }
-    val found = remember(items, query) {
-        if (query.isBlank()) emptyList() else items.asSequence()
-            .filter { it.title.contains(query.trim(), true) || it.category.contains(query.trim(), true) }
-            .take(100).toList()
+    val term = query.trim()
+    // Reset results for each query; old background searches cannot publish into a newer query.
+    var result by remember(items, term) { mutableStateOf<List<MediaItem>?>(null) }
+    LaunchedEffect(items, term) {
+        if (term.isBlank()) { result = emptyList(); return@LaunchedEffect }
+        result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            items.asSequence()
+                .filter { it.title.contains(term, true) || it.category.contains(term, true) }
+                .take(100).toList()
+        }
     }
+    val found = result.orEmpty()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("البحث") },
@@ -388,7 +395,8 @@ private fun ReferenceSearch(items: List<MediaItem>, onDismiss: () -> Unit, onSel
                 OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(),
                     label = { Text("ابحث عن قناة أو فيلم أو مسلسل") }, singleLine = true,
                     leadingIcon = { Icon(Icons.Rounded.Search, null) })
-                if (query.isNotBlank() && found.isEmpty()) Text("لا توجد نتائج")
+                if (term.isNotBlank() && result == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (term.isNotBlank() && result?.isEmpty() == true) Text("لا توجد نتائج")
                 if (found.isNotEmpty()) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 245.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     items(found, key = { "${it.sourceKey}:${it.kind}:${it.id}" }) { item ->
                         Card(onClick = { onSelect(item) }, modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = HomePanel)) {

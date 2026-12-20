@@ -167,7 +167,7 @@ fun GoldenApp(viewModel: GoldenViewModel) {
     Box(Modifier.fillMaxSize().background(wajedStageBrush())
         .then(if (playing || immersive) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing))) {
     when {
-        (!state.startupReady || (startupLoading && !manualLogin)) -> WajedStartupScreen(
+        (!state.startupReady || (startupLoading && picking)) -> WajedStartupScreen(
             message = if (!state.startupReady) "جارٍ تجهيز التطبيق" else state.loadingMessage
         )
         state.selectedItem != null -> {
@@ -196,19 +196,21 @@ fun GoldenApp(viewModel: GoldenViewModel) {
             val nextEpisode = state.episodes.getOrNull(currentEpisodeIndex + 1)
                 ?.takeIf { currentEpisodeIndex >= 0 }
 
-            PlayerScreen(
-                item = playingItem,
-                resumePositionMs = state.resumePositionMs,
-                reportingHostId = viewModel.playbackReportHostId(playingItem),
-                onProgress = { position, duration ->
-                    viewModel.saveProgress(originalItem, position, duration)
-                },
-                onBack = viewModel::closePlayer,
-                onClearProgress = viewModel::clearProgress,
-                onCompleted = viewModel::clearProgress,
-                nextEpisode = nextEpisode,
-                onPlayNext = viewModel::play
-            )
+            key(playingItem.sourceKey, playingItem.id, playingItem.streamUrl) {
+                PlayerScreen(
+                    item = playingItem,
+                    resumePositionMs = state.resumePositionMs,
+                    reportingHostId = viewModel.playbackReportHostId(playingItem),
+                    onProgress = { position, duration ->
+                        viewModel.saveProgress(originalItem, position, duration)
+                    },
+                    onBack = viewModel::closePlayer,
+                    onClearProgress = viewModel::clearProgress,
+                    onCompleted = viewModel::clearProgress,
+                    nextEpisode = nextEpisode,
+                    onPlayNext = viewModel::play
+                )
+            }
             }
         }
         state.selectedSeries != null -> SeriesScreen(
@@ -345,9 +347,9 @@ fun GoldenApp(viewModel: GoldenViewModel) {
             checkCode = pairingCheck,
             isLoading = state.isLoading,
             error = state.error,
+            loadingMessage = state.loadingMessage,
             onSaved = viewModel::reopenDelivery,
-            onConnectGolden = viewModel::connectGolden,
-            onSource = viewModel::manualSource
+            onConnectGolden = viewModel::connectGolden
         )
     }
 

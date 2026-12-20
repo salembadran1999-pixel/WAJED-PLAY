@@ -14,6 +14,11 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Church
+import androidx.compose.material.icons.rounded.Mosque
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.SportsSoccer
@@ -52,6 +57,16 @@ internal fun ChannelLogo(item: MediaItem, modifier: Modifier = Modifier) {
     val candidates = remember(item.logoUrl, item.posterUrl) {
         CatalogArtworkPolicy.logoCandidates(item.logoUrl, item.posterUrl)
     }
+    val brand = remember(item.title, item.category) {
+        CatalogArtworkPolicy.channelBrand(item.title, item.category)
+    }
+    val categoryHasArt = remember(item.category) {
+        val label = item.category.trim()
+        label.isNotEmpty() && !label.equals("Uncategorized", ignoreCase = true) &&
+            label != "غير مصنف" && CatalogArtworkPolicy.categoryKind(label) !in setOf(
+                CategoryKind.ALL, CategoryKind.FAVORITE, CategoryKind.RECENT
+            )
+    }
     val letters = remember(item.title) { CatalogArtworkPolicy.logoLetters(item.title) }
     val color = remember(item.title) { logoColors[CatalogArtworkPolicy.logoColorIndex(item.title, logoColors.size)] }
     var attempt by remember(candidates) { mutableIntStateOf(0) }
@@ -59,8 +74,14 @@ internal fun ChannelLogo(item: MediaItem, modifier: Modifier = Modifier) {
     val url = candidates.getOrNull(attempt)
     Box(modifier.clip(RoundedCornerShape(7.dp)).background(if (loaded) WajedInk.raised else color),
         contentAlignment = Alignment.Center) {
-        if (!loaded) Text(letters, color = Color.White, fontWeight = FontWeight.Bold,
-            fontSize = 12.sp, maxLines = 1)
+        if (!loaded) {
+            when {
+                brand != null -> PackageLogo(brand, Modifier.fillMaxSize())
+                categoryHasArt -> CategoryArtwork(item.category, Modifier.fillMaxSize(), Color.White)
+                else -> Text(letters, color = Color.White, fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp, maxLines = 1)
+            }
+        }
         if (url != null) {
             key(url) {
                 val current = attempt
@@ -81,7 +102,7 @@ internal fun ChannelLogo(item: MediaItem, modifier: Modifier = Modifier) {
     }
 }
 
-private fun brandResource(brand: PackageBrand): Int = when (brand) {
+private fun brandResource(brand: PackageBrand): Int? = when (brand) {
     PackageBrand.MBC -> R.drawable.wajed_package_mbc
     PackageBrand.OSN -> R.drawable.wajed_package_osn
     PackageBrand.NETFLIX -> R.drawable.wajed_package_netflix
@@ -94,20 +115,80 @@ private fun brandResource(brand: PackageBrand): Int = when (brand) {
     PackageBrand.ABU_DHABI_SPORTS -> R.drawable.wajed_package_abu_dhabi
     PackageBrand.DUBAI_SPORTS -> R.drawable.wajed_package_dubai_sports
     PackageBrand.PRIME_VIDEO -> R.drawable.wajed_package_prime
+    PackageBrand.WWE -> R.drawable.wajed_package_wwe
+    PackageBrand.THMANYAH -> R.drawable.wajed_package_thmanyah
+    PackageBrand.STARZPLAY -> R.drawable.wajed_package_starzplay
+    PackageBrand.ROYA -> R.drawable.wajed_package_roya
+    PackageBrand.SPOTIFY -> R.drawable.wajed_package_spotify
+    PackageBrand.ANGHAMI -> R.drawable.wajed_package_anghami
+    PackageBrand.ALMAJD -> R.drawable.wajed_package_majd
+    PackageBrand.ALJAZEERA -> R.drawable.wajed_package_aljazeera
+    PackageBrand.ALARABIYA -> R.drawable.wajed_package_alarabiya
+    PackageBrand.ALHADATH -> R.drawable.wajed_package_alhadath
+    PackageBrand.SHAARAWY -> R.drawable.wajed_package_shaarawy
+    else -> null
+}
+
+private fun brandText(brand: PackageBrand): String = when (brand) {
+    PackageBrand.SOLO_SPORT -> "SOLO"
+    PackageBrand.SKY_NEWS -> "SKY"
+    PackageBrand.ALQAHERA -> "القاهرة"
+    PackageBrand.ALMASHHAD -> "المشهد"
+    PackageBrand.RT_ARABIC -> "RT"
+    PackageBrand.FRANCE24 -> "FR 24"
+    PackageBrand.ASHARQ -> "الشرق"
+    PackageBrand.ALGHAD -> "الغد"
+    PackageBrand.ALEKHBARIYA -> "الإخبارية"
+    PackageBrand.EXTRA_NEWS -> "EXTRA"
+    PackageBrand.ALFAJER -> "الفجر"
+    PackageBrand.ALRABIAA -> "الرابعة"
+    PackageBrand.POWER_CINEMA -> "POWER"
+    PackageBrand.BABYTV -> "BABY TV"
+    PackageBrand.ALWAN -> "ألوان"
+    PackageBrand.ALKASS -> "الكأس"
+    PackageBrand.FORJA -> "FORJA"
+    else -> brand.name.replace('_', ' ')
+}
+
+/** A true offline image where available; otherwise a custom text badge, not a fake official logo. */
+@Composable
+private fun PackageLogo(brand: PackageBrand, modifier: Modifier = Modifier) {
+    val resource = remember(brand) { brandResource(brand) }
+    val label = remember(brand) { brandText(brand) }
+    val badgeColor = remember(brand) {
+        when (brand) {
+            PackageBrand.TOD -> Color(0xFF161820)
+            PackageBrand.SOLO_SPORT -> Color(0xFF164F3B)
+            PackageBrand.ALKASS -> Color(0xFF76253E)
+            PackageBrand.STC -> Color(0xFF5235A5)
+            PackageBrand.BBC, PackageBrand.CNN, PackageBrand.EXTRA_NEWS -> Color(0xFFA9273C)
+            else -> logoColors[CatalogArtworkPolicy.logoColorIndex(brand.name, logoColors.size)]
+        }
+    }
+    Box(modifier.clip(RoundedCornerShape(5.dp))
+        .background(if (resource != null) Color(0xFFE9EBF2) else badgeColor),
+        contentAlignment = Alignment.Center) {
+        if (resource != null) {
+            Image(painterResource(resource), contentDescription = null,
+                modifier = Modifier.fillMaxSize().padding(1.dp), contentScale = ContentScale.Fit)
+        } else {
+            Text(label, modifier = Modifier.padding(horizontal = 1.dp),
+                color = if (brand == PackageBrand.TOD) Color(0xFFFFD94C) else Color.White,
+                fontSize = if (label.length <= 4) 10.sp else 7.sp,
+                fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+    }
 }
 
 /** Offline brand artwork, then country flags, then existing category icon. */
 @Composable
 internal fun CategoryArtwork(label: String, modifier: Modifier = Modifier, tint: Color = WajedInk.muted) {
-    val brand = remember(label) { CatalogArtworkPolicy.packageBrand(label)?.let(::brandResource) }
+    val brand = remember(label) { CatalogArtworkPolicy.packageBrand(label) }
     val flag = remember(label) { flagResource(CatalogArtworkPolicy.countryCode(label)) }
     val kind = remember(label) { CatalogArtworkPolicy.categoryKind(label) }
     Box(modifier, contentAlignment = Alignment.Center) {
         if (brand != null) {
-            Image(painterResource(brand), contentDescription = null,
-                modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(4.dp))
-                    .background(Color(0xFFE9EBF2)).padding(1.dp),
-                contentScale = ContentScale.Fit)
+            PackageLogo(brand, Modifier.fillMaxSize())
         } else if (flag != null) {
             Image(painterResource(flag), contentDescription = null,
                 modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(3.dp)), contentScale = ContentScale.Fit)
@@ -122,9 +203,40 @@ internal fun CategoryArtwork(label: String, modifier: Modifier = Modifier, tint:
                 CategoryKind.KIDS -> Icons.Rounded.ChildCare
                 CategoryKind.MOVIE -> Icons.Rounded.Movie
                 CategoryKind.SERIES -> Icons.Rounded.Tv
+                CategoryKind.MUSIC -> Icons.Rounded.MusicNote
+                CategoryKind.DOCUMENTARY -> Icons.Rounded.Explore
+                CategoryKind.EDUCATION -> Icons.Rounded.School
+                CategoryKind.ISLAMIC -> Icons.Rounded.Mosque
+                CategoryKind.CHRISTIAN -> Icons.Rounded.Church
                 CategoryKind.GENERAL -> Icons.Rounded.LiveTv
             }
-            Icon(icon, contentDescription = null, modifier = Modifier.size(19.dp), tint = tint)
+            val tileColor = when (kind) {
+                CategoryKind.NEWS -> Color(0xFF992B3B)
+                CategoryKind.QURAN, CategoryKind.ISLAMIC -> Color(0xFF175B43)
+                CategoryKind.CHRISTIAN -> Color(0xFF45567E)
+                CategoryKind.SPORT -> Color(0xFF175B53)
+                CategoryKind.KIDS -> Color(0xFF9D5A1E)
+                CategoryKind.MOVIE, CategoryKind.SERIES -> Color(0xFF613D86)
+                CategoryKind.MUSIC -> Color(0xFF894479)
+                CategoryKind.DOCUMENTARY -> Color(0xFF246C83)
+                CategoryKind.EDUCATION -> Color(0xFF30599D)
+                else -> null
+            }
+            if (tileColor != null) {
+                Box(Modifier.fillMaxSize().clip(RoundedCornerShape(5.dp)).background(tileColor),
+                    contentAlignment = Alignment.Center) {
+                    Icon(icon, contentDescription = null, modifier = Modifier.size(19.dp), tint = Color.White)
+                }
+            } else if (kind == CategoryKind.GENERAL) {
+                Box(Modifier.fillMaxSize().clip(RoundedCornerShape(5.dp))
+                    .background(logoColors[CatalogArtworkPolicy.logoColorIndex(label, logoColors.size)]),
+                    contentAlignment = Alignment.Center) {
+                    Text(CatalogArtworkPolicy.logoLetters(label), color = Color.White,
+                        fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1)
+                }
+            } else {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(19.dp), tint = tint)
+            }
         }
     }
 }

@@ -77,4 +77,35 @@ class CatalogArtworkPolicyTest {
             assertNull(it, CatalogArtworkPolicy.packageBrand(it))
         }
     }
+    @Test fun recognizesExpandedPackagesAndChannelFallbacks() {
+        val b = mapOf(
+            "[SPORT] THAMANYAH" to CatalogArtworkPolicy.PackageBrand.THMANYAH,
+            "[SPORT] SOLO SPORT" to CatalogArtworkPolicy.PackageBrand.SOLO_SPORT,
+            "TOD by beIN SPORTS" to CatalogArtworkPolicy.PackageBrand.TOD,
+            "AR: SPOTIFY Iraq Top4K" to CatalogArtworkPolicy.PackageBrand.SPOTIFY,
+            "AR: ANGHAMI FAIRUZ 4K" to CatalogArtworkPolicy.PackageBrand.ANGHAMI,
+            "AL SHAARAWY" to CatalogArtworkPolicy.PackageBrand.SHAARAWY,
+            "[NEWS] AL JAZEERA NEWS" to CatalogArtworkPolicy.PackageBrand.ALJAZEERA,
+            "Al Arabiya Al Hadath" to CatalogArtworkPolicy.PackageBrand.ALHADATH,
+            "شاشة" to null,
+            "الرياضة العربية" to CatalogArtworkPolicy.PackageBrand.ARABC
+        )
+        b.forEach { (label, brand) -> assertEquals(label, brand, CatalogArtworkPolicy.packageBrand(label)) }
+        assertEquals(CatalogArtworkPolicy.PackageBrand.MBC,
+            CatalogArtworkPolicy.channelBrand("MBC 2", "Egypt"))
+        assertEquals(CatalogArtworkPolicy.PackageBrand.BEIN_SPORTS,
+            CatalogArtworkPolicy.channelBrand("Channel 1 FHD", "[SPORT] BEIN MAX"))
+        assertEquals(CatalogArtworkPolicy.PackageBrand.CNN,
+            CatalogArtworkPolicy.channelBrand("CNN", "Al Jazeera News"))
+        assertNull(CatalogArtworkPolicy.channelBrand("Unknown", "Egypt"))
+        assertNull(CatalogArtworkPolicy.packageBrand("TODAY TV"))
+        assertEquals(CatalogArtworkPolicy.CategoryKind.DOCUMENTARY,
+            CatalogArtworkPolicy.categoryKind("[DOC] DOCUMENTARY"))
+        assertEquals(CatalogArtworkPolicy.CategoryKind.EDUCATION,
+            CatalogArtworkPolicy.categoryKind("[EDU] LEARN CHANNEL"))
+        assertEquals(CatalogArtworkPolicy.CategoryKind.QURAN,
+            CatalogArtworkPolicy.categoryKind("HOLY QURAN"))
+        assertEquals(CatalogArtworkPolicy.CategoryKind.KIDS,
+            CatalogArtworkPolicy.categoryKind("[VOD] BOX OFFICE KIDS"))
+    }
 }

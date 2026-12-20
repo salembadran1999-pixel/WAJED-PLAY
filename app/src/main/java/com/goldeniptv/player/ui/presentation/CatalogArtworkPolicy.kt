@@ -110,7 +110,12 @@ internal object CatalogArtworkPolicy {
 
     enum class PackageBrand {
         MBC, OSN, NETFLIX, SHAHID, BEIN_SPORTS, BEIN_ENTERTAINMENT, ROTANA, ART,
-        SSC, ABU_DHABI_SPORTS, DUBAI_SPORTS, PRIME_VIDEO
+        SSC, ABU_DHABI_SPORTS, DUBAI_SPORTS, PRIME_VIDEO,
+        WWE, THMANYAH, SHASH, STARZPLAY, ALWAN, ARABC, STC, ALKASS,
+        ROYA, ALFAJER, ALMAJD, ZINA, ONC, BABYTV, FORJA, POWER_CINEMA, ALRABIAA,
+        SPOTIFY, ANGHAMI, TOD, SOLO_SPORT, SHAARAWY,
+        ALJAZEERA, ALARABIYA, ALHADATH, SKY_NEWS, BBC, CNN, ALQAHERA,
+        ALMASHHAD, RT_ARABIC, FRANCE24, ASHARQ, DW, ALGHAD, ALEKHBARIYA, EXTRA_NEWS
     }
 
     // Match whole normalized names, never substrings like ART in CARTOON.
@@ -125,13 +130,52 @@ internal object CatalogArtworkPolicy {
         PackageBrand.SSC to "ssc|ssc1|ssc2|ssc3|اس اس سي|الرياضيه السعوديه",
         PackageBrand.ABU_DHABI_SPORTS to "abu dhabi sports|ad sports|ابوظبي الرياضيه|ابو ظبي الرياضيه",
         PackageBrand.DUBAI_SPORTS to "dubai sports|دبي الرياضيه",
-        PackageBrand.PRIME_VIDEO to "prime video|amazon prime|primevideo|برايم فيديو|امازون برايم"
+        PackageBrand.PRIME_VIDEO to "prime video|amazon prime|primevideo|برايم فيديو|امازون برايم",
+        PackageBrand.WWE to "wwe|wwe golden",
+        PackageBrand.THMANYAH to "thmanyah|thamanyah|thamaniyah|ثمانية|ثمانيه",
+        PackageBrand.SHASH to "shash|shasha|شاش|شاشا",
+        PackageBrand.STARZPLAY to "starzplay|starz play|starz play sports|ستارز بلاي",
+        PackageBrand.ALWAN to "alwan sports|alwan sport|الوان رياضه|الوان الرياضيه",
+        PackageBrand.ARABC to "arabc sports|arabc sport|arabic sports|الرياضه العربيه",
+        PackageBrand.STC to "stc sport|stc sports|stc tv|اس تي سي سبورت",
+        PackageBrand.ALKASS to "alkass|al kass|الكاس|قنوات الكاس",
+        PackageBrand.ROYA to "roya tv|roya|رؤيا",
+        PackageBrand.ALFAJER to "alfajer|al fajer|al fajr|الفجر",
+        PackageBrand.ALMAJD to "almajed|almajd|al majd|al majed|المجد",
+        PackageBrand.ZINA to "zina tv|zina|زينا",
+        PackageBrand.ONC to "onc|on c|اون سي",
+        PackageBrand.BABYTV to "baby tv|babytv|بيبي تي في",
+        PackageBrand.FORJA to "forja tv|forja|فورجا|فرجه",
+        PackageBrand.POWER_CINEMA to "power cinema|باور سينما",
+        PackageBrand.ALRABIAA to "alrabiaa|al rabiaa|al rabia|الرابعه",
+        PackageBrand.SPOTIFY to "spotify|سبوتيفاي",
+        PackageBrand.ANGHAMI to "anghami|انغامي",
+        PackageBrand.TOD to "tod|tod by bein|تود",
+        PackageBrand.SOLO_SPORT to "solo sport|solo sports|solo network|سولو سبورت",
+        PackageBrand.SHAARAWY to "shaarawy|sharawy|al shaarawy|al sharawy|الشعراوي",
+        PackageBrand.ALJAZEERA to "al jazeera|aljazeera|الجزيره",
+        PackageBrand.ALARABIYA to "al arabiya|alarabiya|العربيه الاخباريه|قناه العربيه",
+        PackageBrand.ALHADATH to "al hadath|alhadath|الحدث",
+        PackageBrand.SKY_NEWS to "sky news|skynews|سكاي نيوز",
+        PackageBrand.BBC to "bbc|bbc news|بي بي سي",
+        PackageBrand.CNN to "cnn|سي ان ان",
+        PackageBrand.ALQAHERA to "al qahera news|alqahera|القاهره الاخباريه",
+        PackageBrand.ALMASHHAD to "al mashhad|almashhad|المشهد",
+        PackageBrand.RT_ARABIC to "rt arabic|russia today|روسيا اليوم",
+        PackageBrand.FRANCE24 to "france 24|france24|فرانس 24",
+        PackageBrand.ASHARQ to "asharq|al sharq news|الشرق للاخبار|الشرق",
+        PackageBrand.DW to "dw|deutsche welle|دويتشه فيله",
+        PackageBrand.ALGHAD to "alghad|al ghad|الغد",
+        PackageBrand.ALEKHBARIYA to "alekhbariya|al ekhbariya|الاخباريه السعوديه",
+        PackageBrand.EXTRA_NEWS to "extra news|extranews|اكسترا نيوز"
     ).mapValues { (_, names) -> names.split('|').map(::normalize) }
 
     fun packageBrand(label: String): PackageBrand? {
         val value = " ${normalize(label)} "
         fun has(vararg names: String) = names.any { " ${normalize(it)} " in value }
         val found = brandAliases.filterValues { names -> names.any { " $it " in value } }.keys.toMutableSet()
+        if (has("العربيه") && (normalize(label) == "العربيه" || has("news", "اخبار", "اخباريه")))
+            found.add(PackageBrand.ALARABIYA)
         // "MBC Shahid" is a single product, not a mixed package.
         if (PackageBrand.SHAHID in found) found.remove(PackageBrand.MBC)
         // ART as a generic arts category is not the television network.
@@ -143,12 +187,19 @@ internal object CatalogArtworkPolicy {
             val entertainment = has("entertainment", "intartimt", "intartiment", "entertainments",
                 "beinentertainment", "ترفيه", "ترفيهي", "الترفيه", "افلام", "movies")
             val sports = has("sports", "sport", "beinsport", "beinsports", "سبورت", "سبورتس", "رياضه", "رياضيه")
-            found.add(if (sports && !entertainment) PackageBrand.BEIN_SPORTS else PackageBrand.BEIN_ENTERTAINMENT)
+            if (PackageBrand.TOD !in found)
+                found.add(if (sports && !entertainment) PackageBrand.BEIN_SPORTS else PackageBrand.BEIN_ENTERTAINMENT)
         }
+        // Al Arabiya Al Hadath is the specific sister channel.
+        if (PackageBrand.ALHADATH in found) found.remove(PackageBrand.ALARABIYA)
         return found.singleOrNull()
     }
 
-    enum class CategoryKind { ALL, FAVORITE, RECENT, SPORT, NEWS, QURAN, KIDS, MOVIE, SERIES, GENERAL }
+    /** Own channel brand wins; otherwise use its provider category's recognized brand. */
+    fun channelBrand(title: String, category: String): PackageBrand? =
+        packageBrand(title) ?: packageBrand(category)
+
+    enum class CategoryKind { ALL, FAVORITE, RECENT, SPORT, NEWS, QURAN, KIDS, MOVIE, SERIES, MUSIC, DOCUMENTARY, EDUCATION, ISLAMIC, CHRISTIAN, GENERAL }
     fun categoryKind(label: String): CategoryKind {
         val value = " ${normalize(label)} "
         fun has(vararg labels: String) = labels.any { " ${normalize(it)} " in value }
@@ -157,11 +208,17 @@ internal object CatalogArtworkPolicy {
             has("favorite", "favorites", "المفضلة") -> CategoryKind.FAVORITE
             has("recent", "history", "استئناف المشاهدة", "شوهدت مؤخرا", "اكمل المشاهدة") -> CategoryKind.RECENT
             has("quran", "qur", "قرآن", "القرآن", "القران") -> CategoryKind.QURAN
+            has("christian", "مسيحيه", "مسيحي") -> CategoryKind.CHRISTIAN
+            has("islamic", "religious", "اسلاميه", "اسلامي", "دينيه", "rel") -> CategoryKind.ISLAMIC
+            has("documentary", "doc", "وثائقي", "وثائقيه") -> CategoryKind.DOCUMENTARY
+            has("learn", "education", "educational", "edu", "تعلم", "تعليميه") -> CategoryKind.EDUCATION
+            has("music", "radio", "موسيقى", "اغاني") -> CategoryKind.MUSIC
             has("sports", "sport", "رياضة", "الرياضة", "رياضية", "الرياضية") -> CategoryKind.SPORT
             has("news", "اخبار", "الاخبار", "اخبارية", "الاخبارية") -> CategoryKind.NEWS
             has("kids", "children", "cartoon", "اطفال", "الاطفال", "كرتون") -> CategoryKind.KIDS
-            has("movie", "movies", "films", "افلام", "الافلام") -> CategoryKind.MOVIE
-            has("series", "مسلسلات", "المسلسلات") -> CategoryKind.SERIES
+            has("movie", "movies", "films", "افلام", "الافلام", "cinema", "box office") -> CategoryKind.MOVIE
+            has("series", "drama", "مسلسلات", "المسلسلات", "دراما") -> CategoryKind.SERIES
+            has("vod") -> CategoryKind.MOVIE
             else -> CategoryKind.GENERAL
         }
     }

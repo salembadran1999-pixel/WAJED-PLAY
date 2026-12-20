@@ -53,3 +53,53 @@ wajed_package_prime.png — Amazon.com
   License/status: PD-textlogo
 
 CC BY-SA 4.0: https://creativecommons.org/licenses/by-sa/4.0/
+
+Additional artwork (same resizing/rasterization; no endorsement):
+
+wajed_package_wwe.png — WWE/John Lefteratos
+  Source: https://commons.wikimedia.org/wiki/File:WWE_Official_Logo.svg
+  License/status: PD-textlogo
+
+wajed_package_thmanyah.png — Cergun62
+  Source: https://commons.wikimedia.org/wiki/File:Thmanyah_Logo.svg
+  License/status: CC BY 4.0
+
+wajed_package_starzplay.png — Logosuperfan2019
+  Source: https://commons.wikimedia.org/wiki/File:Starzplay-logo-Real-SVG.svg
+  License/status: CC0 1.0
+
+wajed_package_roya.png — Roya TV
+  Source: https://commons.wikimedia.org/wiki/File:Roya_Tv_Logo.svg
+  License/status: PD-textlogo
+
+wajed_package_spotify.png — Spotify AB
+  Source: https://commons.wikimedia.org/wiki/File:Spotify_New_Full_Logo_RGB_Green.png
+  License/status: CC0 1.0
+
+wajed_package_anghami.png — Anghami
+  Source: https://commons.wikimedia.org/wiki/File:Anghami_Icon.svg
+  License/status: PD-textlogo
+
+wajed_package_majd.png — المجد (Al Majd)
+  Source: https://commons.wikimedia.org/wiki/File:Logo_%D9%82%D9%86%D8%A7%D8%AA_%D8%A7%D9%84%D9%85%D8%AC%D8%AF.webp
+  License/status: CC BY-SA 4.0
+
+wajed_package_aljazeera.png — Aandreevbg
+  Source: https://commons.wikimedia.org/wiki/File:Aljazeera.png
+  License/status: CC0 1.0
+
+wajed_package_alarabiya.png — Wiki07070
+  Source: https://commons.wikimedia.org/wiki/File:Al_Arabiya_-Logo_%281%29.png
+  License/status: CC0 1.0
+
+wajed_package_alhadath.png — Al Hadath
+  Source: https://commons.wikimedia.org/wiki/File:Al_Hadath_TV_logo_2023.svg
+  License/status: PD-textlogo
+
+wajed_package_shaarawy.png — Mohamed said
+  Source: https://commons.wikimedia.org/wiki/File:Muhammad_Metwally_AlShaarawy.jpg
+  License/status: Public domain per Commons (1970)
+
+CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+CC BY-SA 4.0: https://creativecommons.org/licenses/by-sa/4.0/
+CC0: https://creativecommons.org/publicdomain/zero/1.0/

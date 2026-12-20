@@ -5,7 +5,6 @@ import com.goldeniptv.player.ui.theme.WajedInk
 import androidx.compose.foundation.border
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -15,9 +14,28 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Face
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.Work
+import androidx.compose.material.icons.rounded.RocketLaunch
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Pets
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Spa
+import androidx.compose.material.icons.rounded.NightsStay
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,28 +44,39 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.goldeniptv.player.R
 import com.goldeniptv.player.data.model.UserProfile
 
-private val ProfileGold = WajedInk.violet
-private val ProfileGoldBright = WajedInk.violet
-private val ProfileCard = Color(0xED191F30)
+private val ProfileGold = WajedInk.amber
+private val ProfileGoldBright = WajedInk.focus
 private val ProfileMuted = WajedInk.muted
 
+// Preserve the stored IDs (0..11), but replace emoji with clear vector avatars.
 private val AvatarOptions = listOf(
-    "👨", "👩", "🧔", "👨‍💻",
-    "👩‍💻", "🧑‍🚀", "🥷", "🦁",
-    "🐯", "🦊", "🐼", "🐺"
+    Icons.Rounded.Person, Icons.Rounded.Face, Icons.Rounded.AccountCircle, Icons.Rounded.Computer,
+    Icons.Rounded.Work, Icons.Rounded.RocketLaunch, Icons.Rounded.Shield, Icons.Rounded.Pets,
+    Icons.Rounded.Star, Icons.Rounded.Favorite, Icons.Rounded.Spa, Icons.Rounded.NightsStay
 )
+
+private val AvatarTints = listOf(
+    0xFFE9ACFF, 0xFFFFAFDA, 0xFFD7B4FF, 0xFFA8CEFF, 0xFFFFCC83, 0xFFA8F2E5,
+    0xFFDAD5FF, 0xFFFFCCAB, 0xFFFFDF91, 0xFFFFB9D6, 0xFFB2E3C4, 0xFFC7CCFF
+)
+
+@Composable
+private fun PremiumAvatar(icon: ImageVector, tint: Color, size: Dp, focused: Boolean = false) {
+    Box(Modifier.size(size).premiumNeon(focused, CircleShape).clip(CircleShape)
+        .background(Brush.linearGradient(listOf(Color(0xFFB20AC6), Color(0xFF71128B), Color(0xFF3C104E))))
+        .border(1.5.dp, Brush.linearGradient(listOf(Color(0xFFF5B4FF), WajedInk.magenta, Color(0xFF713E8E))), CircleShape),
+        contentAlignment = Alignment.Center) {
+        Icon(icon, null, Modifier.size(size * .65f), tint = tint)
+    }
+}
 
 @Composable
 private fun AvatarGrid(
@@ -84,7 +113,7 @@ private fun AvatarGrid(
                 )
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(AvatarOptions[index], fontSize = 29.sp)
+                    PremiumAvatar(AvatarOptions[index], Color(AvatarTints[index]), 46.dp, focused || selected == index)
                 }
             }
         }
@@ -98,6 +127,7 @@ fun ProfilePickerScreen(
     isLoading: Boolean,
     loadingMessage: String?,
     error: String?,
+    onBack: () -> Unit,
     onSelect: (String) -> Unit,
     onAdd: (String, Int) -> Unit,
     onUpdateAvatar: (String, Int) -> Unit
@@ -108,368 +138,128 @@ fun ProfilePickerScreen(
     var selectedAvatar by remember { mutableIntStateOf(0) }
     var avatarProfileId by remember { mutableStateOf("") }
 
+    val tv = WajedRemoteMode()
+    val initialFocus = remember { FocusRequester() }
+    val initialId = profiles.firstOrNull { it.id == activeProfileId }?.id ?: profiles.firstOrNull()?.id
+    WajedInitialFocus(initialFocus, tv)
+    BackHandler(enabled = !isLoading && !showAddDialog && !showAvatarDialog, onBack = onBack)
+
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        Box(Modifier.fillMaxSize().background(Color(0xFF070A10))) {
-            Image(
-                painter = painterResource(R.drawable.profile_cinematic_backdrop),
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
-            )
-            Box(
-                Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(
-                        0f to Color(0x79050910),
-                        0.48f to Color(0xB8080C14),
-                        1f to Color(0xE9080A10)
-                    )
-                )
-            )
-            Box(
-                Modifier.align(Alignment.TopStart).size(310.dp).background(
-                    Brush.radialGradient(
-                        listOf(Color(0x36E4BE68), Color(0x12E4BE68), Color.Transparent)
-                    ),
-                    CircleShape
-                )
-            )
-            Box(
-                Modifier.align(Alignment.BottomEnd).size(280.dp).background(
-                    Brush.radialGradient(
-                        listOf(Color(0x156762AD), Color.Transparent),
-                        radius = 420f
-                    ),
-                    CircleShape
-                )
-            )
-
-            Column(
-                Modifier.fillMaxSize().padding(horizontal = 30.dp, vertical = 20.dp)
-            ) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    WajedBrandLockup(compact = true, wordmarkWidth = 94.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Column(
-                        Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Text(
-                            "اختر ملفك الشخصي",
-                            color = WajedInk.text,
-                            fontSize = 27.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        Text(
-                            "كل ملف يحتفظ بحسابه واشتراكه ومكتبته بشكل مستقل",
-                            color = ProfileMuted,
-                            fontSize = 12.sp
-                        )
+        // The parent paints the artwork outside the system/cutout insets.
+        BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            val compact = maxHeight < 460.dp
+            val wide = maxWidth >= 500.dp && maxWidth > maxHeight
+            val headerHeight = if (wide) (maxHeight * .31f).coerceIn(85.dp, 185.dp) else 125.dp
+            val bottomSpace = if (wide) (maxHeight * .145f).coerceIn(25.dp, 100.dp) else 12.dp
+            val gutter = if (compact) 8.dp else 16.dp
+            Column(Modifier.fillMaxSize().padding(horizontal = if (wide) 18.dp else 12.dp, vertical = 7.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.fillMaxWidth().height(headerHeight), contentAlignment = Alignment.Center) {
+                    Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)) {
+                        WajedBrandLockup(compact, wordmarkWidth = (headerHeight * 1.05f).coerceIn(88.dp, if (compact) 142.dp else 200.dp))
+                        Text("اختر ملفك الشخصي", color = WajedInk.text, fontSize = if (compact) 24.sp else 34.sp,
+                            fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis)
                     }
-
-                    Surface(
-                        color = Color(0xA51A1E27),
-                        shape = RoundedCornerShape(50),
-                        border = BorderStroke(1.dp, Color(0x66887BAD))
-                    ) {
-                        Row(
-                            Modifier.padding(horizontal = 15.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
-                        ) {
-                            Box(
-                                Modifier.size(7.dp).clip(CircleShape).background(ProfileGold)
-                            )
-                            Text(
-                                "${profiles.size} ملفات",
-                                color = WajedInk.text,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
+                    val shape = RoundedCornerShape(40.dp)
+                    var backFocused by remember { mutableStateOf(false) }
+                    Row(Modifier.align(Alignment.TopStart).height(if (compact) 35.dp else 45.dp)
+                        .onFocusChanged { backFocused = it.isFocused }.premiumNeon(backFocused, shape).clip(shape)
+                        .background(premiumGlass(backFocused)).border(1.dp, premiumRim(backFocused), shape)
+                        .clickable(enabled = !isLoading, role = Role.Button, onClick = onBack)
+                        .padding(horizontal = if (compact) 9.dp else 16.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Icon(Icons.Rounded.ArrowBack, null, Modifier.size(17.dp), tint = WajedInk.text)
+                        Text("رجوع", color = WajedInk.text, fontSize = if (compact) 13.sp else 16.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
-
-                Spacer(Modifier.height(18.dp))
-
-                BoxWithConstraints(
-                    Modifier.fillMaxWidth().weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    val columns = when {
-                        maxWidth < 700.dp -> 2
-                        profiles.size + 1 <= 2 -> 2
-                        else -> 3
-                    }
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(columns),
-                        modifier = Modifier.widthIn(max = 1240.dp).fillMaxSize(),
-                        contentPadding = PaddingValues(8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(18.dp)
-                    ) {
+                Spacer(Modifier.height(gutter))
+                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) {
+                    val columns = if (maxWidth < 370.dp) 1 else if (profiles.size <= 1 || maxWidth < 760.dp) 2 else 3
+                    val cardHeight = if (wide) (maxHeight - gutter * 2).coerceIn(110.dp, if (compact) 215.dp else 305.dp)
+                        else if (compact) 164.dp else 220.dp
+                    LazyVerticalGrid(columns = GridCells.Fixed(columns),
+                        modifier = Modifier.widthIn(max = if (profiles.size <= 1) 820.dp else 1160.dp).fillMaxSize(),
+                        contentPadding = PaddingValues(gutter),
+                        horizontalArrangement = Arrangement.spacedBy(gutter),
+                        verticalArrangement = Arrangement.spacedBy(gutter)) {
                         items(profiles, key = { it.id }) { profile ->
-                            var cardFocused by remember(profile.id) { mutableStateOf(false) }
-                            val hasCredentials = profile.username.isNotBlank() &&
-                                profile.password.isNotBlank() &&
-                                profile.activationCode.isNotBlank()
                             val active = profile.id == activeProfileId
-
-                            Card(
-                                onClick = { if (!isLoading) onSelect(profile.id) },
-                                modifier = Modifier.fillMaxWidth().height(226.dp)
-                                    .onFocusChanged { cardFocused = it.isFocused },
-                                shape = RoundedCornerShape(24.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = if (active) Color(0xF2342E51) else ProfileCard
-                                ),
-                                border = BorderStroke(
-                                    when {
-                                        cardFocused -> 3.dp
-                                        active -> 2.dp
-                                        else -> 1.dp
-                                    },
-                                    when {
-                                        cardFocused -> ProfileGoldBright
-                                        active -> ProfileGold
-                                        else -> Color(0x663E4654)
+                            val hasCredentials = profile.username.isNotBlank() && profile.password.isNotBlank() && profile.activationCode.isNotBlank()
+                            var focused by remember(profile.id) { mutableStateOf(false) }
+                            val shape = RoundedCornerShape(if (compact) 19.dp else 26.dp)
+                            val avatar = profile.avatarId.coerceIn(0, AvatarOptions.lastIndex)
+                            Card(onClick = { if (!isLoading) onSelect(profile.id) },
+                                modifier = Modifier.fillMaxWidth().height(cardHeight)
+                                    .then(if (profile.id == initialId) Modifier.focusRequester(initialFocus) else Modifier)
+                                    .onFocusChanged { focused = it.isFocused }
+                                    .premiumNeon(focused, shape).wajedLift(focused, shape, compactMotion = true),
+                                shape = shape,
+                                colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                                border = BorderStroke(if (focused || active) 2.5.dp else 1.dp, premiumRim(focused, active))) {
+                                Box(Modifier.fillMaxSize().background(premiumGlass(focused, active)).padding(8.dp)) {
+                                    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center) {
+                                        PremiumAvatar(AvatarOptions[avatar], Color(AvatarTints[avatar]),
+                                            (cardHeight * .35f).coerceIn(36.dp, 100.dp), focused)
+                                        Spacer(Modifier.height(if (compact) 5.dp else 11.dp))
+                                        val name = if (profile.name.equals("Main Profile", ignoreCase = true)) "الملف الرئيسي" else profile.name
+                                        Text(name, color = WajedInk.text, fontSize = if (compact) 17.sp else 24.sp,
+                                            fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis)
+                                        Spacer(Modifier.height(if (compact) 5.dp else 9.dp))
+                                        val status = if (active) "الملف الحالي" else if (hasCredentials) "اختيار الملف" else "أكمل بيانات الدخول"
+                                        Text(status, color = if (active) WajedInk.amber else ProfileMuted, fontSize = if (compact) 11.sp else 15.sp,
+                                            fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, maxLines = 1,
+                                            modifier = Modifier.background(Color(0x4D553327), RoundedCornerShape(30.dp))
+                                                .border(1.dp, if (active) WajedInk.amber.copy(alpha = .8f) else WajedInk.line, RoundedCornerShape(30.dp))
+                                                .padding(horizontal = 12.dp, vertical = 3.dp))
                                     }
-                                ),
-                                elevation = CardDefaults.cardElevation(
-                                    defaultElevation = if (active) 9.dp else 3.dp,
-                                    pressedElevation = 1.dp
-                                )
-                            ) {
-                                Box(Modifier.fillMaxSize().padding(15.dp)) {
-                                    if (active) {
-                                        Row(
-                                            Modifier.align(Alignment.TopEnd)
-                                                .clip(RoundedCornerShape(50))
-                                                .background(Color(0x22C1ADFF))
-                                                .padding(horizontal = 9.dp, vertical = 5.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            Icon(
-                                                Icons.Rounded.CheckCircle,
-                                                contentDescription = null,
-                                                tint = ProfileGold,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                            Text(
-                                                "نشط الآن",
-                                                color = ProfileGold,
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                    }
-
-                                    IconButton(
-                                        enabled = !isLoading,
-                                        onClick = {
-                                            avatarProfileId = profile.id
-                                            selectedAvatar = profile.avatarId.coerceIn(0, AvatarOptions.lastIndex)
-                                            showAvatarDialog = true
-                                        },
-                                        modifier = Modifier.align(Alignment.TopStart)
-                                            .size(30.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.Rounded.Edit,
-                                            contentDescription = "تغيير الصورة",
-                                            tint = ProfileMuted,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-
-                                    Column(
-                                        Modifier.fillMaxSize().padding(top = 8.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center
-                                    ) {
-                                        Box(
-                                            Modifier.size(76.dp).clip(CircleShape).background(
-                                                Brush.linearGradient(
-                                                    listOf(WajedInk.focusPanel, WajedInk.selected, WajedInk.panel)
-                                                )
-                                            ),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                AvatarOptions.getOrElse(profile.avatarId) { AvatarOptions[0] },
-                                                fontSize = 39.sp
-                                            )
-                                        }
-                                        Spacer(Modifier.height(9.dp))
-                                        Text(
-                                            profile.name,
-                                            color = WajedInk.text,
-                                            fontSize = 17.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(
-                                            when {
-                                                active -> "الملف المستخدم حاليًا"
-                                                hasCredentials -> "حساب محفوظ وجاهز للدخول"
-                                                else -> "أكمل بيانات الدخول لهذا الملف"
-                                            },
-                                            color = if (active) ProfileGold else ProfileMuted,
-                                            fontSize = 11.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Spacer(Modifier.height(10.dp))
-                                        Surface(
-                                            color = if (active) WajedInk.violet else Color(0x332B3442),
-                                            shape = RoundedCornerShape(50)
-                                        ) {
-                                            Row(
-                                                Modifier.padding(horizontal = 13.dp, vertical = 6.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                            ) {
-                                                Icon(
-                                                    Icons.Rounded.PlayArrow,
-                                                    contentDescription = null,
-                                                    tint = if (active) WajedInk.canvas else ProfileGold,
-                                                    modifier = Modifier.size(14.dp)
-                                                )
-                                                Text(
-                                                    if (active) "الملف الحالي" else "اختيار الملف",
-                                                    color = if (active) WajedInk.canvas else ProfileGold,
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                            }
-                                        }
+                                    IconButton(enabled = !isLoading, onClick = {
+                                        avatarProfileId = profile.id
+                                        selectedAvatar = avatar
+                                        showAvatarDialog = true
+                                    }, modifier = Modifier.align(Alignment.TopStart).size(if (compact) 31.dp else 40.dp)) {
+                                        Icon(Icons.Rounded.Edit, "تغيير الصورة", Modifier.size(if (compact) 17.dp else 23.dp), tint = WajedInk.violet)
                                     }
                                 }
                             }
                         }
-
                         item(key = "golden-add-profile") {
-                            var addFocused by remember { mutableStateOf(false) }
-                            val addShape = RoundedCornerShape(24.dp)
-                            Card(
-                                onClick = {
-                                    if (!isLoading) {
-                                        newName = ""
-                                        selectedAvatar = 0
-                                        showAddDialog = true
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth().height(226.dp)
-                                    .onFocusChanged { addFocused = it.isFocused }
-                                    .border(
-                                        if (addFocused) 2.dp else 1.dp,
-                                        if (addFocused) ProfileGoldBright else Color(0x995B657F),
-                                        addShape
-                                    ),
-                                shape = addShape,
-                                colors = CardDefaults.cardColors(
-                                    containerColor = if (addFocused) WajedInk.selected else Color(0xEE191F30)
-                                ),
-                                elevation = CardDefaults.cardElevation(defaultElevation = if (addFocused) 10.dp else 3.dp)
-                            ) {
-                                Box(
-                                    Modifier.fillMaxSize().background(
-                                        Brush.linearGradient(
-                                            listOf(Color(0xB8342E51), Color(0xB81B202A), Color(0xF20B1019))
-                                        )
-                                    ).padding(18.dp)
-                                ) {
-                                    Text(
-                                        "ملف جديد",
-                                        modifier = Modifier.align(Alignment.TopEnd)
-                                            .clip(RoundedCornerShape(50))
-                                            .background(Color(0x332EBD8A))
-                                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                                        color = Color(0xFF9BE0BE),
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Column(
-                                        Modifier.fillMaxSize(),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center
-                                    ) {
-                                        Box(
-                                            Modifier.size(76.dp).clip(CircleShape)
-                                                .background(Brush.linearGradient(listOf(WajedInk.focusPanel, WajedInk.line)))
-                                                .border(1.dp, Color(0x88FFE3A0), CircleShape),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(Icons.Rounded.Add, contentDescription = null, tint = ProfileGoldBright, modifier = Modifier.size(39.dp))
-                                        }
-                                        Spacer(Modifier.height(13.dp))
-                                        Text(
-                                            "إضافة ملف شخصي",
-                                            color = WajedInk.text,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            fontSize = 16.sp
-                                        )
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(
-                                            "حساب مستقل · مكتبة واشتراك خاص",
-                                            color = ProfileMuted,
-                                            fontSize = 11.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Spacer(Modifier.height(12.dp))
-                                        Row(
-                                            Modifier.clip(RoundedCornerShape(50))
-                                                .background(if (addFocused) ProfileGoldBright else WajedInk.line)
-                                                .padding(horizontal = 15.dp, vertical = 7.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Text("ابدأ الآن", color = if (addFocused) WajedInk.canvas else ProfileGold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = if (addFocused) WajedInk.canvas else ProfileGold, modifier = Modifier.size(14.dp))
-                                        }
-                                    }
+                            var focused by remember { mutableStateOf(false) }
+                            val shape = RoundedCornerShape(if (compact) 19.dp else 26.dp)
+                            Card(onClick = {
+                                if (!isLoading) { newName = ""; selectedAvatar = 0; showAddDialog = true }
+                            }, modifier = Modifier.fillMaxWidth().height(cardHeight)
+                                .then(if (initialId == null) Modifier.focusRequester(initialFocus) else Modifier)
+                                .onFocusChanged { focused = it.isFocused }.premiumNeon(focused, shape).wajedLift(focused, shape, compactMotion = true),
+                                shape = shape, colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                                border = BorderStroke(if (focused) 2.5.dp else 1.dp, premiumRim(focused))) {
+                                Column(Modifier.fillMaxSize().background(premiumGlass(focused)).padding(6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center) {
+                                    PremiumAvatar(Icons.Rounded.Add, WajedInk.violet, (cardHeight * .35f).coerceIn(36.dp, 100.dp), focused)
+                                    Spacer(Modifier.height(if (compact) 7.dp else 13.dp))
+                                    Text("إضافة ملف شخصي", color = WajedInk.text, fontSize = if (compact) 16.sp else 23.sp,
+                                        textAlign = TextAlign.Center, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Spacer(Modifier.height(4.dp))
+                                    Text("حساب ومكتبة مستقلة", color = ProfileMuted, fontSize = if (compact) 12.sp else 16.sp,
+                                        textAlign = TextAlign.Center, maxLines = 1)
                                 }
                             }
                         }
                     }
                 }
-
-                if (isLoading) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 7.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(19.dp),
-                            color = ProfileGold,
-                            strokeWidth = 2.dp
-                        )
-                        Spacer(Modifier.width(9.dp))
-                        Text(
-                            loadingMessage ?: "جارٍ تأمين الاتصال بالحساب…",
-                            color = WajedInk.text,
-                            fontSize = 11.sp
-                        )
-                    }
+                if (isLoading) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(18.dp), color = ProfileGold, strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(loadingMessage ?: "جارٍ تأمين الاتصال بالحساب…", color = WajedInk.text, fontSize = 11.sp)
                 }
-
-                if (!error.isNullOrBlank()) {
-                    Text(
-                        error,
-                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                        color = Color(0xFFFF9A9A),
-                        fontSize = 11.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                if (!error.isNullOrBlank()) Text(error, color = Color(0xFFFF9A9A), maxLines = 2,
+                    fontSize = 11.sp, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(bottomSpace))
             }
         }
     }

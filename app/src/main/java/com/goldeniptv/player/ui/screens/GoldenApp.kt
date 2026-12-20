@@ -89,7 +89,8 @@ fun GoldenApp(viewModel: GoldenViewModel) {
         it.username.isNotBlank() && it.password.isNotBlank() && it.activationCode.isNotBlank()
     })
     val loginVisible = !state.connected && !startupLoading && !picking
-    val immersive = (state.connected || startupLoading || loginVisible) &&
+    val pickerVisible = !state.connected && !startupLoading && picking
+    val immersive = (state.connected || startupLoading || loginVisible || pickerVisible) &&
         (tv || configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
     // The player owns its own system-bar controller. Restore catalogue policy
     // after leaving the player; preserve status/navigation bars in portrait.
@@ -188,7 +189,7 @@ fun GoldenApp(viewModel: GoldenViewModel) {
     CompositionLocalProvider(LocalLivePlayerHandoff provides liveHandoff) {
     // The login screen owns IME accommodation. safeDrawing also contains IME,
     // which can retain keyboard insets during a tab switch and crush the remote form.
-    val drawingInsets = if (loginVisible) {
+    val drawingInsets = if (loginVisible || pickerVisible) {
         val safe = WindowInsets.systemBars.union(WindowInsets.displayCutout)
         val density = LocalDensity.current
         val direction = LocalLayoutDirection.current
@@ -200,10 +201,11 @@ fun GoldenApp(viewModel: GoldenViewModel) {
     } else WindowInsets.safeDrawing
     Box(Modifier.fillMaxSize().background(if (!state.connected || startupLoading) wajedPremiumBrush() else wajedStageBrush())) {
         // Keep the artwork outside the safe-area container so it reaches every edge.
-        if (loginVisible) Image(painterResource(R.drawable.wajed_gulf_login_background), null,
+        if (loginVisible || pickerVisible) Image(painterResource(
+            if (pickerVisible) R.drawable.wajed_premium_profile_backdrop else R.drawable.wajed_gulf_login_background), null,
             Modifier.matchParentSize(), contentScale = ContentScale.Crop, alignment = Alignment.BottomCenter)
         Box(Modifier.fillMaxSize().then(
-            if (loginVisible || (!playing && !immersive)) Modifier.windowInsetsPadding(drawingInsets) else Modifier
+            if (loginVisible || pickerVisible || (!playing && !immersive)) Modifier.windowInsetsPadding(drawingInsets) else Modifier
         )) {
     when {
         startupLoading -> WajedStartupScreen(
@@ -363,6 +365,11 @@ fun GoldenApp(viewModel: GoldenViewModel) {
             isLoading = state.isLoading,
             loadingMessage = state.loadingMessage,
             error = state.error,
+            onBack = {
+                loginRoute = LoginRoute.CHOICE
+                showLoginForNewProfile = true
+                viewModel.clearLoginError()
+            },
             onSelect = { id ->
                 val selected = state.profiles.firstOrNull { it.id == id }
                 if (selected != null) {

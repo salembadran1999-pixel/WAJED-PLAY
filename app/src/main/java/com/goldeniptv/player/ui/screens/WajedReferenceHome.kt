@@ -6,8 +6,12 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -35,14 +39,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -112,14 +115,15 @@ internal fun WajedReferenceHome(
     WajedInitialFocus(firstFocus, tv)
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        BoxWithConstraints(Modifier.fillMaxSize().background(WajedInk.canvas)) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(WajedInk.canvas).then(if (confirmation != null) Modifier.blur(5.dp) else Modifier)) {
             val wide = maxWidth >= 590.dp && maxWidth > maxHeight * 1.16f
             val compact = maxHeight < 480.dp || maxWidth < 840.dp
             val short = wide && maxHeight < 365.dp
             val gap = if (short) 6.dp else if (compact) 9.dp else 14.dp
             val pad = if (wide) (maxWidth * .026f).coerceIn(12.dp, 38.dp) else 14.dp
-            val headerHeight = if (wide) (maxHeight * .21f).coerceIn(72.dp, 112.dp) else 174.dp
-            val footerHeight = if (wide) (maxHeight * .075f).coerceIn(23.dp, 34.dp) else 35.dp
+            val headerHeight = if (wide) (maxHeight * .215f).coerceIn(58.dp, 138.dp) else 174.dp
+            // Leave the bottom skyline visible, just as in the approved design.
+            val footerHeight = if (wide) (maxHeight * .19f).coerceIn(42.dp, 140.dp) else 35.dp
 
             HomeBackdrop(Modifier.matchParentSize())
             if (wide) {
@@ -131,7 +135,7 @@ internal fun WajedReferenceHome(
                     )
                     Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
                         ReferenceTile("مباشر", Icons.Rounded.LiveTv, Modifier.weight(.22f).fillMaxHeight().focusRequester(firstFocus).focusProperties { right = movieFocus },
-                            iconSize = if (short) 52.dp else if (compact) 69.dp else 96.dp, labelSize = if (compact) 21 else 30, onClick = { onTab("LIVE") })
+                            iconSize = if (short) 91.dp else if (compact) 116.dp else 160.dp, labelSize = if (compact) 21 else 30, onClick = { onTab("LIVE") })
                         Column(Modifier.weight(.36f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
                             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                                 ReferenceTile("أفلام", Icons.Rounded.Movie, Modifier.weight(1f).fillMaxHeight().focusRequester(movieFocus).focusProperties { left = firstFocus; right = seriesFocus; down = favoriteFocus }, if (short) 32.dp else if (compact) 45.dp else 65.dp, if (compact) 15 else 22) { onTab("MOVIES") }
@@ -151,13 +155,13 @@ internal fun WajedReferenceHome(
                             }
                         }
                     }
-                    ReferenceFooter(Modifier.fillMaxWidth().height(footerHeight))
+                    Spacer(Modifier.height(footerHeight))
                 }
             } else {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = pad, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     ReferenceHeader(state, true, Modifier.fillMaxWidth().height(headerHeight), { searchOpen = true }, onNotifications, { onTab("ACCOUNT") }, onParental, portrait = true)
-                    ReferenceTile("مباشر", Icons.Rounded.LiveTv, Modifier.fillMaxWidth().height(138.dp).focusRequester(firstFocus), 52.dp, 22) { onTab("LIVE") }
+                    ReferenceTile("مباشر", Icons.Rounded.LiveTv, Modifier.fillMaxWidth().height(138.dp).focusRequester(firstFocus), 75.dp, 22) { onTab("LIVE") }
                     Row(Modifier.fillMaxWidth().height(105.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ReferenceTile("أفلام", Icons.Rounded.Movie, Modifier.weight(1f).fillMaxHeight(), 36.dp, 16) { onTab("MOVIES") }
                         ReferenceTile("مسلسلات", Icons.Rounded.Tv, Modifier.weight(1f).fillMaxHeight(), 36.dp, 16) { onTab("SERIES") }
@@ -181,28 +185,21 @@ internal fun WajedReferenceHome(
     if (searchOpen) ReferenceSearch(items, { searchOpen = false }) { searchOpen = false; onSelect(it) }
     confirmation?.let { action ->
         val restarting = action == "restart"
-        AlertDialog(
-            onDismissRequest = { confirmation = null },
-            title = { Text(if (restarting) "إعادة التشغيل" else "تسجيل الخروج") },
-            text = { Text(if (restarting) "سيتم إعادة تحميل اشتراكك الحالي والتحقق من بياناته." else "هل تريد تسجيل الخروج من اشتراكك الحالي؟") },
-            confirmButton = { TextButton(onClick = {
+        PremiumHomeConfirmation(
+            restarting = restarting,
+            onDismiss = { confirmation = null },
+            onConfirm = {
                 confirmation = null
                 if (restarting) onRestart() else onLogout()
-            }) { Text("تأكيد") } },
-            dismissButton = { TextButton(onClick = { confirmation = null }) { Text("إلغاء") } }
+            }
         )
     }
 }
 
 @Composable
 private fun HomeBackdrop(modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        drawRect(wajedStageBrush())
-        drawRect(Brush.radialGradient(
-            colors = listOf(WajedInk.violet.copy(alpha = .075f), Color.Transparent),
-            center = Offset(size.width * .50f, 0f), radius = size.maxDimension * .52f
-        ))
-    }
+    Image(painterResource(R.drawable.wajed_premium_home_backdrop), null,
+        modifier, contentScale = ContentScale.Crop, alignment = Alignment.BottomCenter)
 }
 
 @Composable
@@ -240,7 +237,7 @@ private fun ReferenceHeader(
             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)) {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Icon(Icons.Rounded.Star, null, tint = HomeAccent, modifier = Modifier.size(if (compact) 15.dp else 19.dp))
+                    Icon(Icons.Rounded.Star, null, tint = WajedInk.amber, modifier = Modifier.size(if (compact) 15.dp else 19.dp))
                     Text("ينتهي الاشتراك", modifier = Modifier.weight(1f, fill = false), color = HomeMuted, fontSize = if (compact) 11.sp else 13.sp, maxLines = if (portrait) 1 else 2, overflow = TextOverflow.Ellipsis)
                     Text(expiry, color = WajedInk.amber, fontSize = if (compact) 11.sp else 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -265,56 +262,46 @@ private fun ReferenceTile(
     iconSize: Dp, labelSize: Int, control: Boolean = false, onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
-    val radius = if (control) 12.dp else 16.dp
+    val radius = if (control) 14.dp else 20.dp
     val live = icon == Icons.Rounded.LiveTv
     val accent = when {
-        focused || live -> WajedInk.focus
-        icon == Icons.Rounded.FavoriteBorder -> Color(0xFFF1AAC4)
-        icon == Icons.Rounded.Tv -> Color(0xFFA6C9FF)
-        icon == null -> Color(0xFF98D9CB)
-        control -> WajedInk.muted
+        live -> WajedInk.focus
+        icon == Icons.Rounded.FavoriteBorder -> Color(0xFFFFA9C7)
+        icon == Icons.Rounded.Tv -> Color(0xFFA6D9FF)
+        icon == null -> Color(0xFF9AEAD7)
+        control -> WajedInk.text
         else -> WajedInk.violet
     }
     val shape = RoundedCornerShape(radius)
     Card(
         onClick = onClick,
         modifier = modifier.onFocusChanged { focused = it.isFocused }
-            .wajedLift(focused, shape, compactMotion = control),
+            .premiumNeon(focused, shape).wajedLift(focused, shape, compactMotion = control),
         shape = shape,
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-        border = BorderStroke(if (focused) 2.5.dp else 1.dp, wajedDepthRim(focused, selected = false))
+        border = BorderStroke(if (focused) 2.5.dp else 1.dp, premiumRim(focused))
     ) {
-        Box(Modifier.fillMaxSize().background(wajedDepthFace(focused))
-            .wajedBevel(radius, focused), contentAlignment = Alignment.Center) {
-            if (live) {
-                Canvas(Modifier.matchParentSize()) {
-                    val origin = Offset(size.width * .12f, size.height * .92f)
-                    drawRect(Brush.linearGradient(listOf(
-                        if (focused) Color(0xFF612C72) else Color(0xFF402052),
-                        Color(0xFF241034), Color(0xFF1B0A2B))))
-                    for (n in 1..3) drawCircle(
-                        color = WajedInk.violet.copy(alpha = .10f), center = origin,
-                        radius = size.minDimension * (.36f + n * .12f),
-                        style = Stroke(width = 1.dp.toPx())
-                    )
-                }
-            } else if (!control) {
-                Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-                    listOf(accent.copy(alpha = .105f), Color.Transparent))))
-            }
+        Box(Modifier.fillMaxSize().background(premiumGlass(focused)), contentAlignment = Alignment.Center) {
+            if (live) Box(Modifier.matchParentSize().background(Brush.linearGradient(
+                listOf(Color(0x07FFB64A), Color(0x15FF26D7), Color(0x10150324)))))
             Column(Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = if (control) 2.dp else 5.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Box(Modifier.size(iconSize).then(
-                    if (control) Modifier else Modifier.background(accent.copy(alpha = if (focused) .22f else .14f),
-                        RoundedCornerShape(iconSize * .32f))
-                ), contentAlignment = Alignment.Center) {
-                    Icon(icon ?: Icons.Rounded.NewReleases, null,
-                        modifier = Modifier.size(iconSize * (if (control) .73f else .60f)), tint = accent)
+                if (live) {
+                    Image(painterResource(R.drawable.wajed_premium_live_icon), null,
+                        Modifier.size(iconSize), contentScale = ContentScale.Fit)
+                } else {
+                    Box(Modifier.size(iconSize).background(Brush.radialGradient(listOf(
+                        accent.copy(alpha = if (focused) .27f else .16f), Color.Transparent
+                    )), CircleShape), contentAlignment = Alignment.Center) {
+                        Icon(icon ?: Icons.Rounded.NewReleases, null,
+                            modifier = Modifier.size(iconSize * (if (control) .78f else .92f)),
+                            tint = if (focused) Color.White else accent)
+                    }
                 }
-                Spacer(Modifier.height(if (control) 2.dp else 6.dp))
+                Spacer(Modifier.height(if (control) 2.dp else 7.dp))
                 Text(label, color = WajedInk.text, fontSize = labelSize.coerceAtLeast(11).sp,
                     lineHeight = (labelSize + if (control) 4 else 6).sp,
-                    fontWeight = if (control) FontWeight.Medium else FontWeight.SemiBold,
+                    fontWeight = if (control) FontWeight.Medium else FontWeight.Bold,
                     textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -324,6 +311,7 @@ private fun ReferenceTile(
 @Composable
 private fun ReferenceAd(ads: List<GoldenAd>, index: Int, onFocus: (Boolean) -> Unit, modifier: Modifier) {
     val ad = ads.getOrNull(index)
+    var loaded by remember(ad?.imageUrl) { mutableStateOf(false) }
     val context = LocalContext.current
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(16.dp)
@@ -333,7 +321,7 @@ private fun ReferenceAd(ads: List<GoldenAd>, index: Int, onFocus: (Boolean) -> U
             if (url.isNotBlank()) runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                 .onFailure { Toast.makeText(context, "تعذر فتح رابط الإعلان", Toast.LENGTH_SHORT).show() }
         },
-        enabled = ad?.targetUrl?.isNotBlank() == true,
+        enabled = loaded && ad?.targetUrl?.isNotBlank() == true,
         modifier = modifier.onFocusChanged { focused = it.isFocused; onFocus(focused) }
             .wajedLift(focused, shape, compactMotion = true),
         shape = shape,
@@ -341,18 +329,23 @@ private fun ReferenceAd(ads: List<GoldenAd>, index: Int, onFocus: (Boolean) -> U
         border = BorderStroke(if (focused) 3.dp else 1.dp, wajedDepthRim(focused))
     ) {
         Box(Modifier.fillMaxSize().wajedBevel(16.dp, focused), contentAlignment = Alignment.Center) {
-            if (ad != null) {
-                AsyncImage(model = ad.imageUrl, contentDescription = ad.title.ifBlank { "إعلان" },
-                    modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-            } else {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    WajedBrandLockup(compact = true, wordmarkWidth = 108.dp)
+            if (!loaded) {
+                Image(painterResource(R.drawable.wajed_premium_home_banner), null,
+                    Modifier.matchParentSize(), contentScale = ContentScale.Crop, alignment = Alignment.BottomCenter)
+                BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                    WajedBrandLockup(compact = true, wordmarkWidth = (maxHeight * .70f).coerceIn(64.dp, 150.dp),
+                        modifier = Modifier.padding(top = maxHeight * .14f))
                 }
             }
-            if (ad != null) Text("إعلان", color = HomeText, fontWeight = FontWeight.Medium, fontSize = 10.sp,
+            if (ad != null) {
+                AsyncImage(model = ad.imageUrl, contentDescription = ad.title.ifBlank { "إعلان" },
+                    modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
+                    onSuccess = { loaded = true }, onError = { loaded = false })
+            }
+            if (ad != null && loaded) Text("إعلان", color = HomeText, fontWeight = FontWeight.Medium, fontSize = 10.sp,
                 modifier = Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(20.dp))
                     .background(Color(0xD90D111D)).border(1.dp, WajedInk.line, RoundedCornerShape(20.dp)).padding(horizontal = 10.dp, vertical = 5.dp))
-            if (ads.size > 1) Row(Modifier.align(Alignment.TopEnd).padding(7.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (ads.size > 1 && loaded) Row(Modifier.align(Alignment.TopEnd).padding(7.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 ads.forEachIndexed { i, _ -> Box(Modifier.size(if (i == index) 7.dp else 5.dp).clip(CircleShape).background(if (i == index) HomeAccent else Color(0x99FFFFFF))) }
             }
         }
@@ -406,4 +399,59 @@ private fun ReferenceSearch(items: List<MediaItem>, onDismiss: () -> Unit, onSel
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("إغلاق") } }
     )
+}
+
+/** Focus defaults to Cancel, not the destructive action. */
+@Composable
+private fun PremiumHomeConfirmation(restarting: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    val cancelFocus = remember { FocusRequester() }
+    val tv = WajedRemoteMode()
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            WajedInitialFocus(cancelFocus, tv)
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                val compact = maxWidth < 720.dp
+                val shape = RoundedCornerShape(24.dp)
+                Column(Modifier.widthIn(max = if (compact) 440.dp else 510.dp).fillMaxWidth()
+                    .shadow(8.dp, shape, clip = false, ambientColor = WajedInk.magenta, spotColor = WajedInk.magenta)
+                    .clip(shape).background(Brush.radialGradient(listOf(Color(0xFF3C1747), Color(0xFF1B0929))))
+                    .border(2.dp, Brush.linearGradient(listOf(WajedInk.magenta, WajedInk.violet, WajedInk.magenta)), shape)
+                    .verticalScroll(rememberScrollState()).padding(if (compact) 16.dp else 22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)) {
+                    Box(Modifier.size(if (compact) 55.dp else 70.dp)
+                        .border(2.dp, WajedInk.amber, CircleShape)
+                        .background(Brush.radialGradient(listOf(Color(0x594E2938), Color.Transparent)), CircleShape),
+                        contentAlignment = Alignment.Center) {
+                        Icon(if (restarting) Icons.Rounded.Refresh else Icons.Rounded.Logout, null,
+                            Modifier.size(if (compact) 30.dp else 39.dp), tint = WajedInk.violet)
+                    }
+                    Text(if (restarting) "إعادة التشغيل" else "تسجيل الخروج",
+                        color = WajedInk.text, fontSize = if (compact) 24.sp else 29.sp, fontWeight = FontWeight.Bold)
+                    Text(if (restarting) "سيتم إعادة تحميل اشتراكك الحالي والتحقق من بياناته." else "هل تريد تسجيل الخروج من اشتراكك الحالي؟",
+                        textAlign = TextAlign.Center, color = WajedInk.muted, fontSize = if (compact) 14.sp else 17.sp)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                        PremiumConfirmButton("إلغاء", false, Modifier.weight(1f).focusRequester(cancelFocus), onDismiss)
+                        PremiumConfirmButton(if (restarting) "إعادة التشغيل" else "تسجيل الخروج", true,
+                            Modifier.weight(1f), onConfirm)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PremiumConfirmButton(label: String, primary: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(50)
+    Box(modifier.height(43.dp).onFocusChanged { focused = it.isFocused }.premiumNeon(focused, shape)
+        .clip(shape).background(if (primary) Brush.horizontalGradient(listOf(WajedInk.actionViolet, WajedInk.actionMagenta))
+        else premiumGlass(focused)).border(if (focused) 2.dp else 1.dp,
+            if (focused) WajedInk.focus else WajedInk.line, shape)
+        .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 5.dp),
+        contentAlignment = Alignment.Center) {
+        Text(label, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = WajedInk.text,
+            textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }

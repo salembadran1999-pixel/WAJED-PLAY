@@ -1,6 +1,7 @@
 package com.goldeniptv.player.ui.screens
 
 import android.content.Context
+import android.app.ActivityManager
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Player
@@ -24,10 +25,11 @@ internal fun createWajedLocalPlayer(context: Context, live: Boolean = false): Ex
         .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
         .build()
     // Start promptly, but keep a useful rolling buffer to absorb short network stalls.
+    val lowRam = (app.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.isLowRamDevice == true
     val loadControl = DefaultLoadControl.Builder()
         .setBufferDurationsMs(
-            if (live) 12_000 else 15_000,
-            if (live) 30_000 else 45_000,
+            if (lowRam) (if (live) 8_000 else 12_000) else (if (live) 12_000 else 15_000),
+            if (lowRam) (if (live) 20_000 else 32_000) else (if (live) 30_000 else 45_000),
             if (live) 850 else 1_200,
             3_500
         )

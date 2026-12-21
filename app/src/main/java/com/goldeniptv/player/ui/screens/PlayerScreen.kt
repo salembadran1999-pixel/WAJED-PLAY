@@ -119,6 +119,8 @@ import com.goldeniptv.player.core.settings.PlayerPreferences
 import com.goldeniptv.player.notifications.PlaybackEvidence
 import com.goldeniptv.player.notifications.PlaybackReportClient
 import com.goldeniptv.player.data.model.MediaItem
+import com.goldeniptv.player.data.model.CatalogueSection
+import com.goldeniptv.player.data.model.EpgProgram
 import com.goldeniptv.player.data.model.MediaKind
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -141,6 +143,11 @@ internal fun PlayerScreen(
     onPlayNext: (MediaItem) -> Unit = {},
     reportingHostId: Int? = null,
     onZap: (Int) -> Unit = {},
+    liveSection: CatalogueSection? = null,
+    previousLive: MediaItem? = null,
+    channelPrograms: List<EpgProgram> = emptyList(),
+    onLivePick: (MediaItem, List<MediaItem>) -> Unit = { _, _ -> },
+    onExitLive: () -> Unit = onBack,
     soundState: PlayerSoundState
 ) {
     val context = LocalContext.current
@@ -148,6 +155,7 @@ internal fun PlayerScreen(
     val view = LocalView.current
     val tv = WajedRemoteMode()
     val transportFocus = remember { FocusRequester() }
+    val retryFocus = remember { FocusRequester() }
     var nativePlayerView by remember { mutableStateOf<PlayerView?>(null) }
     var remoteActivity by remember { mutableStateOf(0L) }
     val preferences = remember(context) { PlayerPreferences.read(context) }
@@ -173,6 +181,44 @@ internal fun PlayerScreen(
     var fullscreen by remember { mutableStateOf(true) }
     var controlsVisible by remember(player) { mutableStateOf(!isLive && !reuseWarm) }
     var controlsLocked by remember { mutableStateOf(false) }
+    var quickMenuOpen by remember(player) { mutableStateOf(false) }
+    var numberDigits by remember(player) { mutableStateOf("") }
+    var programNow by remember(player) { mutableStateOf(System.currentTimeMillis()) }
+    val currentQueue = remember(liveSection, item.categoryKey) { liveSection?.category(item.categoryKey).orEmpty() }
+
+    fun showQuickMenu() {
+        numberDigits = ""
+        controlsVisible = false
+        controlsLocked = false
+        resizeMenuExpanded = false
+        quickMenuOpen = true
+    }
+    fun hideQuickMenu() { quickMenuOpen = false }
+    fun chooseLive(target: MediaItem, queue: List<MediaItem>) {
+        hideQuickMenu()
+        numberDigits = ""
+        // Selecting the already-playing channel simply closes the rail.
+        if (!sameLiveChannel(target, item)) onLivePick(target, queue)
+    }
+    fun confirmNumber() {
+        val digits = numberDigits
+        numberDigits = ""
+        val selected = numberedLiveChannel(currentQueue, digits)
+        if (selected != null) chooseLive(selected, currentQueue)
+        else Toast.makeText(context, "رقم قناة غير متاح", Toast.LENGTH_SHORT).show()
+    }
+    LaunchedEffect(numberDigits, currentQueue) {
+        if (numberDigits.isNotEmpty()) {
+            delay(1100L)
+            confirmNumber()
+        }
+    }
+    LaunchedEffect(isLive) {
+        if (isLive) while (isActive) {
+            programNow = System.currentTimeMillis()
+            delay(30_000L)
+        }
+    }
     var isPlaying by remember(player) { mutableStateOf(player.isPlaying) }
     var wantsPlayback by remember(player) { mutableStateOf(player.playWhenReady) }
     var isBuffering by remember(player) {
@@ -222,6 +268,27 @@ internal fun PlayerScreen(
     }
     fun handleQuickKey(event: KeyEvent): Boolean {
         if (event.action != KeyEvent.ACTION_DOWN || controlsLocked) return false
+        if (isLive && !quickMenuOpen) {
+            val digit = when (event.keyCode) {
+                in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> event.keyCode - KeyEvent.KEYCODE_0
+                in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> event.keyCode - KeyEvent.KEYCODE_NUMPAD_0
+                else -> null
+            }
+            if (digit != null && currentQueue.isNotEmpty()) {
+                if (event.repeatCount == 0) numberDigits = (if (numberDigits.length >= 5) "" else numberDigits) + digit
+                return true
+            }
+            if (numberDigits.isNotEmpty() && event.keyCode in listOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)) {
+                if (event.repeatCount == 0) confirmNumber()
+                return true
+            }
+        }
+        if (isLive && event.keyCode == KeyEvent.KEYCODE_ESCAPE) {
+            if (event.repeatCount == 0) {
+                if (quickMenuOpen) hideQuickMenu() else showQuickMenu()
+            }
+            return true
+        }
         return when (event.keyCode) {
             KeyEvent.KEYCODE_VOLUME_UP -> changeVolume(1)
             KeyEvent.KEYCODE_VOLUME_DOWN -> changeVolume(-1)
@@ -261,7 +328,7 @@ internal fun PlayerScreen(
         mutableStateOf(false)
     }
 
-    // Live Back returns immediately to browsing; VOD keeps its staged controls.
+    // Live Back opens/closes an overlay; playback remains mounted. VOD keeps its usual controls.
     BackHandler(enabled = true) {
         when {
             showResumePrompt -> onBack()
@@ -269,7 +336,7 @@ internal fun PlayerScreen(
                 showNextEpisodePrompt = false
                 autoPlayCancelled = true
             }
-            isLive -> onBack()
+            isLive -> if (quickMenuOpen) hideQuickMenu() else showQuickMenu()
             !controlsVisible -> controlsVisible = true
             fullscreen -> fullscreen = false
             else -> onBack()
@@ -559,9 +626,14 @@ internal fun PlayerScreen(
         }
     }
 
-    LaunchedEffect(tv, controlsVisible, controlsLocked, showResumePrompt, showNextEpisodePrompt, playbackError) {
-        if (tv && !controlsLocked && !showResumePrompt && !showNextEpisodePrompt && !playbackError) {
-            if (controlsVisible) runCatching { transportFocus.requestFocus() } else nativePlayerView?.requestFocus()
+    LaunchedEffect(tv, controlsVisible, controlsLocked, showResumePrompt, showNextEpisodePrompt, playbackError, quickMenuOpen) {
+        if (tv && !quickMenuOpen && !controlsLocked && !showResumePrompt && !showNextEpisodePrompt) {
+            delay(60L) // Allow the native video view to regain focus after closing the rail.
+            when {
+                playbackError -> runCatching { retryFocus.requestFocus() }
+                controlsVisible -> runCatching { transportFocus.requestFocus() }
+                else -> nativePlayerView?.requestFocus()
+            }
         }
     }
     LaunchedEffect(controlsVisible, isPlaying, controlsLocked, scrubPosition != null, resizeMenuExpanded, remoteActivity) {
@@ -591,8 +663,12 @@ internal fun PlayerScreen(
                 update = { playerView ->
                     playerView.player = playback.player
                     playerView.setResizeMode(selectedResizeMode)
+                    if (quickMenuOpen && playerView.hasFocus()) playerView.clearFocus()
+                    playerView.isFocusableInTouchMode = !quickMenuOpen
+                    playerView.isFocusable = !quickMenuOpen
                     playerView.setOnKeyListener { _, keyCode, event ->
                         if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+                        if (quickMenuOpen) return@setOnKeyListener handleQuickKey(event)
                         if (handleQuickKey(event)) return@setOnKeyListener true
                         if (showNextEpisodePrompt) {
                             when (keyCode) {
@@ -679,7 +755,7 @@ internal fun PlayerScreen(
                 }
             )
 
-            if (channelBanner && !controlsVisible && isLive) {
+            if (channelBanner && !controlsVisible && isLive && !quickMenuOpen) {
                 Row(Modifier.align(Alignment.TopStart).padding(16.dp)
                     .background(PlayerPanel, RoundedCornerShape(12.dp))
                     .border(1.dp, WajedInk.magenta, RoundedCornerShape(12.dp)).padding(10.dp),
@@ -688,6 +764,7 @@ internal fun PlayerScreen(
                     Column(Modifier.widthIn(max = 300.dp)) {
                         Text(item.title, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(item.category, color = WajedInk.amber, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        LiveProgramLines(channelPrograms, programNow)
                     }
                 }
             }
@@ -700,7 +777,7 @@ internal fun PlayerScreen(
                 )
             }
 
-            if (controlsVisible && !controlsLocked) {
+            if (controlsVisible && !controlsLocked && !quickMenuOpen) {
                 Column(Modifier.fillMaxSize().onPreviewKeyEvent {
                     if (tv) remoteActivity++
                     handleQuickKey(it.nativeKeyEvent)
@@ -712,12 +789,13 @@ internal fun PlayerScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        IconButton(onClick = onBack) {
+                        IconButton(onClick = { if (isLive) showQuickMenu() else onBack() }) {
                             Icon(Icons.Rounded.ArrowBack, contentDescription = stringResource(R.string.back), tint = Color.White)
                         }
                         Column(Modifier.weight(1f)) {
                             Text(item.title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 3)
                             Text(item.category, color = WajedInk.muted, fontSize = 12.sp, maxLines = 2)
+                            if (isLive) LiveProgramLines(channelPrograms, programNow)
                             if (audioWarning != null) Text(audioWarning.orEmpty(), color = Color(0xFFFFC07B), fontSize = 11.sp, maxLines = 2)
                         }
                         if (playback.castEnabled) MediaRouteButton(modifier = Modifier.size(42.dp))
@@ -883,13 +961,13 @@ internal fun PlayerScreen(
                 }
             }
 
-            if (playbackError && !busy) {
+            if (playbackError && !busy && !quickMenuOpen) {
                 Column(
                     modifier = Modifier.align(Alignment.Center).background(Color(0xF0191F30), RoundedCornerShape(16.dp)).padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(stringResource(R.string.playback_failed), color = Color.White)
-                    androidx.compose.material3.Button(onClick = {
+                    androidx.compose.material3.Button(modifier = Modifier.focusRequester(retryFocus), onClick = {
                         playbackError = false
                         player.prepare()
                         player.playWhenReady = true
@@ -1048,6 +1126,19 @@ internal fun PlayerScreen(
                         }
                     }
                 }
+            }
+            if (numberDigits.isNotEmpty() && !quickMenuOpen) {
+                Text("قناة $numberDigits", color = PlayerGold, fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.align(Alignment.TopCenter).padding(14.dp)
+                        .background(PlayerPanel, RoundedCornerShape(10.dp)).padding(12.dp))
+            }
+            if (isLive && quickMenuOpen) {
+                LiveQuickMenu(
+                    section = liveSection, current = item, previous = previousLive,
+                    programs = channelPrograms, now = programNow,
+                    onClose = ::hideQuickMenu, onExit = onExitLive,
+                    onPick = ::chooseLive, onQuickKey = ::handleQuickKey
+                )
             }
         }
     }

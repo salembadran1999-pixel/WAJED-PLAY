@@ -58,6 +58,7 @@ import java.util.UUID
     val favoriteItems: List<MediaItem> = emptyList(),
     val selectedItem: MediaItem? = null,
     val lastLiveItem: MediaItem? = null,
+    val previousLiveItem: MediaItem? = null,
     val resumePositionMs: Long = 0L,
     val selectedSeries: MediaItem? = null,
     val episodes: List<MediaItem> = emptyList(),
@@ -250,7 +251,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
             directSession = true
             uiState.value = uiState.value.copy(
                 connected = true, remoteSession = remote, isLoading = false, loadingMessage = null,
-                selectedSeries = null, selectedItem = null, lastLiveItem = null, episodes = emptyList(), isLoadingEpisodes = false,
+                selectedSeries = null, selectedItem = null, lastLiveItem = null, previousLiveItem = null, episodes = emptyList(), isLoadingEpisodes = false,
                 items = items, epgPrograms = emptyList(), guideStatus = null, episodeError = null,
                 sourceName = if (xtream) "Xtream · ${ProviderLinks.http(raw).host}" else "M3U",
                 activeSourceId = "", activeTab = "HOME", error = null,
@@ -330,7 +331,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
                     items = library,
                     epgPrograms = emptyList(),
                     guideStatus = null,
-                    selectedItem = null, lastLiveItem = null, selectedSeries = null, episodes = emptyList(),
+                    selectedItem = null, lastLiveItem = null, previousLiveItem = null, selectedSeries = null, episodes = emptyList(),
                     sourceName = "Xtream · ${credentials.serverUrl}",
                     savedSources = savedSources,
                     activeSourceId = if (rememberAccount) sourceId else "",
@@ -632,7 +633,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
                     items = library,
                     epgPrograms = emptyList(),
                     guideStatus = null,
-                    selectedItem = null, lastLiveItem = null, selectedSeries = null, episodes = emptyList(),
+                    selectedItem = null, lastLiveItem = null, previousLiveItem = null, selectedSeries = null, episodes = emptyList(),
                     sourceName = "M3U Playlist",
                     savedSources = savedSources,
                     activeSourceId = if (rememberAccount) sourceId else "",
@@ -761,7 +762,15 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun openLive(item: MediaItem) {
         playRequestGeneration++
-        uiState.value = uiState.value.copy(selectedItem = item, lastLiveItem = item, resumePositionMs = 0L, error = null)
+        val state = uiState.value
+        val last = state.lastLiveItem
+        val previous = when {
+            last == null || last.sourceKey != item.sourceKey -> null
+            !sameChannel(last, item) -> last
+            else -> state.previousLiveItem
+        }
+        uiState.value = state.copy(selectedItem = item, lastLiveItem = item, previousLiveItem = previous,
+            resumePositionMs = 0L, error = null)
     }
 
     fun zapLive(direction: Int) {
@@ -999,7 +1008,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
             items = emptyList(),
             epgPrograms = emptyList(),
             selectedItem = null,
-            lastLiveItem = null,
+            lastLiveItem = null, previousLiveItem = null,
             selectedSeries = null,
             episodes = emptyList(),
             sourceName = "",
@@ -1051,7 +1060,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
             items = emptyList(),
             epgPrograms = emptyList(),
             selectedItem = null,
-            lastLiveItem = null,
+            lastLiveItem = null, previousLiveItem = null,
             selectedSeries = null,
             episodes = emptyList(),
             sourceName = "",
@@ -1198,7 +1207,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
             items = emptyList(),
             epgPrograms = emptyList(),
             selectedItem = null,
-            lastLiveItem = null,
+            lastLiveItem = null, previousLiveItem = null,
             selectedSeries = null,
             episodes = emptyList(),
             activeTab = "HOME",
@@ -1268,6 +1277,15 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
         return if (state.parentalEnabled && !state.parentalUnlocked) {
             state.epgPrograms.filterNot { isRestrictedCategory(it.title) || isRestrictedCategory(it.description) }
         } else state.epgPrograms
+    }
+
+    internal fun playbackEpg(state: GoldenUiState, epgId: String): List<EpgProgram> {
+        if (epgId.isBlank()) return emptyList()
+        val locked = state.parentalEnabled && !state.parentalUnlocked
+        return state.epgPrograms.asSequence()
+            .filter { it.channelId == epgId }
+            .filterNot { locked && (isRestrictedCategory(it.title) || isRestrictedCategory(it.description)) }
+            .sortedBy { it.startEpochMs }.toList()
     }
 
     fun visibleLiveChannels(): List<MediaItem> {

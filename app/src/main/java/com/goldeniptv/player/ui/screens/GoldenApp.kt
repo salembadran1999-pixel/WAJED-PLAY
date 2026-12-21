@@ -57,6 +57,7 @@ import com.goldeniptv.player.core.settings.ExternalPlayer
 import com.goldeniptv.player.core.settings.resolveLiveFormat
 import android.widget.Toast
 import com.goldeniptv.player.data.model.MediaKind
+import com.goldeniptv.player.data.model.EpgProgram
 import com.goldeniptv.player.data.model.MediaRecency
 import com.goldeniptv.player.data.model.CatalogueIndex
 import com.goldeniptv.player.core.enrollment.DeviceEnrollment
@@ -247,6 +248,17 @@ fun GoldenApp(viewModel: GoldenViewModel) {
             val nextEpisode = state.episodes.getOrNull(currentEpisodeIndex + 1)
                 ?.takeIf { currentEpisodeIndex >= 0 }
 
+            val liveSection = if (playingItem.kind == MediaKind.LIVE) prepared?.get("LIVE") else null
+            val channelPrograms = remember(snapshot.epgPrograms, originalItem.epgId, originalItem.kind, locked) {
+                mutableStateOf<List<EpgProgram>>(emptyList())
+            }
+            LaunchedEffect(channelPrograms) {
+                if (playingItem.kind == MediaKind.LIVE && originalItem.epgId.isNotBlank()) {
+                    channelPrograms.value = withContext(Dispatchers.Default) {
+                        viewModel.playbackEpg(snapshot, originalItem.epgId)
+                    }
+                }
+            }
             key(playingItem.sourceKey, playingItem.id, playingItem.streamUrl) {
                 PlayerScreen(
                     item = playingItem,
@@ -261,6 +273,11 @@ fun GoldenApp(viewModel: GoldenViewModel) {
                     nextEpisode = nextEpisode,
                     onPlayNext = viewModel::play,
                     onZap = viewModel::zapLive,
+                    liveSection = liveSection,
+                    previousLive = snapshot.previousLiveItem?.let { liveSection?.current(it) },
+                    channelPrograms = channelPrograms.value,
+                    onLivePick = viewModel::playLive,
+                    onExitLive = { viewModel.closePlayer(); viewModel.setTab("HOME") },
                     soundState = liveSound
                 )
             }

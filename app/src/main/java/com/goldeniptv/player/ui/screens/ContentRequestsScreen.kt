@@ -3,10 +3,15 @@ package com.goldeniptv.player.ui.screens
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -14,11 +19,22 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.goldeniptv.player.data.model.ContentRequestSearch
 import com.goldeniptv.player.data.model.MediaItem
@@ -28,8 +44,23 @@ import com.goldeniptv.player.ui.theme.WajedInk
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private val RequestWhite = Color(0xFFF9F5FC)
+private val RequestMuted = Color(0xFFC5B7D2)
+private val RequestGreen = Color(0xFF9CF4AB)
+private val RequestAmber = Color(0xFFFFCF67)
+private val RequestStroke = Color(0xFF513761)
+private val RequestPanel = Color(0xFF1C1028)
+private val RequestShape = RoundedCornerShape(16.dp)
+private val RequestControlShape = RoundedCornerShape(11.dp)
+
+private data class RequestSearchOutcome(
+    val title: String, val kind: MediaKind, val catalogue: List<MediaItem>,
+    val complete: Boolean, val matches: List<MediaItem>
+)
 
 @Composable
 internal fun ContentRequestsScreen(
@@ -38,179 +69,299 @@ internal fun ContentRequestsScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val keyboard = LocalSoftwareKeyboardController.current
+    val latestCatalogue by rememberUpdatedState(catalogue)
+    val latestComplete by rememberUpdatedState(complete)
+    val latestAuthorized by rememberUpdatedState(authorized)
     var name by remember { mutableStateOf("") }
     var kind by remember { mutableStateOf(MediaKind.MOVIE) }
-    // Invalidate a previous search if the title, type, or catalogue changes.
-    var searched by remember(name, kind, catalogue, complete) { mutableStateOf<List<MediaItem>?>(null) }
+    var outcome by remember { mutableStateOf<RequestSearchOutcome?>(null) }
     var image by remember(name, kind) { mutableStateOf<Uri?>(null) }
     var searching by remember { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
+    var confirmation by remember { mutableStateOf("") }
     var history by remember { mutableStateOf<List<PanelMessages.ContentRequest>>(emptyList()) }
     var historyError by remember { mutableStateOf(false) }
+    var historyLoading by remember { mutableStateOf(true) }
     var reload by remember { mutableIntStateOf(0) }
     var historyTab by remember { mutableStateOf(false) }
+
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) image = uri
+        if (uri != null) { image = uri; message = "" }
     }
     LaunchedEffect(authorized, reload) {
-        history = emptyList()
-        if (authorized) while (true) {
-            try { history = PanelMessages.contentRequests(context); historyError = false }
-            catch (e: CancellationException) { throw e }
+        if (!authorized) {
+            history = emptyList(); historyError = false; historyLoading = false
+            return@LaunchedEffect
+        }
+        historyLoading = true
+        while (true) {
+            try {
+                history = PanelMessages.contentRequests(context)
+                historyError = false
+            } catch (e: CancellationException) { throw e }
             catch (_: Exception) { historyError = true }
+            finally { historyLoading = false }
             delay(30_000)
         }
     }
-    val matches = searched
+
+    val matches = outcome?.takeIf {
+        it.title == name && it.kind == kind && it.catalogue === catalogue && it.complete == complete
+    }?.matches
     val visibleMatches = remember(matches, visible) {
         if (matches.isNullOrEmpty()) emptyList() else {
             val allowed = visible.toHashSet()
             matches.filter { it in allowed }.take(50)
         }
     }
-    val queryValid = ContentRequestSearch.validTitle(name)
+    // Only use genuine artwork from a visible exact catalogue match.
+    // Requests not yet in the library get a media-type icon, not a fabricated poster.
+    var historyArt by remember(visible, history) { mutableStateOf<Map<Int, String>>(emptyMap()) }
+    LaunchedEffect(visible, history) {
+        if (history.isNotEmpty()) historyArt = withContext(Dispatchers.Default) {
+            val pending = history.groupBy { (if (it.type == "series") MediaKind.SERIES else MediaKind.MOVIE) to ContentRequestSearch.titleKey(it.title) }
+            val scanContext = kotlinx.coroutines.currentCoroutineContext()
+            buildMap<Int, String> {
+                for (item in visible) {
+                    scanContext.ensureActive()
+                    val art = item.posterUrl.ifBlank { item.logoUrl }
+                    if (art.isNotBlank()) pending[item.kind to ContentRequestSearch.titleKey(item.title)]?.forEach { entry ->
+                        if (!containsKey(entry.id)) put(entry.id, art)
+                    }
+                }
+            }
+        }
+    }
     val possible = complete && catalogue.isNotEmpty()
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(onClick = onBack) { Text("رجوع") }
-                Column(Modifier.weight(1f)) {
-                    Text("طلبات المحتوى", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("ابحث في مكتبتك أو اطلب إضافة عمل جديد", color = WajedInk.muted)
+    val canSearch = ContentRequestSearch.validTitle(name) && !searching && !sending && catalogue.isNotEmpty()
+    val searchAction: () -> Unit = {
+        if (canSearch) {
+            keyboard?.hide()
+            searching = true; message = ""; confirmation = ""
+            val title = name
+            val type = kind
+            scope.launch {
+                try {
+                    val found = withContext(Dispatchers.Default) { ContentRequestSearch.find(catalogue, title, type) }
+                    outcome = RequestSearchOutcome(title, type, catalogue, complete, found)
                 }
-                Icon(Icons.Rounded.PostAdd, contentDescription = null, tint = WajedInk.violet, modifier = Modifier.size(32.dp))
+                finally { searching = false }
             }
         }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = !historyTab, onClick = { historyTab = false }, label = { Text("طلب جديد") })
-                FilterChip(selected = historyTab, onClick = { historyTab = true; reload++ }, label = { Text("طلباتي") })
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = onFavorites) { Text("المفضلة") }
+    }
+    val sendAction: () -> Unit = send@{
+        val selectedImage = image ?: return@send
+        if (sending || !possible || !authorized || matches == null || matches.isNotEmpty()) return@send
+        val title = name
+        val type = kind
+        sending = true; message = ""
+        scope.launch {
+            try {
+                val current = latestCatalogue
+                val check = withContext(Dispatchers.Default) { ContentRequestSearch.find(current, title, type) }
+                if (check.isNotEmpty()) { outcome = RequestSearchOutcome(title, type, current, latestComplete, check); return@launch }
+                if (current !== latestCatalogue || !latestComplete || !latestAuthorized) {
+                    message = "تغيرت المكتبة أو حالة الاشتراك. أعد البحث أولاً."
+                    return@launch
+                }
+                if (PanelMessages.requestContent(context, title, if (type == MediaKind.MOVIE) "movie" else "series", selectedImage)) {
+                    name = ""; image = null; confirmation = "تم تسجيل طلبك بنجاح"; reload++; historyTab = true
+                } else message = "تعذر إرسال الطلب."
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                message = when (e.message) {
+                    "image_too_large" -> "الصورة أكبر من 3 ميجابايت."
+                    "invalid_image" -> "اختر صورة JPG أو PNG أو WEBP."
+                    else -> "تعذر إرسال الطلب؛ حاول مرة أخرى."
+                }
+            } finally { sending = false }
+        }
+    }
+    val pickAction: () -> Unit = {
+        try { picker.launch("image/*") }
+        catch (_: Exception) { message = "لا يوجد منتقي صور على هذا الجهاز." }
+    }
+    val historyAction: (PanelMessages.ContentRequest) -> Unit = {
+        if (!sending && !searching) {
+            kind = if (it.type == "series") MediaKind.SERIES else MediaKind.MOVIE
+            name = it.title; message = ""; historyTab = false
+            if (catalogue.isNotEmpty()) {
+                val title = it.title
+                val type = kind
+                searching = true
+                scope.launch {
+                    try {
+                        val found = withContext(Dispatchers.Default) { ContentRequestSearch.find(catalogue, title, type) }
+                        outcome = RequestSearchOutcome(title, type, catalogue, complete, found)
+                    } finally { searching = false }
+                }
             }
         }
-        if (historyTab) {
-            item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("متابعة الطلبات", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    TextButton(onClick = { reload++ }, enabled = authorized) { Text("تحديث") }
-                }
-                if (!authorized) Text("خدمة الطلبات غير مفعلة لهذا الجهاز.")
-                else if (historyError) Text("تعذر جلب الطلبات؛ حاول التحديث.", color = MaterialTheme.colorScheme.error)
-                else if (history.isEmpty()) Text("لا توجد طلبات مسجلة.")
-            }
-            items(history, key = { it.id }) { entry ->
-                val status = when (entry.status) {
-                    "fulfilled" -> "تمت الإضافة"
-                    "reviewing" -> "قيد التجهيز"
-                    "rejected" -> "تعذر توفير المحتوى"
-                    else -> "بانتظار المراجعة"
-                }
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text(entry.title, style = MaterialTheme.typography.titleMedium)
-                        Text("$status  •  #${entry.id}", color = if (entry.status == "fulfilled") Color(0xFF95DBCD) else WajedInk.amber)
-                        Text(entry.created, color = WajedInk.muted, style = MaterialTheme.typography.bodySmall)
-                        if (entry.message.isNotBlank() && entry.message != "null") Text(entry.message)
-                        if (entry.status == "fulfilled") OutlinedButton(onClick = {
-                            kind = if (entry.type == "series") MediaKind.SERIES else MediaKind.MOVIE
-                            name = entry.title; historyTab = false; message = "ابحث في المكتبة المحدثة لتشغيل المحتوى."
-                        }) { Text("البحث عن المحتوى") }
+    }
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        BoxWithConstraints(
+            Modifier.fillMaxSize().background(
+                Brush.linearGradient(listOf(Color(0xFF100619), Color(0xFF1A0927), Color(0xFF090611)))
+            )
+        ) {
+            val wide = maxWidth >= 640.dp && maxWidth > maxHeight * 1.08f
+            val short = maxHeight < 430.dp
+            val gutter = if (short) 12.dp else 20.dp
+            val space = if (short) 8.dp else 14.dp
+            val backFocus = remember { FocusRequester() }
+            LaunchedEffect(Unit) { runCatching { backFocus.requestFocus() } }
+            Column(Modifier.fillMaxSize().padding(gutter), verticalArrangement = Arrangement.spacedBy(space)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    var focused by remember { mutableStateOf(false) }
+                    OutlinedIconButton(
+                        onClick = onBack, modifier = Modifier.size(if (short) 38.dp else 46.dp)
+                            .focusRequester(backFocus).onFocusChanged { focused = it.isFocused },
+                        colors = IconButtonDefaults.outlinedIconButtonColors(contentColor = RequestWhite),
+                        border = BorderStroke(if (focused) 2.dp else 1.dp, if (focused) WajedInk.focus else RequestStroke)
+                    ) {
+                        Icon(Icons.Rounded.ArrowBack, contentDescription = "رجوع")
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("طلبات المحتوى", color = RequestWhite, fontSize = if (short) 22.sp else 27.sp,
+                            fontWeight = FontWeight.Bold, maxLines = 1)
+                        if (wide || !short) Text("ابحث في مكتبتك أو اطلب إضافة عمل جديد",
+                            color = RequestMuted, fontSize = if (short) 12.sp else 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (wide) {
+                        WajedBrandLockup(compact = true, wordmarkWidth = if (short) 100.dp else 132.dp, modifier = Modifier)
                     }
                 }
-            }
-        } else {
-            item {
-                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = WajedInk.panel)) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("نوع المحتوى", style = MaterialTheme.typography.titleMedium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            FilterChip(kind == MediaKind.MOVIE, { kind = MediaKind.MOVIE; message = "" },
-                                { Text("فيلم") }, enabled = !searching && !sending, leadingIcon = { Icon(Icons.Rounded.Movie, null) })
-                            FilterChip(kind == MediaKind.SERIES, { kind = MediaKind.SERIES; message = "" },
-                                { Text("مسلسل") }, enabled = !searching && !sending, leadingIcon = { Icon(Icons.Rounded.Tv, null) })
-                        }
-                        OutlinedTextField(name, { name = it.take(180); message = "" }, Modifier.fillMaxWidth(),
-                            enabled = !searching && !sending, singleLine = true, label = { Text("اسم الفيلم أو المسلسل") })
-                        Button(onClick = {
-                            searching = true; message = ""
-                            scope.launch {
-                                try { searched = withContext(Dispatchers.Default) { ContentRequestSearch.find(catalogue, name, kind) } }
-                                finally { searching = false }
-                            }
-                        }, enabled = queryValid && !searching && !sending && catalogue.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
-                            Icon(Icons.Rounded.Search, null); Spacer(Modifier.width(8.dp)); Text(if (searching) "جارٍ البحث..." else "البحث في المكتبة")
-                        }
-                        if (!complete) Text("المكتبة غير مكتملة حالياً؛ حدّث القوائم قبل إرسال طلب.", color = WajedInk.amber)
-                        if (message.isNotBlank()) Text(message, color = WajedInk.amber)
+                if (!wide) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        RequestButton("طلب جديد", { historyTab = false }, Modifier.weight(1f), selected = !historyTab)
+                        RequestButton("طلباتي", { historyTab = true; reload++ }, Modifier.weight(1f), selected = historyTab)
+                        TextButton(onClick = onFavorites) { Text("المفضلة", color = RequestMuted, maxLines = 1) }
                     }
                 }
-            }
-            if (!matches.isNullOrEmpty()) {
-                item {
-                    Text("المحتوى موجود بالفعل", color = Color(0xFF95DBCD), style = MaterialTheme.typography.titleMedium)
-                    Text("لا حاجة لإرسال طلب. اختر العمل لتشغيله أو فتح حلقاته.")
-                    if (visibleMatches.isEmpty()) Text("المحتوى موجود لكن غير متاح للعرض في إعدادات هذا الملف.")
-                    if (visibleMatches.size == 50) Text("حسّن اسم البحث لعرض نتائج أكثر تحديداً.")
-                }
-                items(visibleMatches) { item ->
-                    Card(Modifier.fillMaxWidth()) {
-                        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            AsyncImage(model = item.posterUrl.ifBlank { item.logoUrl }, contentDescription = null,
-                                contentScale = ContentScale.Crop, modifier = Modifier.size(64.dp, 92.dp).clip(RoundedCornerShape(9.dp)))
-                            Column(Modifier.weight(1f)) {
-                                Text(item.title, fontWeight = FontWeight.Bold)
-                                Text(item.category, color = WajedInk.muted, style = MaterialTheme.typography.bodySmall)
-                            }
-                            Button(onClick = { onOpen(item) }) { Text(if (item.kind == MediaKind.SERIES) "الحلقات" else "تشغيل") }
-                        }
-                    }
-                }
-            } else if (matches != null) {
-                item {
-                    Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("لم نجد نتائج مطابقة", style = MaterialTheme.typography.titleMedium)
-                            if (!possible) Text("لا يمكن التأكد من توفر هذا القسم. حدّث المكتبة وحاول مرة أخرى.")
-                            else if (!authorized) Text("تحتاج إلى اشتراك متصل باللوحة وتفعيل خدمة الطلبات.")
-                            else {
-                                Text("أرفق صورة واضحة للعمل لإرسال طلبك إلى الإدارة.")
-                                image?.let { AsyncImage(it, "الصورة المرفقة", Modifier.height(130.dp).fillMaxWidth(), contentScale = ContentScale.Fit) }
-                                OutlinedButton(onClick = {
-                                    try { picker.launch("image/*") }
-                                    catch (_: Exception) { message = "لا يوجد منتقي صور على هذا الجهاز." }
-                                }, enabled = !sending, modifier = Modifier.fillMaxWidth()) {
-                                    Icon(Icons.Rounded.AddPhotoAlternate, null); Spacer(Modifier.width(8.dp))
-                                    Text(if (image == null) "إرفاق صورة (إلزامي)" else "تغيير الصورة")
+                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(space)) {
+                    if (wide || !historyTab) {
+                        RequestSection(if (wide) Modifier.weight(2f).fillMaxHeight() else Modifier.fillMaxSize()) {
+                            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(if (short) 12.dp else 18.dp),
+                                verticalArrangement = Arrangement.spacedBy(if (short) 8.dp else 12.dp)) {
+                                item {
+                                    Text("طلب جديد", color = RequestWhite, fontSize = if (short) 19.sp else 23.sp, fontWeight = FontWeight.Bold)
                                 }
-                                if (message.isNotBlank()) Text(message, color = WajedInk.amber)
-                                Text("JPG / PNG / WEBP • حتى 3 MB", style = MaterialTheme.typography.bodySmall, color = WajedInk.muted)
-                                Button(onClick = {
-                                    val selectedImage = image ?: return@Button
-                                    sending = true
-                                    scope.launch {
-                                        try {
-                                            val check = withContext(Dispatchers.Default) { ContentRequestSearch.find(catalogue, name, kind) }
-                                            if (check.isNotEmpty()) { searched = check; return@launch }
-                                            if (PanelMessages.requestContent(context, name, if (kind == MediaKind.MOVIE) "movie" else "series", selectedImage)) {
-                                                name = ""; image = null; message = "تم تسجيل الطلب. تابع حالته من طلباتي."; reload++; historyTab = true
-                                            } else message = "تعذر إرسال الطلب."
-                                        } catch (e: CancellationException) { throw e }
-                                        catch (e: Exception) {
-                                            message = when (e.message) {
-                                                "image_too_large" -> "الصورة أكبر من 3 ميجابايت."
-                                                "invalid_image" -> "اختر صورة JPG أو PNG أو WEBP."
-                                                else -> "تعذر إرسال الطلب؛ حاول مرة أخرى."
-                                            }
-                                        } finally { sending = false }
+                                item {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        RequestTypeCard("فيلم", Icons.Rounded.Movie, kind == MediaKind.MOVIE, !searching && !sending,
+                                            { kind = MediaKind.MOVIE; message = ""; confirmation = "" }, Modifier.weight(1f), short)
+                                        RequestTypeCard("مسلسل", Icons.Rounded.Tv, kind == MediaKind.SERIES, !searching && !sending,
+                                            { kind = MediaKind.SERIES; message = ""; confirmation = "" }, Modifier.weight(1f), short)
                                     }
-                                }, enabled = image != null && !sending, modifier = Modifier.fillMaxWidth()) {
-                                    Text(if (sending) "جارٍ الإرسال..." else "إرسال الطلب")
+                                }
+                                item {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedTextField(
+                                            value = name, onValueChange = { name = it.take(180); message = ""; confirmation = "" },
+                                            modifier = Modifier.weight(1f), enabled = !searching && !sending,
+                                            placeholder = { Text("اسم العمل بالكامل", color = RequestMuted, maxLines = 1) },
+                                            leadingIcon = { Icon(Icons.Rounded.Search, null, tint = RequestMuted) },
+                                            singleLine = true, shape = RequestControlShape,
+                                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                            keyboardActions = KeyboardActions(onSearch = { searchAction() }),
+                                            colors = OutlinedTextFieldDefaults.colors(
+                                                focusedTextColor = RequestWhite, unfocusedTextColor = RequestWhite,
+                                                focusedBorderColor = WajedInk.focus, unfocusedBorderColor = RequestStroke,
+                                                disabledTextColor = RequestMuted, disabledBorderColor = RequestStroke,
+                                                cursorColor = WajedInk.violet, focusedContainerColor = Color(0xFF1D1329),
+                                                unfocusedContainerColor = Color(0xFF1D1329)
+                                            )
+                                        )
+                                        RequestButton(if (searching) "جارٍ البحث" else "بحث", searchAction, enabled = canSearch)
+                                    }
+                                    if (!complete) Text("المكتبة غير مكتملة؛ حدّث القوائم قبل الإرسال.", color = RequestAmber, fontSize = 12.sp)
+                                }
+                                if (message.isNotBlank()) item { Text(message, color = RequestAmber, fontSize = 13.sp) }
+                                if (!matches.isNullOrEmpty()) {
+                                    item {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                            Icon(Icons.Rounded.CheckCircle, null, tint = RequestGreen, modifier = Modifier.size(20.dp))
+                                            Text("المحتوى موجود بالفعل", color = RequestGreen, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                                        }
+                                        if (visibleMatches.isEmpty()) Text("المحتوى غير متاح للعرض في إعدادات هذا الملف.", color = RequestMuted)
+                                    }
+                                    items(visibleMatches) { item -> RequestResultCard(item, { onOpen(item) }, short) }
+                                } else if (matches != null) {
+                                    item {
+                                        Column(Modifier.fillMaxWidth().clip(RequestControlShape)
+                                            .background(Color(0xFF22152F)).border(1.dp, RequestStroke, RequestControlShape).padding(12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                Icon(Icons.Rounded.SearchOff, null, tint = RequestAmber)
+                                                Text("المحتوى غير موجود", color = RequestWhite, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                                            }
+                                            if (!possible) Text("حدّث مكتبتك أولاً لنتأكد من توفر المحتوى.", color = RequestMuted)
+                                            else if (!authorized) Text("خدمة الطلبات غير مفعلة لهذا الجهاز.", color = RequestMuted)
+                                            else {
+                                                Text("أرفق صورة العمل لإرسال الطلب إلى الإدارة.", color = RequestMuted, fontSize = 13.sp)
+                                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                                    if (image != null) AsyncImage(image, "الصورة المرفقة",
+                                                        Modifier.size(72.dp, 76.dp).clip(RequestControlShape), contentScale = ContentScale.Crop)
+                                                    Column(Modifier.weight(1f)) {
+                                                        RequestButton(if (image == null) "إرفاق صورة" else "تغيير الصورة", pickAction,
+                                                            Modifier.fillMaxWidth(), selected = false, enabled = !sending, icon = Icons.Rounded.AddPhotoAlternate)
+                                                        Text("إلزامي · JPG / PNG / WEBP · 3 MB", color = RequestMuted, fontSize = 11.sp)
+                                                    }
+                                                }
+                                                RequestButton(if (sending) "جارٍ الإرسال..." else "إرسال الطلب", sendAction, Modifier.fillMaxWidth(),
+                                                    enabled = image != null && !sending, icon = Icons.Rounded.Send)
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    item {
+                                        Box(Modifier.fillMaxWidth().heightIn(min = if (short) 56.dp else 110.dp)
+                                            .clip(RequestControlShape).background(Color(0xFF130D1E))
+                                            .border(1.dp, RequestStroke.copy(alpha = .65f), RequestControlShape).padding(12.dp),
+                                            contentAlignment = Alignment.Center) {
+                                            Text(if (searching) "جارٍ فحص المكتبة..." else "اكتب الاسم الكامل ثم ابحث",
+                                                color = RequestMuted, fontSize = 13.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (wide || historyTab) {
+                        RequestSection(if (wide) Modifier.weight(1f).fillMaxHeight() else Modifier.fillMaxSize()) {
+                            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(if (short) 10.dp else 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                item {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Text("طلباتي", color = RequestWhite, fontSize = if (short) 19.sp else 23.sp, fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.weight(1f))
+                                        var focused by remember { mutableStateOf(false) }
+                                        IconButton(onClick = { reload++ }, enabled = authorized, modifier = Modifier.size(36.dp)
+                                            .onFocusChanged { focused = it.isFocused }.border(if (focused) 2.dp else 0.dp,
+                                                if (focused) WajedInk.focus else Color.Transparent, RequestControlShape)) {
+                                            Icon(Icons.Rounded.Refresh, "تحديث الطلبات", tint = RequestMuted)
+                                        }
+                                    }
+                                    if (confirmation.isNotBlank()) Text(confirmation, color = RequestGreen, fontSize = 13.sp)
+                                    when {
+                                        !authorized -> Text("الخدمة غير مفعلة", color = RequestMuted)
+                                        historyLoading && history.isEmpty() -> LinearProgressIndicator(Modifier.fillMaxWidth(), color = WajedInk.violet)
+                                        historyError -> Text("تعذر تحديث الطلبات.", color = RequestAmber)
+                                        history.isEmpty() -> Text("لا توجد طلبات بعد.", color = RequestMuted)
+                                    }
+                                }
+                                items(history, key = { it.id }) { entry ->
+                                    RequestHistoryCard(entry, historyArt[entry.id], { historyAction(entry) }, !searching && !sending)
+                                }
+                                if (wide) item {
+                                    TextButton(onClick = onFavorites) {
+                                        Icon(Icons.Rounded.FavoriteBorder, null, Modifier.size(17.dp), tint = RequestMuted)
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("المفضلة", color = RequestMuted)
+                                    }
                                 }
                             }
                         }
@@ -218,5 +369,123 @@ internal fun ContentRequestsScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun RequestSection(modifier: Modifier, content: @Composable () -> Unit) {
+    Box(modifier.clip(RequestShape).background(
+        Brush.verticalGradient(listOf(Color(0xFF251333), RequestPanel, Color(0xFF180D23)))
+    ).border(1.dp, RequestStroke, RequestShape)) {
+        content()
+    }
+}
+
+/** All actions have a high contrast keyboard/DPAD focus outline. */
+@Composable
+private fun RequestButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier,
+    selected: Boolean = true, enabled: Boolean = true, icon: ImageVector? = null) {
+    var focused by remember { mutableStateOf(false) }
+    val fill = if (!enabled) listOf(Color(0xFF32283E), Color(0xFF32283E))
+        else if (selected) listOf(Color(0xFFD247DE), Color(0xFF8D09AE))
+        else listOf(Color(0xFF2B1939), Color(0xFF23132D))
+    Button(onClick = onClick, enabled = enabled, modifier = modifier
+        .clip(RequestControlShape).background(Brush.verticalGradient(fill))
+        .onFocusChanged { focused = it.isFocused },
+        shape = RequestControlShape,
+        border = BorderStroke(if (focused) 2.dp else 1.dp, when {
+            focused -> WajedInk.focus
+            enabled && selected -> Color(0xFFD96DE9)
+            else -> RequestStroke
+        }),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Color.Transparent, contentColor = RequestWhite,
+            disabledContainerColor = Color.Transparent, disabledContentColor = Color(0xFFA69AB0)),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
+        if (icon != null) {
+            Icon(icon, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
+        }
+        Text(label, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun RequestTypeCard(label: String, icon: ImageVector, selected: Boolean, enabled: Boolean,
+    onClick: () -> Unit, modifier: Modifier, short: Boolean) {
+    var focused by remember { mutableStateOf(false) }
+    Surface(onClick = onClick, enabled = enabled, modifier = modifier.height(if (short) 58.dp else 78.dp)
+        .onFocusChanged { focused = it.isFocused },
+        shape = RequestControlShape, color = Color.Transparent,
+        border = BorderStroke(if (focused || selected) 2.dp else 1.dp, when {
+            focused -> WajedInk.focus
+            selected -> Color(0xFFED80FF)
+            else -> RequestStroke
+        })
+    ) {
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
+            if (selected) listOf(Color(0xFF4D175B), Color(0xFF281435))
+            else listOf(Color(0xFF20182C), Color(0xFF2C1D38))
+        )), contentAlignment = Alignment.Center) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(icon, null, tint = if (selected) WajedInk.violet else RequestMuted, modifier = Modifier.size(if (short) 25.dp else 33.dp))
+                Text(label, color = RequestWhite, fontSize = if (short) 17.sp else 22.sp, fontWeight = FontWeight.Bold)
+            }
+            if (selected) Icon(Icons.Rounded.CheckCircle, null, tint = WajedInk.violet, modifier = Modifier.align(Alignment.TopStart).padding(6.dp).size(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun RequestResultCard(item: MediaItem, onOpen: () -> Unit, short: Boolean) {
+    val artwork = item.posterUrl.ifBlank { item.logoUrl }
+    Box(Modifier.fillMaxWidth().heightIn(min = if (short) 105.dp else 150.dp).clip(RequestShape)
+        .background(Color(0xFF20112E)).border(1.dp, RequestStroke, RequestShape)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(if (short) 100.dp else 148.dp).height(if (short) 123.dp else 170.dp)
+                .background(Color(0xFF332341)), contentAlignment = Alignment.Center) {
+                Icon(if (item.kind == MediaKind.SERIES) Icons.Rounded.Tv else Icons.Rounded.Movie,
+                    null, tint = RequestMuted, modifier = Modifier.size(38.dp))
+                if (artwork.isNotBlank()) AsyncImage(artwork, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
+            Column(Modifier.weight(1f).padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(item.title, color = RequestWhite, fontSize = if (short) 17.sp else 23.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(if (item.kind == MediaKind.SERIES) "مسلسل" else "فيلم", color = RequestMuted, fontSize = 12.sp)
+                RequestButton(if (item.kind == MediaKind.SERIES) "فتح الحلقات" else "تشغيل الآن", onOpen, icon = Icons.Rounded.PlayArrow)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RequestHistoryCard(entry: PanelMessages.ContentRequest, art: String?, onOpen: () -> Unit, enabled: Boolean) {
+    val (status, tint, icon) = when (entry.status) {
+        "fulfilled" -> Triple("تمت الإضافة", RequestGreen, Icons.Rounded.CheckCircle)
+        "reviewing" -> Triple("قيد التجهيز", RequestAmber, Icons.Rounded.Schedule)
+        "rejected" -> Triple("تعذر التوفير", Color(0xFFFFA3AD), Icons.Rounded.Close)
+        else -> Triple("قيد المراجعة", RequestAmber, Icons.Rounded.Schedule)
+    }
+    Column(Modifier.fillMaxWidth().clip(RequestControlShape).background(Color(0xFF281A35))
+        .border(1.dp, RequestStroke, RequestControlShape).padding(9.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Box(Modifier.size(54.dp, 67.dp).clip(RoundedCornerShape(7.dp)).background(Color(0xFF3A244A)), contentAlignment = Alignment.Center) {
+                Icon(if (entry.type == "series") Icons.Rounded.Tv else Icons.Rounded.Movie,
+                    null, tint = RequestMuted, modifier = Modifier.size(25.dp))
+                if (!art.isNullOrBlank()) AsyncImage(art, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(entry.title, color = RequestWhite, fontWeight = FontWeight.Bold, fontSize = 15.sp,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Row(Modifier.clip(RoundedCornerShape(20.dp)).background(tint.copy(alpha = .12f)).padding(horizontal = 7.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Icon(icon, null, tint = tint, modifier = Modifier.size(13.dp))
+                    Text(status, color = tint, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text(entry.created.take(10), color = RequestMuted, fontSize = 11.sp, maxLines = 1)
+            }
+        }
+        if (entry.message.isNotBlank() && entry.message != "null") Text(entry.message, color = RequestMuted, fontSize = 12.sp)
+        if (entry.status == "fulfilled") RequestButton("فتح المحتوى", onOpen, Modifier.fillMaxWidth(), enabled = enabled,
+            selected = false, icon = Icons.Rounded.PlayArrow)
     }
 }

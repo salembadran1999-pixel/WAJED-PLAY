@@ -22,7 +22,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.PostAdd
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Lock
@@ -84,8 +83,7 @@ internal fun WajedReferenceHome(
     onRestart: () -> Unit,
     onNotifications: () -> Unit,
     onParental: (() -> Unit)?,
-    interfaceSettings: com.goldeniptv.player.notifications.PanelInterface = com.goldeniptv.player.notifications.PanelInterface(),
-    onPanelTools: (() -> Unit)? = null
+    interfaceSettings: com.goldeniptv.player.notifications.PanelInterface = com.goldeniptv.player.notifications.PanelInterface()
 ) {
     var searchOpen by remember { mutableStateOf(false) }
     var confirmation by remember { mutableStateOf<String?>(null) }
@@ -137,7 +135,7 @@ internal fun WajedReferenceHome(
                     ReferenceHeader(
                         state, compact, Modifier.fillMaxWidth().height(headerHeight),
                         onSearch = { searchOpen = true }, onNotifications = onNotifications,
-                        onAccount = { onTab("ACCOUNT") }, onParental = onParental, onPanelTools = onPanelTools
+                        onAccount = { onTab("ACCOUNT") }, onParental = onParental
                     )
                     Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
                         if (showLive) ReferenceTile("مباشر", Icons.Rounded.LiveTv, Modifier.weight(.22f).fillMaxHeight().focusRequester(firstFocus).then(if (complete) Modifier.focusProperties { right = movieFocus } else Modifier),
@@ -166,7 +164,7 @@ internal fun WajedReferenceHome(
             } else {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = pad, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ReferenceHeader(state, true, Modifier.fillMaxWidth().height(headerHeight), { searchOpen = true }, onNotifications, { onTab("ACCOUNT") }, onParental, portrait = true, onPanelTools = onPanelTools)
+                    ReferenceHeader(state, true, Modifier.fillMaxWidth().height(headerHeight), { searchOpen = true }, onNotifications, { onTab("ACCOUNT") }, onParental, portrait = true)
                     if (showLive) ReferenceTile("مباشر", Icons.Rounded.LiveTv, Modifier.fillMaxWidth().height(138.dp).focusRequester(firstFocus), 75.dp, 22) { onTab("LIVE") }
                     if (showMovies || showSeries) Row(Modifier.fillMaxWidth().height(105.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (showMovies) ReferenceTile("أفلام", Icons.Rounded.Movie, Modifier.weight(1f).fillMaxHeight().then(if (!showLive) Modifier.focusRequester(firstFocus) else Modifier), 36.dp, 16) { onTab("MOVIES") }
@@ -217,8 +215,7 @@ private fun ReferenceHeader(
     onNotifications: () -> Unit,
     onAccount: () -> Unit,
     onParental: (() -> Unit)?,
-    portrait: Boolean = false,
-    onPanelTools: (() -> Unit)? = null
+    portrait: Boolean = false
 ) {
     val headerActionSize = if (portrait) 36.dp else if (compact) 42.dp else 46.dp
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
@@ -232,7 +229,6 @@ private fun ReferenceHeader(
             horizontalArrangement = Arrangement.spacedBy(if (portrait) 3.dp else 7.dp)) {
             HeaderAction(Icons.Rounded.NotificationsNone, "الإشعارات", headerActionSize, onNotifications)
             HeaderAction(Icons.Rounded.Search, "البحث", headerActionSize, onSearch)
-            if (onPanelTools != null) HeaderAction(Icons.Rounded.Add, "خدمات اللوحة", headerActionSize, onPanelTools)
             if (onParental != null) HeaderAction(Icons.Rounded.Lock, "الرقابة الأبوية", headerActionSize, onParental)
         }
         val expiry = state.subscriptionExpiryDate.trim().takeUnless { it.isBlank() || it.equals("null", true) || it == "0" } ?: "غير متاح"

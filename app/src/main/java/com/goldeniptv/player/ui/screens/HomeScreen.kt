@@ -68,6 +68,7 @@ import androidx.compose.material3.Divider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -163,7 +164,6 @@ internal fun HomeScreen(
     val panelContext = LocalContext.current
     val panelScope = rememberCoroutineScope()
     var panelInterface by remember { mutableStateOf(PanelMessages.cachedInterface(panelContext)) }
-    var toolsOpen by remember { mutableStateOf(false) }
     var panelAuthorized by remember(state.activeProfileId) { mutableStateOf(false) }
     LaunchedEffect(state.activeProfileId) {
         while (true) {
@@ -214,7 +214,7 @@ internal fun HomeScreen(
         }
     }
 
-    val legacyCatalogue = state.activeTab !in setOf("HOME", "LIVE", "MOVIES", "SERIES", "FAVORITES", "LATEST")
+    val legacyCatalogue = state.activeTab !in setOf("HOME", "LIVE", "MOVIES", "SERIES", "FAVORITES", "LATEST", "REQUESTS")
     val categories = remember(visibleItems, legacyCatalogue) {
         if (legacyCatalogue) CategoryOrdering.build(visibleItems) else emptyList()
     }
@@ -285,7 +285,6 @@ internal fun HomeScreen(
                 onRestart = onRestart,
                 onNotifications = { showNotifications = true },
                 interfaceSettings = panelInterface,
-                onPanelTools = if (panelAuthorized && (panelInterface.requests || panelInterface.playlists)) ({ toolsOpen = true }) else null,
                 onParental = if (parentalEnabled) ({
                     if (parentalUnlocked) onLockParental() else showPinDialog = true
                 }) else null
@@ -374,7 +373,14 @@ internal fun HomeScreen(
 
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (state.activeTab == "ACCOUNT") {
-                        SubscriptionDetailsScreen(state = state)
+                        Column(Modifier.fillMaxSize()) {
+                            if (panelAuthorized && panelInterface.playlists) {
+                                OutlinedButton(onClick = onManagedPlaylist, modifier = Modifier.fillMaxWidth()) {
+                                    Text("استلام قائمة اللوحة")
+                                }
+                            }
+                            Box(Modifier.weight(1f).fillMaxWidth()) { SubscriptionDetailsScreen(state = state) }
+                        }
                     } else if (state.activeTab == "HOME") {
                         DashboardContent(
                             items = visibleItems,
@@ -465,24 +471,6 @@ internal fun HomeScreen(
             }
         }
     }
-    if (toolsOpen) AlertDialog(
-        onDismissRequest = { toolsOpen = false },
-        title = { Text("خدمات اللوحة") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (panelInterface.requests) {
-                    Button(onClick = { toolsOpen = false; onTab("REQUESTS") }) { Text("طلبات المحتوى") }
-                }
-                if (panelInterface.playlists) {
-                    Text("استلام القائمة المرسلة لجهازك وفتحها إذا نجح التحقق.")
-                    Button(onClick = { toolsOpen = false; onManagedPlaylist() }) {
-                        Text("استلام قائمة اللوحة")
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { toolsOpen = false }) { Text("إغلاق") } }
-    )
     if (showNotifications || popup != null) {
         val shown = popup?.let { listOf(it) } ?: notices
         WajedNoticeDialog(notices = shown, error = noticeError,

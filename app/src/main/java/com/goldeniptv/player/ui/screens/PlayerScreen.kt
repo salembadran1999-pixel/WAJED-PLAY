@@ -27,6 +27,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -84,6 +85,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -109,6 +111,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -148,6 +151,10 @@ internal fun PlayerScreen(
     channelPrograms: List<EpgProgram> = emptyList(),
     onLivePick: (MediaItem, List<MediaItem>) -> Unit = { _, _ -> },
     onExitLive: () -> Unit = onBack,
+    liveBrowserOpen: Boolean = false,
+    onLiveBrowserOpen: (Boolean) -> Unit = {},
+    favorite: Boolean = false,
+    onFavorite: () -> Unit = {},
     soundState: PlayerSoundState
 ) {
     val context = LocalContext.current
@@ -181,7 +188,7 @@ internal fun PlayerScreen(
     var fullscreen by remember { mutableStateOf(true) }
     var controlsVisible by remember(player) { mutableStateOf(!isLive && !reuseWarm) }
     var controlsLocked by remember { mutableStateOf(false) }
-    var quickMenuOpen by remember(player) { mutableStateOf(false) }
+    val quickMenuOpen = isLive && liveBrowserOpen
     var numberDigits by remember(player) { mutableStateOf("") }
     var programNow by remember(player) { mutableStateOf(System.currentTimeMillis()) }
     val currentQueue = remember(liveSection, item.categoryKey) { liveSection?.category(item.categoryKey).orEmpty() }
@@ -191,14 +198,13 @@ internal fun PlayerScreen(
         controlsVisible = false
         controlsLocked = false
         resizeMenuExpanded = false
-        quickMenuOpen = true
+        onLiveBrowserOpen(true)
     }
-    fun hideQuickMenu() { quickMenuOpen = false }
+    fun hideQuickMenu() { onLiveBrowserOpen(false) }
     fun chooseLive(target: MediaItem, queue: List<MediaItem>) {
-        hideQuickMenu()
         numberDigits = ""
-        // Selecting the already-playing channel simply closes the rail.
-        if (!sameLiveChannel(target, item)) onLivePick(target, queue)
+        // Preserve the browser across channel changes; selecting the active channel expands it.
+        if (sameLiveChannel(target, item)) hideQuickMenu() else onLivePick(target, queue)
     }
     fun confirmNumber() {
         val digits = numberDigits
@@ -238,7 +244,37 @@ internal fun PlayerScreen(
         player.seekTo(PlaybackSeekPolicy.relative(player.currentPosition, delta, player.duration))
     }
     val audioManager = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
-    var volumePercent by remember { mutableStateOf(0) }
+    fun readVolumePercent(): Int {
+        val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        return if (muted) 0 else audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / max
+    }
+    var volumePercent by remember(player) { mutableStateOf(readVolumePercent()) }
+    val originalBrightness = remember(activity) { activity?.window?.attributes?.screenBrightness ?: -1f }
+    var brightness by remember(activity) { mutableStateOf(originalBrightness.takeIf { it >= 0f } ?: .5f) }
+    DisposableEffect(activity) {
+        onDispose {
+            activity?.window?.let { window -> window.attributes = window.attributes.apply { screenBrightness = originalBrightness } }
+        }
+    }
+    fun adjustBrightness(value: Float) {
+        brightness = value.coerceIn(.05f, 1f)
+        activity?.window?.let { window -> window.attributes = window.attributes.apply { screenBrightness = brightness } }
+    }
+    fun setVolumeFraction(value: Float) {
+        if (audioManager.isVolumeFixed) return
+        runCatching {
+            if (muted && value > 0f && player.isCommandAvailable(Player.COMMAND_SET_VOLUME)) {
+                muted = false
+                soundState.muted = false
+                player.volume = 1f
+            }
+            val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (value * max + .5f).toInt().coerceIn(0, max), 0)
+            volumePercent = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / max
+        }
+    }
+    var videoSize by remember(player) { mutableStateOf(player.videoSize) }
+    LaunchedEffect(controlsVisible) { if (controlsVisible) volumePercent = readVolumePercent() }
     var volumeVisible by remember { mutableStateOf(false) }
     var volumeEvent by remember { mutableStateOf(0L) }
     var channelBanner by remember(item.streamUrl) { mutableStateOf(isLive) }
@@ -538,6 +574,7 @@ internal fun PlayerScreen(
                 playbackError = true
                 controlsVisible = true
             }
+            override fun onVideoSizeChanged(size: VideoSize) { videoSize = size }
             override fun onTracksChanged(tracks: Tracks) {
                 audioWarning = currentAudioWarning(player)
             }
@@ -645,7 +682,12 @@ internal fun PlayerScreen(
 
     val selectedResizeMode = resizeModeToMedia3(resizeMode)
     Column(Modifier.fillMaxSize().background(Color.Black)) {
-        Box(Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val preview = if (quickMenuOpen) {
+                val height = livePreviewHeight(maxWidth, maxHeight)
+                if (maxWidth > maxHeight) Modifier.align(AbsoluteAlignment.TopRight).fillMaxWidth(.53f).height(height)
+                else Modifier.align(Alignment.TopCenter).fillMaxWidth().height(height)
+            } else Modifier.fillMaxSize()
             AndroidView(
                 factory = { viewContext ->
                     PlayerView(viewContext).apply {
@@ -662,7 +704,7 @@ internal fun PlayerScreen(
                 },
                 update = { playerView ->
                     playerView.player = playback.player
-                    playerView.setResizeMode(selectedResizeMode)
+                    playerView.setResizeMode(if (quickMenuOpen) AspectRatioFrameLayout.RESIZE_MODE_FIT else selectedResizeMode)
                     if (quickMenuOpen && playerView.hasFocus()) playerView.clearFocus()
                     playerView.isFocusableInTouchMode = !quickMenuOpen
                     playerView.isFocusable = !quickMenuOpen
@@ -728,9 +770,9 @@ internal fun PlayerScreen(
                     }
                 },
                 onRelease = { playerView -> playerView.player = null; playerView.setOnKeyListener(null) },
-                modifier = Modifier.fillMaxSize().pointerInput(controlsLocked) {
+                modifier = preview.pointerInput(controlsLocked, quickMenuOpen) {
                     detectTapGestures(
-                        onTap = { if (!controlsLocked) controlsVisible = !controlsVisible },
+                        onTap = { if (quickMenuOpen) hideQuickMenu() else if (!controlsLocked) controlsVisible = !controlsVisible },
                         onLongPress = { controlsVisible = true }
                     )
                 }.pointerInput(controlsLocked, player, tv) {
@@ -769,7 +811,7 @@ internal fun PlayerScreen(
                 }
             }
 
-            if (busy || (isBuffering && !playbackError)) {
+            if (!quickMenuOpen && (busy || (isBuffering && !playbackError))) {
                 CircularProgressIndicator(
                     modifier = Modifier.align(Alignment.Center).size(42.dp),
                     color = PlayerGold,
@@ -777,7 +819,30 @@ internal fun PlayerScreen(
                 )
             }
 
-            if (controlsVisible && !controlsLocked && !quickMenuOpen) {
+            if (isLive && controlsVisible && !controlsLocked && !quickMenuOpen) {
+                LiveStudioControls(
+                    item = item, programs = channelPrograms, now = programNow,
+                    playing = wantsPlayback, favorite = favorite,
+                    resolution = videoSize.takeIf { it.width > 0 && it.height > 0 }?.let { "${it.width}×${it.height}" },
+                    volume = if (muted) 0f else volumePercent / 100f, brightness = brightness,
+                    volumeEnabled = !audioManager.isVolumeFixed, brightnessEnabled = !tv && activity != null,
+                    transportFocus = transportFocus,
+                    onKey = { event -> if (tv) remoteActivity++; handleQuickKey(event) },
+                    onInteraction = { remoteActivity++ },
+                    onBrowse = ::showQuickMenu, onFavorite = onFavorite,
+                    onLock = { controlsLocked = true; controlsVisible = false },
+                    onAudio = { showTrackDialog(context, player, C.TRACK_TYPE_AUDIO, context.getString(R.string.audio_track)) },
+                    onSubtitles = { showTrackDialog(context, player, C.TRACK_TYPE_TEXT, context.getString(R.string.subtitles)) },
+                    onPrevious = { onZap(-1) }, onNext = { onZap(1) }, onToggle = ::togglePlayback,
+                    onVolume = ::setVolumeFraction, onBrightness = ::adjustBrightness,
+                    warning = audioWarning,
+                    moreOpen = resizeMenuExpanded, onMoreOpen = { resizeMenuExpanded = it },
+                    resizeMode = resizeMode, onResize = { mode -> resizeMode = mode; PlayerPreferences.saveResizeMode(context, mode) },
+                    onMirror = { openSystemCastSettings(context) },
+                    onPip = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && activity != null) ({ enterPictureInPicture(activity) }) else null,
+                    castButton = { if (playback.castEnabled) MediaRouteButton(modifier = Modifier.size(36.dp)) }
+                )
+            } else if (controlsVisible && !controlsLocked && !quickMenuOpen) {
                 Column(Modifier.fillMaxSize().onPreviewKeyEvent {
                     if (tv) remoteActivity++
                     handleQuickKey(it.nativeKeyEvent)
@@ -945,7 +1010,7 @@ internal fun PlayerScreen(
                 }
             }
 
-            if (volumeVisible) {
+            if (volumeVisible && !(isLive && controlsVisible)) {
                 Column(Modifier.align(Alignment.CenterEnd).padding(end = 18.dp)
                     .width(124.dp).background(PlayerPanel, RoundedCornerShape(16.dp))
                     .border(1.dp, WajedInk.violet, RoundedCornerShape(16.dp)).padding(12.dp),
@@ -1137,7 +1202,9 @@ internal fun PlayerScreen(
                     section = liveSection, current = item, previous = previousLive,
                     programs = channelPrograms, now = programNow,
                     onClose = ::hideQuickMenu, onExit = onExitLive,
-                    onPick = ::chooseLive, onQuickKey = ::handleQuickKey
+                    onPick = ::chooseLive, onQuickKey = ::handleQuickKey,
+                    favorite = favorite, onFavorite = onFavorite, failed = playbackError, buffering = busy || isBuffering,
+                    onRetry = { playbackError = false; player.prepare(); player.playWhenReady = true }
                 )
             }
         }

@@ -236,12 +236,11 @@ internal fun WajedCatalogBrowser(
             val wide = maxWidth >= 590.dp && maxWidth > maxHeight * 1.10f
             val smallHeight = maxHeight < 430.dp
             val detailHeight = (maxHeight * .42f).coerceIn(190.dp, 320.dp).coerceAtMost(maxHeight * .66f)
-            // Allocate more horizontal room to names; the preview continues to use
-            // the original decoder and keeps its playback controls.
-            val categoryFraction = if (maxWidth < 840.dp) .30f else .28f
-            val channelFraction = .35f
+            // Compact rails leave most of the width for live video.
+            val categoryFraction = .22f
+            val channelFraction = .25f
             val previewFraction = 1f - categoryFraction - channelFraction
-            val widePreviewHeight = minOf(maxWidth * previewFraction * 9f / 16f, maxHeight * .50f)
+            val widePreviewHeight = minOf(maxWidth * previewFraction * 9f / 16f, maxHeight * .65f)
             Column(Modifier.fillMaxSize().padding(horizontal = if (wide) 7.dp else 9.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 CatalogTopBar(tab, query, { value -> query = value; previewSlot.stop(); selectedKey = null },
@@ -267,7 +266,7 @@ internal fun WajedCatalogBrowser(
                         Box(Modifier.weight(channelFraction).fillMaxHeight()) {
                             CatalogueItems(filtered, selectedKey ?: lastLiveItem?.let(::itemKey), favorites, favoriteKey, smallHeight, channelState, contentFocus, categoryFocus,
                                 filtering = filtering, onPreview = { previewSlot.stop(); selectedKey = itemKey(it) }) { item ->
-                                if (item.kind == MediaKind.LIVE || selectedKey == itemKey(item)) open(item)
+                                if (selectedKey == itemKey(item)) open(item)
                                 else { previewSlot.stop(); selectedKey = itemKey(item) }
                             }
                         }
@@ -288,7 +287,7 @@ internal fun WajedCatalogBrowser(
                     Box(Modifier.fillMaxWidth().weight(1f)) {
                         CatalogueItems(filtered, selectedKey ?: lastLiveItem?.let(::itemKey), favorites, favoriteKey, true, channelState, contentFocus, null,
                             filtering = filtering, onPreview = { previewSlot.stop(); selectedKey = itemKey(it) }) { item ->
-                            if (item.kind == MediaKind.LIVE || selectedKey == itemKey(item)) open(item)
+                            if (selectedKey == itemKey(item)) open(item)
                             else { previewSlot.stop(); selectedKey = itemKey(item) }
                         }
                     }
@@ -495,9 +494,9 @@ private fun CategoryLine(category: BrowserCategory, selected: Boolean, compact: 
         shape = RoundedCornerShape(10.dp),
         border = BorderStroke(if (focused) 2.dp else 1.dp, wajedDepthRim(focused, selected)),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = if (compact) 46.dp else 54.dp)
+        Row(Modifier.fillMaxWidth().heightIn(min = if (showArtwork) (if (compact) 34.dp else 42.dp) else (if (compact) 46.dp else 54.dp))
             .background(wajedDepthFace(focused, selected)).wajedBevel(10.dp, focused)
-            .padding(horizontal = 7.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = 5.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             Box(Modifier.width(3.dp).height(22.dp)
                 .background(if (focused) WajedInk.amber else if (selected) BrowserAccent else Color.Transparent,
@@ -506,8 +505,8 @@ private fun CategoryLine(category: BrowserCategory, selected: Boolean, compact: 
                 tint = if (selected) WajedInk.amber else WajedInk.muted, providerLogo = category.logoUrl)
             Text(category.name, Modifier.weight(1f),
                 color = if (selected && !focused) WajedInk.amber else Color.White,
-                fontSize = if (compact) 14.sp else 16.sp,
-                lineHeight = if (compact) 19.sp else 22.sp,
+                fontSize = if (showArtwork) (if (compact) 12.sp else 14.sp) else (if (compact) 14.sp else 16.sp),
+                lineHeight = if (compact) 16.sp else 19.sp, maxLines = if (showArtwork) 1 else 2, overflow = TextOverflow.Ellipsis,
                 fontWeight = if (selected || focused) FontWeight.SemiBold else FontWeight.Normal)
             Text(category.count.toString(), color = if (selected && !focused) WajedInk.amber else WajedInk.muted,
                 fontSize = if (compact) 11.sp else 12.sp,
@@ -547,9 +546,9 @@ private fun CatalogueItems(
                 shape = RoundedCornerShape(10.dp), border = BorderStroke(if (focused) 2.dp else 1.dp,
                     wajedDepthRim(focused, active)),
                 colors = CardDefaults.cardColors(containerColor = Color.Transparent)) {
-                Row(Modifier.fillMaxWidth().heightIn(min = if (compact) 48.dp else 58.dp)
+                Row(Modifier.fillMaxWidth().heightIn(min = if (item.kind == MediaKind.LIVE) (if (compact) 36.dp else 44.dp) else (if (compact) 48.dp else 58.dp))
                     .background(wajedDepthFace(focused, active)).wajedBevel(10.dp, focused)
-                    .padding(horizontal = 7.dp, vertical = 8.dp),
+                    .padding(horizontal = 5.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text((i + 1).toString(), color = if (active) BrowserOrange else BrowserMuted, fontSize = 11.sp, modifier = Modifier.widthIn(min = 19.dp))
                     if (item.kind == MediaKind.LIVE) {
@@ -562,7 +561,7 @@ private fun CatalogueItems(
                             if (compact) 24.dp else 33.dp, focused, plate = false)
                     }
                     Text(item.title, Modifier.weight(1f), color = if (active && !focused) WajedInk.amber else WajedInk.text,
-                        fontSize = if (compact) 14.sp else 16.sp, lineHeight = if (compact) 19.sp else 22.sp,
+                        fontSize = if (compact) 12.sp else 14.sp, lineHeight = if (compact) 16.sp else 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         fontWeight = if (active || focused) FontWeight.SemiBold else FontWeight.Normal)
                     if (favoriteKey(item) in favorites) Icon(Icons.Rounded.Favorite, "مفضل", tint = BrowserAccent, modifier = Modifier.size(13.dp))
                 }
@@ -581,7 +580,7 @@ private fun CatalogDetails(
     Column(modifier.clip(RoundedCornerShape(12.dp)).background(wajedDepthFace(selected = true))
         .border(1.dp, wajedDepthRim(selected = true), RoundedCornerShape(12.dp)).wajedBevel(12.dp).padding(6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box(Modifier.fillMaxWidth().then(if (previewHeight != null && item == null) Modifier.height(previewHeight) else Modifier.weight(1f))
+        Box(Modifier.fillMaxWidth().then(if (previewHeight != null) Modifier.height(previewHeight) else Modifier.weight(1f))
             .border(2.dp, wajedDepthRim(selected = true), RoundedCornerShape(8.dp)).padding(2.dp)
             .clip(RoundedCornerShape(6.dp)).background(Color.Black), contentAlignment = Alignment.Center) {
             when {
@@ -608,7 +607,7 @@ private fun CatalogDetails(
             }
         }
         if (item == null && previewHeight != null) {
-            Text("OK للتشغيل · ضغط مطوّل للمعاينة", color = BrowserMuted,
+            Text("OK للمعاينة · OK مرة أخرى للتشغيل", color = BrowserMuted,
                 fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(8.dp))
         }
         if (item != null) {

@@ -259,6 +259,7 @@ fun GoldenApp(viewModel: GoldenViewModel) {
                     }
                 }
             }
+            var liveBrowserOpen by remember { mutableStateOf(false) }
             key(playingItem.sourceKey, playingItem.id, playingItem.streamUrl) {
                 PlayerScreen(
                     item = playingItem,
@@ -278,6 +279,10 @@ fun GoldenApp(viewModel: GoldenViewModel) {
                     channelPrograms = channelPrograms.value,
                     onLivePick = viewModel::playLive,
                     onExitLive = { viewModel.closePlayer(); viewModel.setTab("HOME") },
+                    liveBrowserOpen = liveBrowserOpen,
+                    onLiveBrowserOpen = { liveBrowserOpen = it },
+                    favorite = viewModel.favoriteKey(originalItem) in snapshot.favoriteKeys,
+                    onFavorite = { viewModel.toggleFavorite(originalItem) },
                     soundState = liveSound
                 )
             }

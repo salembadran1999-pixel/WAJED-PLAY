@@ -421,6 +421,7 @@ fun GoldenApp(viewModel: GoldenViewModel) {
             onFavorite = viewModel::toggleFavorite,
             onLogout = viewModel::disconnect,
             onRestart = viewModel::restartSession,
+            onManagedPlaylist = viewModel::loadManagedPlaylist,
             history = remember(snapshot.history, catalogueSlot) { viewModel.visibleHistory() },
             parentalEnabled = state.parentalEnabled,
             parentalUnlocked = state.parentalUnlocked,

@@ -220,7 +220,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
         DeviceEnrollment.receipt(getApplication<Application>(), reply.revision, result)
     }
 
-    private suspend fun openDelivery(data: JSONObject, remote: Boolean, persistRemote: Boolean = true): Boolean? {
+    private suspend fun openDelivery(data: JSONObject, remote: Boolean, persistRemote: Boolean = true, beforeCommit: suspend () -> Unit = {}): Boolean? {
         val snapshot = uiState.value
         val request = ++deliveryGeneration
         val profile = snapshot.activeProfileId
@@ -239,6 +239,8 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
             } else repository.connectM3u(url)
             if (!valid()) return null
             if (items.isEmpty()) throw java.io.IOException()
+            beforeCommit()
+            if (!valid()) return null
             if (remote && persistRemote) withContext(Dispatchers.IO) { vault.saveDelivery(profile,data) }
             if (valid() && remote) vault.setResumeMode(profile, "remote")
             if (!valid()) return null
@@ -246,11 +248,11 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
             guideJob?.cancel()
             playRequestGeneration++
             activeXtreamCredentials = credentials
-            activeGoldenHostId = null
+            activeGoldenHostId = data.optInt("managed_host_id").takeIf { data.optBoolean("managed") && it > 0 }
             activeEpgUrl = credentials?.let(ProviderLinks::guide).orEmpty()
             directSession = true
             uiState.value = uiState.value.copy(
-                connected = true, remoteSession = remote, isLoading = false, loadingMessage = null,
+                connected = true, remoteSession = remote && !data.optBoolean("managed"), isLoading = false, loadingMessage = null,
                 selectedSeries = null, selectedItem = null, lastLiveItem = null, previousLiveItem = null, episodes = emptyList(), isLoadingEpisodes = false,
                 items = items, epgPrograms = emptyList(), guideStatus = null, episodeError = null,
                 sourceName = if (xtream) "Xtream · ${ProviderLinks.http(raw).host}" else "M3U",
@@ -277,6 +279,44 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
             return false
         } finally {
             if (valid()) uiState.value = uiState.value.copy(isLoading = false, loadingMessage = null)
+        }
+    }
+
+    /** Explicitly requested by the customer. Never replace a playing channel or an existing list on fetch/validation failure. */
+    fun loadManagedPlaylist() {
+        val snapshot = uiState.value
+        if (!snapshot.connected || snapshot.isLoading || snapshot.selectedItem != null) return
+        val profile = snapshot.activeProfileId
+        val context = getApplication<Application>()
+        if (!com.goldeniptv.player.notifications.PanelMessages.hasManagedSession(context)) return
+        val token = vault.readDeviceAuthToken() ?: return
+        val ticket = ++deliveryGeneration
+        uiState.value = snapshot.copy(isLoading = true, loadingMessage = "جارٍ استلام قائمة اللوحة…", error = null)
+        viewModelScope.launch {
+            fun same() = uiState.value.activeProfileId == profile && vault.readDeviceAuthToken() == token
+            try {
+                val playlist = com.goldeniptv.player.notifications.PanelMessages.managedPlaylist(context)
+                    ?: throw java.io.IOException("لا توجد قائمة مرسلة")
+                if (!same() || ticket != deliveryGeneration) return@launch
+                if (playlist.status == "pending") com.goldeniptv.player.notifications.PanelMessages.playlistAction(context,playlist,"acknowledge")
+                if (!same() || ticket != deliveryGeneration) return@launch
+                val result = openDelivery(playlist.data, true, beforeCommit = {
+                    check(same())
+                    if (playlist.status == "pending" || playlist.status == "delivered")
+                        com.goldeniptv.player.notifications.PanelMessages.playlistAction(context,playlist,"validate")
+                    check(same())
+                    if (playlist.status != "active")
+                        com.goldeniptv.player.notifications.PanelMessages.playlistAction(context,playlist,"activate")
+                })
+                if (result == true && same()) activeGoldenHostId = playlist.hostId
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) {
+                if (same() && ticket == deliveryGeneration) uiState.value = uiState.value.copy(
+                    error = "تعذّر استلام قائمة اللوحة. لم تتغير القائمة الحالية.",
+                    partialNotice = "تعذّر استلام قائمة اللوحة. لم تتغير القائمة الحالية.")
+            } finally {
+                if (uiState.value.activeProfileId == profile && ticket == deliveryGeneration) uiState.value = uiState.value.copy(isLoading=false,loadingMessage=null)
+            }
         }
     }
 

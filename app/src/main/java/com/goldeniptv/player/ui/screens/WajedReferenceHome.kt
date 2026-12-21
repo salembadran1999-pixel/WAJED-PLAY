@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Lock
@@ -82,7 +83,9 @@ internal fun WajedReferenceHome(
     onLogout: () -> Unit,
     onRestart: () -> Unit,
     onNotifications: () -> Unit,
-    onParental: (() -> Unit)?
+    onParental: (() -> Unit)?,
+    interfaceSettings: com.goldeniptv.player.notifications.PanelInterface = com.goldeniptv.player.notifications.PanelInterface(),
+    onPanelTools: (() -> Unit)? = null
 ) {
     var searchOpen by remember { mutableStateOf(false) }
     var confirmation by remember { mutableStateOf<String?>(null) }
@@ -111,6 +114,10 @@ internal fun WajedReferenceHome(
             adIndex = (adIndex + 1) % ads.size
         }
     }
+    val showLive = interfaceSettings.live
+    val showMovies = interfaceSettings.movies
+    val showSeries = interfaceSettings.series
+    val complete = showLive && showMovies && showSeries
     WajedInitialFocus(firstFocus, tv)
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -130,19 +137,19 @@ internal fun WajedReferenceHome(
                     ReferenceHeader(
                         state, compact, Modifier.fillMaxWidth().height(headerHeight),
                         onSearch = { searchOpen = true }, onNotifications = onNotifications,
-                        onAccount = { onTab("ACCOUNT") }, onParental = onParental
+                        onAccount = { onTab("ACCOUNT") }, onParental = onParental, onPanelTools = onPanelTools
                     )
                     Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        ReferenceTile("مباشر", Icons.Rounded.LiveTv, Modifier.weight(.22f).fillMaxHeight().focusRequester(firstFocus).focusProperties { right = movieFocus },
+                        if (showLive) ReferenceTile("مباشر", Icons.Rounded.LiveTv, Modifier.weight(.22f).fillMaxHeight().focusRequester(firstFocus).then(if (complete) Modifier.focusProperties { right = movieFocus } else Modifier),
                             iconSize = if (short) 91.dp else if (compact) 116.dp else 160.dp, labelSize = if (compact) 21 else 30, onClick = { onTab("LIVE") })
                         Column(Modifier.weight(.36f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
-                            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                                ReferenceTile("أفلام", Icons.Rounded.Movie, Modifier.weight(1f).fillMaxHeight().focusRequester(movieFocus).focusProperties { left = firstFocus; right = seriesFocus; down = favoriteFocus }, if (short) 32.dp else if (compact) 45.dp else 65.dp, if (compact) 15 else 22) { onTab("MOVIES") }
-                                ReferenceTile("مسلسلات", Icons.Rounded.Tv, Modifier.weight(1f).fillMaxHeight().focusRequester(seriesFocus).focusProperties { left = movieFocus; down = latestFocus }, if (short) 32.dp else if (compact) 45.dp else 65.dp, if (compact) 15 else 22) { onTab("SERIES") }
+                            if (showMovies || showSeries) Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                                if (showMovies) ReferenceTile("أفلام", Icons.Rounded.Movie, Modifier.weight(1f).fillMaxHeight().focusRequester(if (!showLive) firstFocus else movieFocus).then(if (complete) Modifier.focusProperties { left = firstFocus; right = seriesFocus; down = favoriteFocus } else Modifier), if (short) 32.dp else if (compact) 45.dp else 65.dp, if (compact) 15 else 22) { onTab("MOVIES") }
+                                if (showSeries) ReferenceTile("مسلسلات", Icons.Rounded.Tv, Modifier.weight(1f).fillMaxHeight().focusRequester(if (!showLive && !showMovies) firstFocus else seriesFocus).then(if (complete) Modifier.focusProperties { left = movieFocus; down = latestFocus } else Modifier), if (short) 32.dp else if (compact) 45.dp else 65.dp, if (compact) 15 else 22) { onTab("SERIES") }
                             }
                             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                                ReferenceTile("المفضلة", Icons.Rounded.FavoriteBorder, Modifier.weight(1f).fillMaxHeight().focusRequester(favoriteFocus).focusProperties { left = firstFocus; right = latestFocus; up = movieFocus }, if (short) 32.dp else if (compact) 45.dp else 65.dp, if (compact) 15 else 22) { onTab("FAVORITES") }
-                                ReferenceTile("أحدث الإضافات", null, Modifier.weight(1f).fillMaxHeight().focusRequester(latestFocus).focusProperties { left = favoriteFocus; up = seriesFocus }, if (short) 32.dp else if (compact) 45.dp else 65.dp, if (compact) 14 else 20) { onTab("LATEST") }
+                                ReferenceTile("المفضلة", Icons.Rounded.FavoriteBorder, Modifier.weight(1f).fillMaxHeight().focusRequester(if (!showLive && !showMovies && !showSeries) firstFocus else favoriteFocus).then(if (complete) Modifier.focusProperties { left = firstFocus; right = latestFocus; up = movieFocus } else Modifier), if (short) 32.dp else if (compact) 45.dp else 65.dp, if (compact) 15 else 22) { onTab("FAVORITES") }
+                                ReferenceTile("أحدث الإضافات", null, Modifier.weight(1f).fillMaxHeight().focusRequester(latestFocus).then(if (complete) Modifier.focusProperties { left = favoriteFocus; up = seriesFocus } else Modifier), if (short) 32.dp else if (compact) 45.dp else 65.dp, if (compact) 14 else 20) { onTab("LATEST") }
                             }
                         }
                         Column(Modifier.weight(.42f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
@@ -159,14 +166,14 @@ internal fun WajedReferenceHome(
             } else {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = pad, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ReferenceHeader(state, true, Modifier.fillMaxWidth().height(headerHeight), { searchOpen = true }, onNotifications, { onTab("ACCOUNT") }, onParental, portrait = true)
-                    ReferenceTile("مباشر", Icons.Rounded.LiveTv, Modifier.fillMaxWidth().height(138.dp).focusRequester(firstFocus), 75.dp, 22) { onTab("LIVE") }
-                    Row(Modifier.fillMaxWidth().height(105.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ReferenceTile("أفلام", Icons.Rounded.Movie, Modifier.weight(1f).fillMaxHeight(), 36.dp, 16) { onTab("MOVIES") }
-                        ReferenceTile("مسلسلات", Icons.Rounded.Tv, Modifier.weight(1f).fillMaxHeight(), 36.dp, 16) { onTab("SERIES") }
+                    ReferenceHeader(state, true, Modifier.fillMaxWidth().height(headerHeight), { searchOpen = true }, onNotifications, { onTab("ACCOUNT") }, onParental, portrait = true, onPanelTools = onPanelTools)
+                    if (showLive) ReferenceTile("مباشر", Icons.Rounded.LiveTv, Modifier.fillMaxWidth().height(138.dp).focusRequester(firstFocus), 75.dp, 22) { onTab("LIVE") }
+                    if (showMovies || showSeries) Row(Modifier.fillMaxWidth().height(105.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (showMovies) ReferenceTile("أفلام", Icons.Rounded.Movie, Modifier.weight(1f).fillMaxHeight().then(if (!showLive) Modifier.focusRequester(firstFocus) else Modifier), 36.dp, 16) { onTab("MOVIES") }
+                        if (showSeries) ReferenceTile("مسلسلات", Icons.Rounded.Tv, Modifier.weight(1f).fillMaxHeight().then(if (!showLive && !showMovies) Modifier.focusRequester(firstFocus) else Modifier), 36.dp, 16) { onTab("SERIES") }
                     }
                     Row(Modifier.fillMaxWidth().height(105.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ReferenceTile("المفضلة", Icons.Rounded.FavoriteBorder, Modifier.weight(1f).fillMaxHeight(), 36.dp, 16) { onTab("FAVORITES") }
+                        ReferenceTile("المفضلة", Icons.Rounded.FavoriteBorder, Modifier.weight(1f).fillMaxHeight().then(if (!showLive && !showMovies && !showSeries) Modifier.focusRequester(firstFocus) else Modifier), 36.dp, 16) { onTab("FAVORITES") }
                         ReferenceTile("أحدث الإضافات", null, Modifier.weight(1f).fillMaxHeight(), 36.dp, 14) { onTab("LATEST") }
                     }
                     ReferenceAd(ads, adIndex, { adFocused = it }, Modifier.fillMaxWidth().aspectRatio(2.15f))
@@ -210,7 +217,8 @@ private fun ReferenceHeader(
     onNotifications: () -> Unit,
     onAccount: () -> Unit,
     onParental: (() -> Unit)?,
-    portrait: Boolean = false
+    portrait: Boolean = false,
+    onPanelTools: (() -> Unit)? = null
 ) {
     val headerActionSize = if (portrait) 36.dp else if (compact) 42.dp else 46.dp
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
@@ -224,6 +232,7 @@ private fun ReferenceHeader(
             horizontalArrangement = Arrangement.spacedBy(if (portrait) 3.dp else 7.dp)) {
             HeaderAction(Icons.Rounded.NotificationsNone, "الإشعارات", headerActionSize, onNotifications)
             HeaderAction(Icons.Rounded.Search, "البحث", headerActionSize, onSearch)
+            if (onPanelTools != null) HeaderAction(Icons.Rounded.Add, "خدمات اللوحة", headerActionSize, onPanelTools)
             if (onParental != null) HeaderAction(Icons.Rounded.Lock, "الرقابة الأبوية", headerActionSize, onParental)
         }
         val expiry = state.subscriptionExpiryDate.trim().takeUnless { it.isBlank() || it.equals("null", true) || it == "0" } ?: "غير متاح"

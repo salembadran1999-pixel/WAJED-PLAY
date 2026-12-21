@@ -27,7 +27,7 @@ object GoldenDeviceRegistrar {
     private const val PREFS_NAME = "golden_fcm_registration"
     private const val KEY_DEVICE_ID = "device_id"
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val httpClient = OkHttpClient.Builder()
+    private val httpClient = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .writeTimeout(15, TimeUnit.SECONDS)
@@ -94,6 +94,7 @@ object GoldenDeviceRegistrar {
             try {
                 val appContext = context.applicationContext
                 val vault = CredentialVault(appContext)
+                val profileId = vault.activeProfileId()
                 val authToken = vault.readDeviceAuthToken()
                 val payload = JSONObject()
                     .put("activation_code", activationCode)
@@ -118,13 +119,26 @@ object GoldenDeviceRegistrar {
                     val issuedToken = result?.optString("device_token").orEmpty().lowercase()
                     val registered = response.isSuccessful && result?.optBoolean("ok") == true &&
                         issuedToken.matches(Regex("^[a-f0-9]{64}$"))
-                    if (registered) {
+                    if (registered && vault.activeProfileId() == profileId && activeActivationCode(appContext) == activationCode.trim()) {
                         vault.saveDeviceAuthToken(issuedToken)
                         appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+                            .putString("registered_profile_id", profileId)
                             .putLong("last_registered_at", System.currentTimeMillis())
                             .putInt("enrollment_version", result?.optInt("enrollment_version", 2) ?: 2)
                             .apply()
                         Log.i(TAG, "Native V2 device enrollment succeeded")
+                        // Separate optional metadata endpoint; failure must not undo registration.
+                        try {
+                            PanelMessages.metadata(appContext, JSONObject()
+                                .put("manufacturer",Build.MANUFACTURER.orEmpty().take(100))
+                                .put("model",Build.MODEL.orEmpty().take(150))
+                                .put("device_type",deviceType(appContext))
+                                .put("os_version",Build.VERSION.RELEASE.orEmpty().take(50))
+                                .put("app_version",BuildConfig.VERSION_NAME)
+                                .put("device_name","${Build.MANUFACTURER} ${Build.MODEL}".trim().take(100)))
+                        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                        catch (_: Exception) { /* Optional endpoint may be disabled. */ }
+
                     } else {
                         val errorCode = result?.optString("error").orEmpty().ifBlank { "http_${response.code}" }
                         Log.w(TAG, "Device enrollment rejected: $errorCode")

@@ -28,6 +28,12 @@ internal data class PanelTicker(val revision: Long, val messages: List<String>, 
     val visibleSeconds: Int, val gapSeconds: Int, val fontSize: Int, val background: String, val foreground: String)
 internal data class PanelUpdate(val version: String, val code: Int, val notes: String, val mandatory: Boolean, val size: Long, val sha: String, val releaseId: Int)
 
+internal data class PanelInterface(
+    val live: Boolean = true, val movies: Boolean = true, val series: Boolean = true,
+    val requests: Boolean = false, val playlists: Boolean = false, val routing: Boolean = false
+)
+internal data class PanelManagedPlaylist(val uid: String, val status: String, val hostId: Int, val data: JSONObject)
+
 internal object PanelMessages {
     private val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
         .connectTimeout(8, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build()
@@ -46,6 +52,78 @@ internal object PanelMessages {
                 if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
                 JSONObject(response.body?.string().orEmpty())
             }
+
+    fun cachedInterface(context: Context): PanelInterface {
+        val prefs = context.getSharedPreferences("wajed_interface", Context.MODE_PRIVATE)
+        return PanelInterface(prefs.getBoolean("live",true), prefs.getBoolean("movies",true),
+            prefs.getBoolean("series",true), prefs.getBoolean("requests",false),
+            prefs.getBoolean("playlists",false),prefs.getBoolean("routing",false))
+    }
+
+    suspend fun refreshInterface(context: Context): PanelInterface {
+        check(api.startsWith("https://"))
+        val n = client.newCall(Request.Builder().url(api + "app-interface.php").get().build())
+            .consumeCancellable { response ->
+                if (!response.isSuccessful) throw IOException("Panel unavailable")
+                JSONObject(response.body?.string().orEmpty())
+            }
+        if (!n.optBoolean("ok")) throw IOException("Panel unavailable")
+        val icons = n.optJSONObject("icons") ?: throw IOException("Invalid panel settings")
+        val result = PanelInterface(icons.optBoolean("show_live",true),icons.optBoolean("show_movies",true),
+            icons.optBoolean("show_series",true),n.optBoolean("customer_requests"),n.optBoolean("managed_playlists"),n.optBoolean("smart_routing"))
+        context.getSharedPreferences("wajed_interface",Context.MODE_PRIVATE).edit()
+            .putBoolean("live",result.live).putBoolean("movies",result.movies).putBoolean("series",result.series)
+            .putBoolean("requests",result.requests).putBoolean("playlists",result.playlists).putBoolean("routing",result.routing).apply()
+        return result
+    }
+
+    suspend fun metadata(context: Context, data: JSONObject) {
+        post(context,"device-metadata.php", data)
+    }
+
+    fun hasManagedSession(context: Context): Boolean {
+        val vault = CredentialVault(context)
+        return vault.readDeviceAuthToken() != null &&
+            context.getSharedPreferences("golden_fcm_registration", Context.MODE_PRIVATE)
+                .getString("registered_profile_id",null) == vault.activeProfileId()
+    }
+
+    suspend fun requestContent(context: Context, name: String, type: String): Boolean {
+        check(hasManagedSession(context))
+        require(name.isNotBlank() && name.length <= 180 && type in listOf("movie","series"))
+        return post(context,"customer-request.php",JSONObject().put("content_name",name.trim()).put("content_type",type)).optBoolean("ok")
+    }
+
+    suspend fun managedPlaylist(context: Context): PanelManagedPlaylist? {
+        check(hasManagedSession(context))
+        val n = post(context,"device-playlists.php",JSONObject())
+        if (!n.optBoolean("ok")) throw IOException("Playlist unavailable")
+        val row = n.optJSONObject("candidate_playlist") ?: n.optJSONObject("active_playlist") ?: return null
+        val uid = row.optString("playlist_uid")
+        val status = row.optString("status")
+        if (!uid.matches(Regex("[a-f0-9]{32}")) || status !in setOf("pending","delivered","validated","active")) throw IOException("Invalid playlist")
+        var host = n.optJSONObject("selected_host") ?: throw IOException("No host")
+        if (status == "validated") {
+            val validated = row.optInt("validated_host_id")
+            val hosts = n.optJSONArray("hosts") ?: throw IOException("No authorized hosts")
+            if (validated <= 0) throw IOException("Missing validated host")
+            host = (0 until hosts.length()).mapNotNull { hosts.optJSONObject(it) }.firstOrNull { it.optInt("id") == validated }
+                ?: throw IOException("Validated host unavailable")
+        }
+        val hostId = host.optInt("id")
+        val url = host.optString("base_url")
+        val user = row.optString("username")
+        val pass = row.optString("password")
+        if (hostId <= 0 || Uri.parse(url).scheme !in setOf("http","https") || user.isBlank() || pass.isBlank()) throw IOException("Invalid playlist")
+        return PanelManagedPlaylist(uid,status,hostId,JSONObject().put("type","xtream").put("url",url).put("username",user).put("password",pass).put("managed",true).put("managed_host_id",hostId))
+    }
+
+    suspend fun playlistAction(context: Context, playlist: PanelManagedPlaylist, action: String) {
+        check(hasManagedSession(context))
+        val data = JSONObject().put("playlist_uid",playlist.uid).put("action",action)
+        if (action == "validate") data.put("host_id",playlist.hostId)
+        if (!post(context,"playlist-status.php",data).optBoolean("ok")) throw IOException("Playlist status rejected")
+    }
 
     suspend fun ticker(context: Context): PanelTicker? {
         val item = post(context, "live-ticker.php", JSONObject()).optJSONObject("ticker") ?: return null

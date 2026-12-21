@@ -146,6 +146,7 @@ internal fun HomeScreen(
     onFavorite: (MediaItem) -> Unit,
     onLogout: () -> Unit,
     onRestart: () -> Unit,
+    onManagedPlaylist: () -> Unit = {},
     history: List<WatchHistoryEntry>,
     parentalEnabled: Boolean,
     parentalUnlocked: Boolean,
@@ -160,6 +161,23 @@ internal fun HomeScreen(
     var showNotifications by remember { mutableStateOf(false) }
     val panelContext = LocalContext.current
     val panelScope = rememberCoroutineScope()
+    var panelInterface by remember { mutableStateOf(PanelMessages.cachedInterface(panelContext)) }
+    var toolsOpen by remember { mutableStateOf(false) }
+    var requestName by remember { mutableStateOf("") }
+    var requestType by remember { mutableStateOf("movie") }
+    var requestStatus by remember { mutableStateOf("") }
+    var requestBusy by remember { mutableStateOf(false) }
+    var panelAuthorized by remember(state.activeProfileId) { mutableStateOf(false) }
+    LaunchedEffect(state.activeProfileId) {
+        while (true) {
+            panelAuthorized = runCatching { PanelMessages.hasManagedSession(panelContext) }.getOrDefault(false)
+            try { panelInterface = PanelMessages.refreshInterface(panelContext) }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { /* Keep last known layout. */ }
+            delay(30_000L)
+        }
+    }
+
     var notices by remember(state.activeProfileId) { mutableStateOf(emptyList<PanelNotice>()) }
     var noticeError by remember(state.activeProfileId) { mutableStateOf(false) }
     var popup by remember(state.activeProfileId) { mutableStateOf<PanelNotice?>(null) }
@@ -269,6 +287,8 @@ internal fun HomeScreen(
                 onLogout = onLogout,
                 onRestart = onRestart,
                 onNotifications = { showNotifications = true },
+                interfaceSettings = panelInterface,
+                onPanelTools = if (panelAuthorized && (panelInterface.requests || panelInterface.playlists)) ({ toolsOpen = true }) else null,
                 onParental = if (parentalEnabled) ({
                     if (parentalUnlocked) onLockParental() else showPinDialog = true
                 }) else null
@@ -444,6 +464,43 @@ internal fun HomeScreen(
             }
         }
     }
+    if (toolsOpen) AlertDialog(
+        onDismissRequest = { if (!requestBusy) toolsOpen = false },
+        title = { Text("خدمات اللوحة") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (panelInterface.requests) {
+                    Text("اطلب إضافة فيلم أو مسلسل")
+                    OutlinedTextField(value = requestName, onValueChange = { requestName = it.take(180) },
+                        label = { Text("اسم العمل") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Row {
+                        TextButton(onClick = { requestType = "movie" }) { Text(if (requestType == "movie") "✓ فيلم" else "فيلم") }
+                        TextButton(onClick = { requestType = "series" }) { Text(if (requestType == "series") "✓ مسلسل" else "مسلسل") }
+                    }
+                    Button(enabled = requestName.isNotBlank() && !requestBusy, onClick = {
+                        requestBusy = true; requestStatus = "جارٍ الإرسال…"
+                        panelScope.launch {
+                            try {
+                                if (PanelMessages.requestContent(panelContext,requestName,requestType)) {
+                                    requestStatus = "تم إرسال طلبك للإدارة"; requestName = ""
+                                } else requestStatus = "تعذّر إرسال الطلب"
+                            } catch (e: CancellationException) { throw e }
+                            catch (_: Exception) { requestStatus = "الخدمة غير متاحة حالياً" }
+                            finally { requestBusy = false }
+                        }
+                    }) { Text("إرسال الطلب") }
+                    if (requestStatus.isNotBlank()) Text(requestStatus)
+                }
+                if (panelInterface.playlists) {
+                    Text("استلام القائمة المرسلة لجهازك وفتحها إذا نجح التحقق.")
+                    Button(enabled = !requestBusy, onClick = { toolsOpen = false; onManagedPlaylist() }) {
+                        Text("استلام قائمة اللوحة")
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(enabled = !requestBusy, onClick = { toolsOpen = false }) { Text("إغلاق") } }
+    )
     if (showNotifications || popup != null) {
         val shown = popup?.let { listOf(it) } ?: notices
         WajedNoticeDialog(notices = shown, error = noticeError,

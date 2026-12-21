@@ -1,5 +1,6 @@
 package com.goldeniptv.player.ui.screens
 
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -54,6 +55,7 @@ internal fun WajedNoticeDialog(
     var expanded by remember(notice?.id) { mutableStateOf(false) }
     val initialFocus = remember { FocusRequester() }
     val tv = WajedRemoteMode()
+    val context = LocalContext.current
     fun close() { if (expanded) expanded = false else onDismiss() }
     LaunchedEffect(tv, expanded, notice?.id) {
         if (tv) { delay(90); runCatching { initialFocus.requestFocus() } }
@@ -68,8 +70,8 @@ internal fun WajedNoticeDialog(
                     NoticeImageViewer(notice.image, initialFocus, onClose = { expanded = false })
                 } else {
                     val shape = RoundedCornerShape(16.dp)
-                    val panelWidth = if (hasImage) minOf(maxWidth * .96f, 1000.dp) else minOf(maxWidth * .94f, 540.dp)
-                    val panelHeight = if (hasImage) maxHeight * .96f else minOf(maxHeight * .92f, 320.dp)
+                    val panelWidth = if (hasImage && wide) minOf(maxWidth * .66f, 760.dp) else minOf(maxWidth * .92f, 540.dp)
+                    val panelHeight = if (hasImage && wide) (maxHeight * .62f).coerceAtLeast(minOf(210.dp, maxHeight * .85f)) else if (hasImage) maxHeight * .78f else minOf(maxHeight * .62f, 320.dp)
                     Column(Modifier.width(panelWidth).height(panelHeight).clip(shape)
                         .background(Brush.verticalGradient(listOf(Color(0xFF281639), Color(0xFF140C22))))
                         .border(1.dp, Brush.horizontalGradient(listOf(WajedInk.violet, WajedInk.magenta, WajedInk.amber)), shape)
@@ -79,8 +81,7 @@ internal fun WajedNoticeDialog(
                             horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                             Icon(Icons.Rounded.NotificationsNone, null, tint = WajedInk.amber, modifier = Modifier.size(22.dp))
                             Text(stringResource(R.string.notifications_title), color = Color.White,
-                                fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
-                            WajedBrandLockup(compact = true, wordmarkWidth = 67.dp)
+                                fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f))
                             IconButton(onClick = ::close, modifier = Modifier.size(38.dp)) {
                                 Icon(Icons.Rounded.Close, "إغلاق", tint = Color.White)
                             }
@@ -95,27 +96,43 @@ internal fun WajedNoticeDialog(
                             if (wide && hasText) {
                                 Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     verticalAlignment = Alignment.CenterVertically) {
-                                    NoticeMessage(notice, Modifier.weight(.28f).fillMaxHeight(), onLink)
-                                    NoticePhoto(notice.image, Modifier.weight(.72f).fillMaxHeight(), onExpand = { expanded = true })
+                                    NoticeMessage(notice, Modifier.weight(.42f).fillMaxHeight())
+                                    NoticePhoto(notice.image, Modifier.weight(.58f).fillMaxHeight(), onExpand = { expanded = true })
                                 }
                             } else {
                                 NoticePhoto(notice.image, Modifier.fillMaxWidth().weight(1f), onExpand = { expanded = true })
                                 if (hasText) NoticeMessage(notice, Modifier.fillMaxWidth()
-                                    .heightIn(max = panelHeight * .24f), onLink)
+                                    .heightIn(max = panelHeight * .24f))
                             }
                         } else {
-                            NoticeMessage(notice, Modifier.fillMaxWidth().weight(1f), onLink)
+                            NoticeMessage(notice, Modifier.fillMaxWidth().weight(1f))
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            if (notices.size > 1) {
-                                NoticeControl("السابق", enabled = index > 0, onClick = { index-- })
-                                Text("${index + 1} / ${notices.size}", color = WajedInk.muted, fontSize = 11.sp)
-                                NoticeControl("التالي", enabled = index < notices.lastIndex, onClick = { index++ })
-                            }
-                            Spacer(Modifier.weight(1f))
-                            if (hasImage) NoticeControl("تكبير الصورة", onClick = { expanded = true })
+                            if (notice != null && notice.link.isNotBlank()) {
+                                val host = Uri.parse(notice.link).host.orEmpty().lowercase(java.util.Locale.ROOT)
+                                val whatsapp = host == "wa.me" || host == "whatsapp.com" || host.endsWith(".whatsapp.com")
+                                val label = notice.button.takeUnless { it.isBlank() || it == "فتح الرابط" }
+                                    ?: if (whatsapp) "تواصل معنا" else "زيارة الموقع"
+                                NoticeControl(label, Modifier.weight(1f), primary = true, contact = whatsapp, onClick = {
+                                    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(notice.link))
+                                    if (intent.data?.scheme == "https") {
+                                        if (runCatching { context.startActivity(intent) }.isFailure) {
+                                            val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                                            clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("WAJED PLAY", notice.link))
+                                            android.widget.Toast.makeText(context, "لا يوجد تطبيق لفتح الرابط. تم نسخ الرابط.", android.widget.Toast.LENGTH_LONG).show()
+                                        }
+                                    }
+                                })
+                            } else Spacer(Modifier.weight(1f))
+                            if (hasImage) NoticeControl("عرض الصورة", onClick = { expanded = true })
                             NoticeControl(stringResource(R.string.confirm), Modifier.focusRequester(initialFocus), primary = true, onClick = onDismiss)
+                        }
+                        if (notices.size > 1) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically) {
+                            NoticeControl("السابق", enabled = index > 0, onClick = { index-- })
+                            Text("${index + 1} / ${notices.size}", color = WajedInk.muted, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 8.dp))
+                            NoticeControl("التالي", enabled = index < notices.lastIndex, onClick = { index++ })
                         }
                     }
                 }
@@ -125,22 +142,24 @@ internal fun WajedNoticeDialog(
 }
 
 @Composable
-private fun NoticeMessage(notice: PanelNotice, modifier: Modifier, onLink: (PanelNotice) -> Unit) {
+private fun NoticeMessage(notice: PanelNotice, modifier: Modifier) {
     Column(modifier.verticalScroll(rememberScrollState()).padding(5.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        if (notice.title.isNotBlank()) Text(notice.title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-        if (notice.body.isNotBlank()) Text(notice.body, color = Color(0xFFE7DCEA), fontSize = 14.sp, lineHeight = 20.sp)
-        if (notice.link.isNotBlank()) NoticeControl(notice.button.ifBlank { "فتح الرابط" }, onClick = { onLink(notice) })
+        if (notice.title.isNotBlank()) Text(notice.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        if (notice.body.isNotBlank()) Text(notice.body, color = Color(0xFFE7DCEA), fontSize = 12.sp, lineHeight = 16.sp)
+
     }
 }
 
 @Composable
 private fun NoticeControl(label: String, modifier: Modifier = Modifier, enabled: Boolean = true,
-    primary: Boolean = false, onClick: () -> Unit) {
+    primary: Boolean = false, contact: Boolean = false, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(8.dp)
     Box(modifier.heightIn(min = 34.dp).onFocusChanged { focused = it.isFocused }.clip(shape)
         .background(when {
+            contact && focused -> Color(0xFF197345)
+            contact -> Color(0xFF145338)
             focused -> Color(0xFF593370)
             primary -> Color(0xFF512A65)
             else -> Color(0xFF23182E)
@@ -148,8 +167,11 @@ private fun NoticeControl(label: String, modifier: Modifier = Modifier, enabled:
             if (focused || primary) WajedInk.amber else Color(0xFF5B4269), shape)
         .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 10.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center) {
-        Text(label, color = if (enabled) Color.White else WajedInk.muted, fontSize = 12.sp, maxLines = 1,
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (contact) Icon(Icons.Rounded.Chat, null, tint = Color.White, modifier = Modifier.size(15.dp))
+            Text(label, color = if (enabled) Color.White else WajedInk.muted, fontSize = 12.sp, maxLines = 1,
             overflow = TextOverflow.Ellipsis, fontWeight = if (primary) FontWeight.Bold else FontWeight.Normal)
+        }
     }
 }
 

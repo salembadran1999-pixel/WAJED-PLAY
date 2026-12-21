@@ -155,6 +155,7 @@ internal fun PlayerScreen(
     onLiveBrowserOpen: (Boolean) -> Unit = {},
     favorite: Boolean = false,
     onFavorite: () -> Unit = {},
+    ticker: com.goldeniptv.player.notifications.PanelTicker? = null,
     soundState: PlayerSoundState
 ) {
     val context = LocalContext.current
@@ -1197,6 +1198,9 @@ internal fun PlayerScreen(
                         }
                     }
                 }
+            }
+            if (isLive && isPlaying && !controlsVisible && !quickMenuOpen && !playbackError) {
+                ticker?.let { WajedLiveTicker(it, Modifier.align(Alignment.BottomCenter)) }
             }
             if (numberDigits.isNotEmpty() && !quickMenuOpen) {
                 Text("قناة $numberDigits", color = PlayerGold, fontSize = 22.sp, fontWeight = FontWeight.Bold,

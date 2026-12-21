@@ -24,6 +24,8 @@ import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 internal data class PanelNotice(val id: Int, val title: String, val body: String, val image: String, val link: String, val button: String, val popup: Boolean)
+internal data class PanelTicker(val revision: Long, val messages: List<String>, val speed: Int,
+    val visibleSeconds: Int, val gapSeconds: Int, val fontSize: Int, val background: String, val foreground: String)
 internal data class PanelUpdate(val version: String, val code: Int, val notes: String, val mandatory: Boolean, val size: Long, val sha: String, val releaseId: Int)
 
 internal object PanelMessages {
@@ -44,6 +46,17 @@ internal object PanelMessages {
                 if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
                 JSONObject(response.body?.string().orEmpty())
             }
+
+    suspend fun ticker(context: Context): PanelTicker? {
+        val item = post(context, "live-ticker.php", JSONObject()).optJSONObject("ticker") ?: return null
+        val texts = item.optJSONArray("messages") ?: return null
+        val messages = (0 until minOf(texts.length(), 10)).map { texts.optString(it).take(500).trim() }.filter { it.isNotEmpty() }
+        if (messages.isEmpty()) return null
+        return PanelTicker(item.optLong("revision"), messages, item.optInt("speed", 54).coerceIn(20, 120),
+            item.optInt("visible_seconds", 45).coerceIn(10, 300), item.optInt("gap_seconds", 30).coerceIn(0, 600),
+            item.optInt("font_size", 14).coerceIn(11, 20), item.optString("background", "#241334"),
+            item.optString("foreground", "#FFFFFF"))
+    }
 
     suspend fun notices(context: Context): List<PanelNotice> {
         val items = post(context,"notification-inbox.php",JSONObject()).optJSONArray("notifications") ?: return emptyList()

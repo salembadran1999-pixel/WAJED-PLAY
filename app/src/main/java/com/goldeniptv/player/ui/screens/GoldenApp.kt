@@ -64,6 +64,8 @@ import com.goldeniptv.player.core.enrollment.DeviceEnrollment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.goldeniptv.player.notifications.PanelMessages
+import com.goldeniptv.player.notifications.PanelTicker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -75,6 +77,37 @@ import com.goldeniptv.player.ui.viewmodel.GoldenViewModel
 fun GoldenApp(viewModel: GoldenViewModel) {
     val state by viewModel.uiState
     val context = LocalContext.current
+    val tickerLifecycle = LocalLifecycleOwner.current.lifecycle
+    val tickerLive = state.connected && state.selectedItem?.kind == MediaKind.LIVE
+    var ticker by remember(state.activeProfileId, tickerLive) { mutableStateOf<PanelTicker?>(null) }
+    var tickerVisible by remember(state.activeProfileId, tickerLive) { mutableStateOf(false) }
+    var tickerIndex by remember(state.activeProfileId, tickerLive) { mutableStateOf(0) }
+    LaunchedEffect(tickerLive, state.activeProfileId, tickerLifecycle) {
+        if (tickerLive) tickerLifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            try {
+                while (true) {
+                    ticker = try { PanelMessages.ticker(context) }
+                    catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { null }
+                    delay(15_000L)
+                }
+            } finally { ticker = null }
+        }
+    }
+    LaunchedEffect(ticker) {
+        tickerVisible = false
+        val campaign = ticker ?: return@LaunchedEffect
+        tickerIndex = 0
+        while (true) {
+            tickerVisible = true
+            delay(campaign.visibleSeconds * 1000L)
+            if (campaign.gapSeconds > 0) {
+                tickerVisible = false
+                delay(campaign.gapSeconds * 1000L)
+            }
+            tickerIndex = (tickerIndex + 1) % campaign.messages.size
+        }
+    }
     val view = LocalView.current
     val configuration = LocalConfiguration.current
     val tv = context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK) ||
@@ -283,6 +316,9 @@ fun GoldenApp(viewModel: GoldenViewModel) {
                     onLiveBrowserOpen = { liveBrowserOpen = it },
                     favorite = viewModel.favoriteKey(originalItem) in snapshot.favoriteKeys,
                     onFavorite = { viewModel.toggleFavorite(originalItem) },
+                    ticker = ticker?.takeIf { tickerVisible }?.let { campaign ->
+                        campaign.messages.getOrNull(tickerIndex)?.let { campaign.copy(messages = listOf(it)) }
+                    },
                     soundState = liveSound
                 )
             }

@@ -1,6 +1,7 @@
 package com.goldeniptv.player
 
 import android.os.Bundle
+import android.view.KeyEvent
 import android.media.AudioManager
 import androidx.core.content.ContextCompat
 import androidx.activity.result.contract.ActivityResultContracts
@@ -50,6 +51,22 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: GoldenViewModel by viewModels()
 
+    private var uiSounds: UiSoundEffects? = null
+    private fun canPlayUiSound() = viewModel.uiState.value.selectedItem == null && !isFinishing
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && canPlayUiSound()) {
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> uiSounds?.play("move")
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
+                KeyEvent.KEYCODE_NUMPAD_ENTER -> uiSounds?.play("ok")
+                KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> uiSounds?.play("back")
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     @OptIn(UnstableApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -66,6 +83,8 @@ class MainActivity : ComponentActivity() {
                 GoldenApp(viewModel)
                 LaunchedEffect(Unit) {
                     withFrameNanos { }
+                    uiSounds = runCatching { UiSoundEffects(this@MainActivity, ::canPlayUiSound) }.getOrNull()
+                    if (savedInstanceState == null) uiSounds?.startup()
                     // Storage is required; optional Cast/registration must not delay the first screen.
                     snapshotFlow { viewModel.uiState.value.startupReady }.first { it }
                     withFrameNanos { }
@@ -86,7 +105,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        uiSounds?.resume()
+    }
+
+    override fun onDestroy() {
+        uiSounds?.release()
+        uiSounds = null
+        super.onDestroy()
+    }
+
     override fun onStop() {
+        uiSounds?.pause()
         viewModel.lockParental()
         super.onStop()
     }

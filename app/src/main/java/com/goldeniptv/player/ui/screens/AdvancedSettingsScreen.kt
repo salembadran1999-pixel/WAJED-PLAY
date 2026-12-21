@@ -663,7 +663,16 @@ private fun BackupSettings(
 @Composable
 private fun InterfaceSettings() {
     val context = LocalContext.current
+    var uiSounds by remember { mutableStateOf(com.goldeniptv.player.UiSoundEffects.enabled(context)) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SettingsPanelCard {
+            Text("أصوات الواجهة", color = WajedInk.text, fontWeight = FontWeight.Bold)
+            Text("نغمة الافتتاح وأصوات التنقل بالريموت، دون أصوات أثناء المشاهدة.", color = WajedInk.muted, fontSize = 11.sp)
+            OutlinedButton(onClick = {
+                uiSounds = !uiSounds
+                com.goldeniptv.player.UiSoundEffects.setEnabled(context, uiSounds)
+            }) { Text(if (uiSounds) "مفعّلة · إيقاف" else "متوقفة · تفعيل") }
+        }
         SettingsPanelCard {
             Text(stringResource(R.string.golden_theme_title), color = WajedInk.text, fontWeight = FontWeight.Bold)
             Text(stringResource(R.string.golden_theme_desc), color = WajedInk.muted, fontSize = 11.sp)

@@ -1,6 +1,6 @@
 package com.goldeniptv.player.ui.screens
 
-/** Only network media from the existing subscription; no local files or arbitrary VLC options. */
+/** Recognized subscription URLs; alternative protocols are not supported by the Lite internal player. */
 internal object UniversalPlaybackPolicy {
     private val standard = setOf("http", "https", "rtsp")
     private val alternate = setOf("rtmp", "rtmps", "rtmpt", "rtsps", "udp", "rtp", "srt", "mms", "mmsh")
@@ -11,6 +11,13 @@ internal object UniversalPlaybackPolicy {
     private fun scheme(url: String) = url.substringBefore("://", "").lowercase()
     fun allowed(url: String) = scheme(url) in standard || scheme(url) in alternate
     fun altFirst(url: String) = scheme(url) in alternate
+
+    /** Delay for two bounded live reconnect attempts after Media3 exhausts its own retries. */
+    fun reconnectDelayMs(attempt: Int): Long? = when (attempt) {
+        0 -> 1_000L
+        1 -> 3_000L
+        else -> null
+    }
     fun extension(url: String, hint: String): String {
         val path = url.substringBefore('?').substringBefore('#').substringAfterLast('/')
         val actual = path.substringAfterLast('.', "").lowercase()

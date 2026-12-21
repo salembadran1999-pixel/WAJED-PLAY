@@ -15,6 +15,12 @@ class UniversalPlaybackPolicyTest {
         for (url in listOf("file:///etc/hosts", "content://data", "javascript:alert(1)", ""))
             assertFalse(UniversalPlaybackPolicy.allowed(url))
     }
+    @Test fun liveReconnectIsBounded() {
+        assertEquals(1_000L, UniversalPlaybackPolicy.reconnectDelayMs(0))
+        assertEquals(3_000L, UniversalPlaybackPolicy.reconnectDelayMs(1))
+        assertNull(UniversalPlaybackPolicy.reconnectDelayMs(2))
+        assertNull(UniversalPlaybackPolicy.reconnectDelayMs(100))
+    }
     @Test fun actualExtensionOverridesStaleHint() {
         assertEquals("mkv", UniversalPlaybackPolicy.extension("https://test.invalid/a.MKV?token=0", "mp4"))
         assertEquals("m3u8", UniversalPlaybackPolicy.extension("https://test.invalid/a.m3u8#x", "ts"))

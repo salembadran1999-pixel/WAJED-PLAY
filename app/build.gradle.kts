@@ -24,8 +24,8 @@ android {
             }
         }
         buildConfigField("boolean", "WAJED_DIRECT_UPDATES", wajedDirectUpdates.toString())
-        versionCode = 34
-        versionName = "2.1.2-smart-audio"
+        versionCode = 35
+        versionName = "2.1.3-lite"
         buildConfigField(
             "String",
             "GOLDEN_PANEL_API",
@@ -159,8 +159,6 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-hls:1.11.1")
     implementation("androidx.media3:media3-exoplayer-dash:1.11.1")
     implementation("androidx.media3:media3-exoplayer-rtsp:1.11.1")
-    // Stable alternative decoder, initialized only when a stream needs it.
-    implementation("org.videolan.android:libvlc-all:3.6.5")
     implementation("androidx.media3:media3-ui:1.11.1")
     implementation("androidx.media3:media3-cast:1.11.1")
 

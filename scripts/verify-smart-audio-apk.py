@@ -69,10 +69,13 @@ def verify(apk, expected_abis=None):
         assert packaged == expected, f"APK ABIs {packaged} differ from expected {expected}"
         for abi in sorted(expected):
             verify_elf(archive.read(f"lib/{abi}/libffmpegJNI.so"), abi)
-            assert any(name.startswith(f"lib/{abi}/libvlc") and name.endswith(".so")
-                       for name in archive.namelist()), f"Missing VLC native library for {abi}"
+        vlc = [name for name in archive.namelist()
+               if name.startswith("lib/") and Path(name).name.lower().startswith("libvlc")
+               and name.endswith(".so")]
+        assert not vlc, f"Embedded VLC libraries are forbidden in Lite APK: {vlc}"
         dex = [archive.read(info) for info in archive.namelist() if info.startswith("classes") and info.endswith(".dex")]
         assert any(b"Landroidx/media3/decoder/ffmpeg/FfmpegAudioRenderer;" in d for d in dex)
+        assert not any(b"Lorg/videolan/libvlc/" in d for d in dex), "Embedded VLC classes in Lite APK"
         assert not any(b"Landroidx/media3/decoder/ffmpeg/ExperimentalFfmpegVideoRenderer;" in d for d in dex)
         for notice in ("smart-audio-notice.txt", "ffmpeg-lgpl-2.1.txt", "media3-apache-2.0.txt"):
             assert f"assets/wajed-licenses/{notice}" in archive.namelist(), f"Missing {notice}"

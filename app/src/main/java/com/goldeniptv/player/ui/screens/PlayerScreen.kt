@@ -143,38 +143,6 @@ internal fun PlayerScreen(
     onZap: (Int) -> Unit = {},
     soundState: PlayerSoundState
 ) {
-    var alternative by remember(item.sourceKey, item.id, item.streamUrl) {
-        mutableStateOf(if (UniversalPlaybackPolicy.altFirst(item.streamUrl)) AlternativePlayback(item.streamUrl, resumePositionMs) else null)
-    }
-    val target = alternative
-    if (target != null) {
-        UniversalPlayerScreen(item.copy(streamUrl = target.url), target.positionMs,
-            onProgress, onBack, { onCompleted(item) }, nextEpisode, onPlayNext, onZap, soundState)
-    } else {
-        PrimaryPlayerScreen(item, resumePositionMs, onProgress, onBack, onClearProgress, onCompleted,
-            nextEpisode, onPlayNext, reportingHostId, onZap, soundState,
-            onAlternative = { url, position -> alternative = AlternativePlayback(url, position) })
-    }
-}
-
-private data class AlternativePlayback(val url: String, val positionMs: Long)
-
-@OptIn(UnstableApi::class)
-@Composable
-private fun PrimaryPlayerScreen(
-    item: MediaItem,
-    resumePositionMs: Long,
-    onProgress: (Long, Long) -> Unit,
-    onBack: () -> Unit,
-    onClearProgress: (MediaItem) -> Unit = {},
-    onCompleted: (MediaItem) -> Unit = {},
-    nextEpisode: MediaItem? = null,
-    onPlayNext: (MediaItem) -> Unit = {},
-    reportingHostId: Int? = null,
-    onZap: (Int) -> Unit = {},
-    soundState: PlayerSoundState,
-    onAlternative: (String, Long) -> Unit
-) {
     val context = LocalContext.current
     val activity = context.findActivity()
     val view = LocalView.current
@@ -468,42 +436,56 @@ private fun PrimaryPlayerScreen(
         }
     }
 
-    val latestAlternative by rememberUpdatedState(onAlternative)
-    var switchingEngine by remember(player) { mutableStateOf(false) }
-    fun switchEngine(): Boolean {
-        if (switchingEngine || player.deviceInfo.playbackType != 0) return false
-        val config = player.currentMediaItem?.localConfiguration
-        if (config?.drmConfiguration != null) return false
-        val url = config?.uri?.toString() ?: item.streamUrl
-        if (!UniversalPlaybackPolicy.allowed(url)) return false
-        val position = if (isLive) 0L else maxOf(player.currentPosition.coerceAtLeast(0L),
-            if (showResumePrompt) resumePositionMs else 0L)
-        switchingEngine = true
-        player.pause()
-        latestAlternative(url, position)
-        return true
-    }
+    // Media3 handles normal load retries itself. After those are exhausted,
+    // reconnect live streams at most twice without starting a second decoder.
+    // The managed backup-server pilot owns its own network recovery.
     DisposableEffect(player, item.id) {
         val formats = LiveFormatRetry(item)
+        var reconnectJob: Job? = null
+        var stableJob: Job? = null
+        var reconnectAttempts = 0
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 if (formats.retry(player, error)) {
                     playbackError = false
                     return
                 }
-                if (player.playWhenReady && UniversalPlaybackPolicy.decoderOrContainerError(error.errorCode) && switchEngine()) return
+                val behindLiveWindow = error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW
+                val transientNetwork = error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                    error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+                val retryDelay = UniversalPlaybackPolicy.reconnectDelayMs(reconnectAttempts)
+                if (isLive && player.playWhenReady && player.deviceInfo.playbackType == 0 &&
+                    (behindLiveWindow || (transientNetwork && !pilot)) && retryDelay != null) {
+                    reconnectAttempts++
+                    reconnectJob?.cancel()
+                    reconnectJob = scope.launch {
+                        delay(retryDelay)
+                        if (player.playerError != error || !player.playWhenReady ||
+                            player.deviceInfo.playbackType != 0 || !view.isAttachedToWindow ||
+                            !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return@launch
+                        playbackError = false
+                        if (behindLiveWindow) player.seekToDefaultPosition()
+                        player.prepare()
+                    }
+                }
                 playbackError = true
                 controlsVisible = true
             }
             override fun onTracksChanged(tracks: Tracks) {
                 audioWarning = currentAudioWarning(player)
-                val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
-                if (player.playWhenReady && audio.isNotEmpty() && audio.none { it.isSupported }) switchEngine()
             }
             override fun onVolumeChanged(volume: Float) { muted = volume <= 0.001f; soundState.muted = muted }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { wantsPlayback = playWhenReady }
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
+                stableJob?.cancel()
+                if (playing && isLive) {
+                    stableJob = scope.launch {
+                        delay(15_000L)
+                        // Reset the retry allowance only after sustained playback.
+                        if (player.isPlaying) reconnectAttempts = 0
+                    }
+                }
                 if (!playing && !isLive) controlsVisible = true
             }
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -532,6 +514,8 @@ private fun PrimaryPlayerScreen(
         }
         player.addListener(listener)
         onDispose {
+            reconnectJob?.cancel()
+            stableJob?.cancel()
             val duration = runCatching { player.duration }.getOrDefault(0L)
             val position = runCatching { player.currentPosition }.getOrDefault(0L)
             if (!isLive && duration > 0L && !playbackCompleted && !showResumePrompt && player.playbackState != Player.STATE_ENDED) {
@@ -910,8 +894,11 @@ private fun PrimaryPlayerScreen(
                         player.prepare()
                         player.playWhenReady = true
                     }) { Text(stringResource(R.string.retry)) }
-                    if (player.deviceInfo.playbackType == 0 && UniversalPlaybackPolicy.allowed(item.streamUrl)) {
-                        OutlinedButton(onClick = { switchEngine() }) { Text("المشغل البديل VLC") }
+                    if (UniversalPlaybackPolicy.altFirst(item.streamUrl)) {
+                        Text(if (java.util.Locale.getDefault().language == "ar")
+                            "بروتوكول البث غير مدعوم في المشغل الخفيف"
+                            else "This streaming protocol is not supported by the Lite player.",
+                            color = Color.White)
                     }
                 }
             }

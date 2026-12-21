@@ -1,6 +1,9 @@
 package com.goldeniptv.player
 
 import android.os.Bundle
+import android.content.Intent
+import androidx.compose.runtime.mutableIntStateOf
+import com.goldeniptv.player.notifications.GoldenFirebaseService
 import android.view.KeyEvent
 import android.media.AudioManager
 import androidx.core.content.ContextCompat
@@ -49,6 +52,16 @@ class MainActivity : ComponentActivity() {
 
     }
 
+    private val pendingNotice = mutableIntStateOf(0)
+    private fun readNotice(intent: Intent?) {
+        pendingNotice.intValue = intent?.getStringExtra("notification_id")?.toIntOrNull()?.takeIf { it > 0 } ?: 0
+    }
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        readNotice(intent)
+    }
+
     private val viewModel: GoldenViewModel by viewModels()
 
     private var uiSounds: UiSoundEffects? = null
@@ -70,6 +83,8 @@ class MainActivity : ComponentActivity() {
     @OptIn(UnstableApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        readNotice(intent)
+        GoldenFirebaseService.ensureChannel(this)
         volumeControlStream = AudioManager.STREAM_MUSIC
         // The root keeps controls in safe insets; artwork may draw behind system bars.
         enableEdgeToEdge(
@@ -80,7 +95,7 @@ class MainActivity : ComponentActivity() {
         // Render the branded first frame before optional Cast/notification setup.
         setContent {
             GoldenTheme {
-                GoldenApp(viewModel)
+                GoldenApp(viewModel, pendingNotice.intValue) { pendingNotice.intValue = 0; intent?.removeExtra("notification_id") }
                 LaunchedEffect(Unit) {
                     withFrameNanos { }
                     uiSounds = runCatching { UiSoundEffects(this@MainActivity, ::canPlayUiSound) }.getOrNull()

@@ -149,6 +149,10 @@ internal fun HomeScreen(
     onLogout: () -> Unit,
     onRestart: () -> Unit,
     onManagedPlaylist: () -> Unit = {},
+    noticeCatalogue: List<MediaItem> = emptyList(),
+    pendingNoticeId: Int = 0,
+    onNoticeConsumed: () -> Unit = {},
+    onRefreshCatalogue: () -> Unit = {},
     history: List<WatchHistoryEntry>,
     parentalEnabled: Boolean,
     parentalUnlocked: Boolean,
@@ -178,6 +182,22 @@ internal fun HomeScreen(
     var notices by remember(state.activeProfileId) { mutableStateOf(emptyList<PanelNotice>()) }
     var noticeError by remember(state.activeProfileId) { mutableStateOf(false) }
     var popup by remember(state.activeProfileId) { mutableStateOf<PanelNotice?>(null) }
+    LaunchedEffect(pendingNoticeId, state.activeProfileId) {
+        if (pendingNoticeId > 0) {
+            try {
+                val inbox = PanelMessages.notices(panelContext, pendingNoticeId)
+                val selected = inbox.firstOrNull { it.id == pendingNoticeId }
+                if (selected != null) {
+                    panelContext.getSharedPreferences("wajed_panel_seen_" + state.activeProfileId, android.content.Context.MODE_PRIVATE)
+                        .edit().putBoolean("notice_" + selected.id, true).apply()
+                    popup = selected; showNotifications = false
+                }
+                else { showNotifications = true; noticeError = false }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { showNotifications = true; noticeError = true }
+            onNoticeConsumed()
+        }
+    }
     var pendingUpdate by remember { mutableStateOf<PanelUpdate?>(null) }
     var updateBusy by remember { mutableStateOf(false) }
     var updateFile by remember { mutableStateOf<java.io.File?>(null) }
@@ -292,7 +312,8 @@ internal fun HomeScreen(
         } else if (state.activeTab == "REQUESTS") {
             ContentRequestsScreen(state.items, visibleItems, !state.isLoading && state.partialNotice == null,
                 panelAuthorized && panelInterface.requests, onSelect,
-                onBack = { onTab("HOME") }, onFavorites = { onTab("FAVORITES") })
+                onBack = { onTab("HOME") }, onFavorites = { onTab("FAVORITES") },
+                onRefreshCatalogue = onRefreshCatalogue, refreshing = state.isLoading)
         } else if (categoryTileVisible) {
             WajedCatalogBrowser(
                 section = section,
@@ -474,6 +495,9 @@ internal fun HomeScreen(
     if (showNotifications || popup != null) {
         val shown = popup?.let { listOf(it) } ?: notices
         WajedNoticeDialog(notices = shown, error = noticeError,
+            catalogue = noticeCatalogue, refreshing = state.isLoading,
+            onRefresh = onRefreshCatalogue,
+            onPlay = { item -> showNotifications = false; popup = null; onSelect(item) },
             onDismiss = { showNotifications = false; popup = null },
             onLink = { notice ->
                 runCatching { panelContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(notice.link))) }

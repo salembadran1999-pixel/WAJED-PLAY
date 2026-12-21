@@ -42,13 +42,20 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.goldeniptv.player.R
 import com.goldeniptv.player.notifications.PanelNotice
+import com.goldeniptv.player.data.model.MediaItem
+import com.goldeniptv.player.data.model.MediaKind
+import com.goldeniptv.player.data.model.ContentRequestSearch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.goldeniptv.player.ui.theme.WajedInk
 import kotlinx.coroutines.delay
 
 /** Same inbox/popup data; large, aspect-preserving artwork with a TV-accessible image viewer. */
 @Composable
 internal fun WajedNoticeDialog(
-    notices: List<PanelNotice>, error: Boolean, onDismiss: () -> Unit, onLink: (PanelNotice) -> Unit
+    notices: List<PanelNotice>, error: Boolean, onDismiss: () -> Unit, onLink: (PanelNotice) -> Unit,
+    catalogue: List<MediaItem> = emptyList(), refreshing: Boolean = false,
+    onRefresh: () -> Unit = {}, onPlay: (MediaItem) -> Unit = {}
 ) {
     var index by remember(notices.map { it.id }) { mutableIntStateOf(0) }
     val notice = notices.getOrNull(index)
@@ -66,7 +73,13 @@ internal fun WajedNoticeDialog(
             BoxWithConstraints(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.Center) {
                 val wide = maxWidth > maxHeight
                 val hasImage = !notice?.image.orEmpty().isBlank()
-                if (expanded && notice != null) {
+                if (notice != null && notice.requestId > 0) {
+                    ContentNoticePanel(notice, catalogue, refreshing,
+                        Modifier.width(minOf(maxWidth * .94f, 760.dp)).heightIn(max = maxHeight * .91f),
+                        wide, maxHeight < 430.dp, onRefresh, onPlay, ::close, index, notices.size,
+                        onPrevious = { if (index > 0) index-- }, onNext = { if (index < notices.lastIndex) index++ },
+                        initialFocus = initialFocus)
+                } else if (expanded && notice != null) {
                     NoticeImageViewer(notice.image, initialFocus, onClose = { expanded = false })
                 } else {
                     val shape = RoundedCornerShape(16.dp)
@@ -141,6 +154,97 @@ internal fun WajedNoticeDialog(
     }
 }
 
+/** Content confirmations use a dedicated cinematic panel and resolve the real
+ * current-profile media before offering playback; no untrusted URL is played. */
+@Composable
+private fun ContentNoticePanel(
+    notice: PanelNotice, catalogue: List<MediaItem>, refreshing: Boolean, modifier: Modifier,
+    wide: Boolean, compact: Boolean, onRefresh: () -> Unit, onPlay: (MediaItem) -> Unit, onClose: () -> Unit,
+    index: Int, count: Int, onPrevious: () -> Unit, onNext: () -> Unit, initialFocus: FocusRequester
+) {
+    val kind = if (notice.contentType == "series") MediaKind.SERIES else MediaKind.MOVIE
+    val title = notice.contentName.ifBlank { notice.title }
+    val matches by produceState<List<MediaItem>>(emptyList(), notice.id, catalogue, title) {
+        value = emptyList()
+        if (notice.requestFulfilled && notice.contentName.isNotBlank()) value = withContext(Dispatchers.Default) {
+            val result = ContentRequestSearch.find(catalogue, title, kind)
+            if (notice.categoryName.isBlank()) result else result.filter {
+                ContentRequestSearch.titleKey(it.category) == ContentRequestSearch.titleKey(notice.categoryName)
+            }.ifEmpty { result }
+        }
+    }
+    val artwork = matches.firstOrNull()?.let { it.posterUrl.ifBlank { it.logoUrl } }
+    val success = notice.requestFulfilled
+    val statusColor = if (success) Color(0xFF9BF3AC) else Color(0xFFFFCF67)
+    val shape = RoundedCornerShape(21.dp)
+    Column(modifier.clip(shape).background(
+        Brush.verticalGradient(listOf(Color(0xFF38214D), Color(0xFF1D102B), Color(0xFF100A18))))
+        .border(1.dp, Brush.horizontalGradient(listOf(Color(0xFF975CB5),Color(0xFFDE74E8))), shape)
+        .padding(if (compact) 10.dp else if (wide) 15.dp else 12.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(statusColor.copy(alpha = .15f)), contentAlignment = Alignment.Center) {
+                Icon(if (success) Icons.Rounded.CheckCircle else Icons.Rounded.Info, null, tint = statusColor, modifier = Modifier.size(24.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(if (success) "تمت إضافة طلبك" else "تحديث طلبك", color = statusColor, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text("WAJED PLAY", color = WajedInk.muted, fontSize = 11.sp)
+            }
+            IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.Close, "إغلاق", tint = Color.White) }
+        }
+        val body: @Composable () -> Unit = {
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text(title, color = Color.White, fontSize = if (compact) 20.sp else if (wide) 25.sp else 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (success) {
+                    val category = matches.singleOrNull()?.category ?: notice.categoryName
+                    Text(if (matches.isEmpty()) "القسم المبلغ عنه" else "مكان المحتوى", color = WajedInk.muted, fontSize = 12.sp)
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF352244)).padding(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (kind == MediaKind.SERIES) Icons.Rounded.Tv else Icons.Rounded.Movie, null, tint = WajedInk.violet, modifier = Modifier.size(19.dp))
+                        Text(requestLocation(kind, category), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 2)
+                    }
+                    if (matches.isEmpty()) Text("لم يظهر في مكتبتك الحالية بعد. حدّث القوائم للتحقق.", color = WajedInk.muted, fontSize = 12.sp)
+                } else Text(notice.body, color = Color.White, fontSize = 14.sp)
+            }
+        }
+        if (wide) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                RequestArtwork(notice.requestId, true, artwork, kind,
+                    Modifier.width(if (compact) 90.dp else 112.dp).height(if (compact) 108.dp else 146.dp).clip(RoundedCornerShape(12.dp)))
+                Box(Modifier.weight(1f)) { body() }
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                RequestArtwork(notice.requestId, true, artwork, kind, Modifier.size(86.dp, 114.dp).clip(RoundedCornerShape(10.dp)))
+                Box(Modifier.weight(1f)) { body() }
+            }
+        }
+        Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            if (success && matches.size > 1) {
+                matches.take(12).forEach { item ->
+                    NoticeControl(requestLocation(item.kind, item.category), Modifier.fillMaxWidth(), primary = true, onClick = { onPlay(item) })
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (success && matches.size == 1) {
+                NoticeControl(if (kind == MediaKind.SERIES) "فتح الحلقات" else "تشغيل الآن",
+                    Modifier.weight(1f).focusRequester(initialFocus), primary = true, onClick = { onPlay(matches.single()) })
+                NoticeControl("إغلاق", onClick = onClose)
+            } else if (success && matches.isEmpty()) {
+                NoticeControl(if (refreshing) "جارٍ تحديث المكتبة" else "تحديث المكتبة", Modifier.weight(1f).focusRequester(initialFocus),
+                    enabled = !refreshing, primary = true, onClick = onRefresh)
+                NoticeControl("إغلاق", onClick = onClose)
+            } else NoticeControl("إغلاق", Modifier.weight(1f).focusRequester(initialFocus), primary = true, onClick = onClose)
+        }
+        if (count > 1) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            NoticeControl("السابق", enabled = index > 0, onClick = onPrevious)
+            Text("${index+1} / $count", Modifier.padding(horizontal = 8.dp), color = WajedInk.muted, fontSize = 11.sp)
+            NoticeControl("التالي", enabled = index < count-1, onClick = onNext)
+        }
+    }
+}
+
 @Composable
 private fun NoticeMessage(notice: PanelNotice, modifier: Modifier) {
     Column(modifier.verticalScroll(rememberScrollState()).padding(5.dp),
@@ -161,7 +265,7 @@ private fun NoticeControl(label: String, modifier: Modifier = Modifier, enabled:
             contact && focused -> Color(0xFF197345)
             contact -> Color(0xFF145338)
             focused -> Color(0xFF593370)
-            primary -> Color(0xFF512A65)
+            primary -> Color(0xFF9428BC)
             else -> Color(0xFF23182E)
         }).border(if (focused) 2.dp else 1.dp,
             if (focused || primary) WajedInk.amber else Color(0xFF5B4269), shape)

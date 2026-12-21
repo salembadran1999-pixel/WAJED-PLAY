@@ -74,9 +74,16 @@ import kotlinx.coroutines.withContext
 import com.goldeniptv.player.ui.viewmodel.GoldenViewModel
 
 @Composable
-fun GoldenApp(viewModel: GoldenViewModel) {
+fun GoldenApp(viewModel: GoldenViewModel, pendingNoticeId: Int = 0, onNoticeConsumed: () -> Unit = {}) {
     val state by viewModel.uiState
     val context = LocalContext.current
+    LaunchedEffect(pendingNoticeId, state.connected, state.activeTab, state.selectedItem, state.selectedSeries) {
+        if (pendingNoticeId > 0 && state.connected) {
+            if (state.selectedItem != null) viewModel.closePlayer()
+            if (state.selectedSeries != null) viewModel.closeSeries()
+            if (state.activeTab != "HOME") viewModel.setTab("HOME")
+        }
+    }
     val tickerLifecycle = LocalLifecycleOwner.current.lifecycle
     val tickerLive = state.connected && state.selectedItem?.kind == MediaKind.LIVE
     var ticker by remember(state.activeProfileId, tickerLive) { mutableStateOf<PanelTicker?>(null) }
@@ -393,7 +400,7 @@ fun GoldenApp(viewModel: GoldenViewModel) {
                     }
                 }
             }
-            if ((prepared == null && tab in listOf("HOME", "LIVE", "MOVIES", "SERIES", "LATEST", "REQUESTS")) ||
+            if ((prepared == null && tab in listOf("LIVE", "MOVIES", "SERIES", "LATEST")) ||
                 (tab == "LATEST" && latestSlot.value == null)) {
                 WajedStartupScreen(message = null)
                 return@SaveableStateProvider
@@ -422,6 +429,10 @@ fun GoldenApp(viewModel: GoldenViewModel) {
             onLogout = viewModel::disconnect,
             onRestart = viewModel::restartSession,
             onManagedPlaylist = viewModel::loadManagedPlaylist,
+            noticeCatalogue = prepared?.visible.orEmpty(),
+            pendingNoticeId = if (tab == "HOME") pendingNoticeId else 0,
+            onNoticeConsumed = onNoticeConsumed,
+            onRefreshCatalogue = viewModel::refreshSettingsCatalogue,
             history = remember(snapshot.history, catalogueSlot) { viewModel.visibleHistory() },
             parentalEnabled = state.parentalEnabled,
             parentalUnlocked = state.parentalUnlocked,

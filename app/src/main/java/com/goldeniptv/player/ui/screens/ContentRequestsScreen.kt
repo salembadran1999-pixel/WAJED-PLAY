@@ -65,7 +65,8 @@ private data class RequestSearchOutcome(
 @Composable
 internal fun ContentRequestsScreen(
     catalogue: List<MediaItem>, visible: List<MediaItem>, complete: Boolean, authorized: Boolean,
-    onOpen: (MediaItem) -> Unit, onBack: () -> Unit, onFavorites: () -> Unit
+    onOpen: (MediaItem) -> Unit, onBack: () -> Unit, onFavorites: () -> Unit,
+    onRefreshCatalogue: () -> Unit = {}, refreshing: Boolean = false
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -116,21 +117,25 @@ internal fun ContentRequestsScreen(
             matches.filter { it in allowed }.take(50)
         }
     }
-    // Only use genuine artwork from a visible exact catalogue match.
-    // Requests not yet in the library get a media-type icon, not a fabricated poster.
-    var historyArt by remember(visible, history) { mutableStateOf<Map<Int, String>>(emptyMap()) }
+    // Match the administrator's actual title, never a similar title. The visible
+    // catalogue respects hidden categories and parental restrictions.
+    var historyMatches by remember(visible, history) { mutableStateOf<Map<Int, List<MediaItem>>>(emptyMap()) }
     LaunchedEffect(visible, history) {
-        if (history.isNotEmpty()) historyArt = withContext(Dispatchers.Default) {
-            val pending = history.groupBy { (if (it.type == "series") MediaKind.SERIES else MediaKind.MOVIE) to ContentRequestSearch.titleKey(it.title) }
+        if (history.isNotEmpty()) historyMatches = withContext(Dispatchers.Default) {
+            val pending = history.groupBy { (if (it.type == "series") MediaKind.SERIES else MediaKind.MOVIE) to
+                ContentRequestSearch.titleKey(it.addedTitle.ifBlank { it.title }) }
             val scanContext = kotlinx.coroutines.currentCoroutineContext()
-            buildMap<Int, String> {
-                for (item in visible) {
-                    scanContext.ensureActive()
-                    val art = item.posterUrl.ifBlank { item.logoUrl }
-                    if (art.isNotBlank()) pending[item.kind to ContentRequestSearch.titleKey(item.title)]?.forEach { entry ->
-                        if (!containsKey(entry.id)) put(entry.id, art)
-                    }
+            val found = mutableMapOf<Int, MutableList<MediaItem>>()
+            for (item in visible) {
+                scanContext.ensureActive()
+                pending[item.kind to ContentRequestSearch.titleKey(item.title)]?.forEach { entry ->
+                    found.getOrPut(entry.id) { mutableListOf() }.add(item)
                 }
+            }
+            found.mapValues { (id, matches) ->
+                val category = history.firstOrNull { it.id == id }?.addedCategory.orEmpty()
+                matches.filter { ContentRequestSearch.titleKey(it.category) == ContentRequestSearch.titleKey(category) }
+                    .ifEmpty { matches }.toList()
             }
         }
     }
@@ -186,9 +191,9 @@ internal fun ContentRequestsScreen(
     val historyAction: (PanelMessages.ContentRequest) -> Unit = {
         if (!sending && !searching) {
             kind = if (it.type == "series") MediaKind.SERIES else MediaKind.MOVIE
-            name = it.title; message = ""; historyTab = false
+            name = it.addedTitle.ifBlank { it.title }; message = ""; historyTab = false
             if (catalogue.isNotEmpty()) {
-                val title = it.title
+                val title = it.addedTitle.ifBlank { it.title }
                 val type = kind
                 searching = true
                 scope.launch {
@@ -322,8 +327,12 @@ internal fun ContentRequestsScreen(
                                             .clip(RequestControlShape).background(Color(0xFF130D1E))
                                             .border(1.dp, RequestStroke.copy(alpha = .65f), RequestControlShape).padding(12.dp),
                                             contentAlignment = Alignment.Center) {
-                                            Text(if (searching) "جارٍ فحص المكتبة..." else "اكتب الاسم الكامل ثم ابحث",
-                                                color = RequestMuted, fontSize = 13.sp)
+                                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Icon(Icons.Rounded.Search, null, tint = WajedInk.violet, modifier = Modifier.size(if (short) 25.dp else 38.dp))
+                                                Text(if (searching) "جارٍ فحص المكتبة..." else "ابحث عن فيلم أو مسلسل",
+                                                    color = RequestWhite, fontSize = if (short) 15.sp else 18.sp, fontWeight = FontWeight.Bold)
+                                                Text("اكتب الاسم الكامل للتحقق من توفره", color = RequestMuted, fontSize = 12.sp)
+                                            }
                                         }
                                     }
                                 }
@@ -354,7 +363,14 @@ internal fun ContentRequestsScreen(
                                     }
                                 }
                                 items(history, key = { it.id }) { entry ->
-                                    RequestHistoryCard(entry, historyArt[entry.id], { historyAction(entry) }, !searching && !sending)
+                                    val candidates = historyMatches[entry.id].orEmpty()
+                                    RequestHistoryCard(entry, candidates, onOpen = {
+                                        when {
+                                            candidates.size == 1 -> onOpen(candidates.single())
+                                            candidates.isNotEmpty() -> historyAction(entry)
+                                            else -> onRefreshCatalogue()
+                                        }
+                                    }, enabled = !searching && !sending && !refreshing, refreshing = refreshing)
                                 }
                                 if (wide) item {
                                     TextButton(onClick = onFavorites) {
@@ -450,42 +466,74 @@ private fun RequestResultCard(item: MediaItem, onOpen: () -> Unit, short: Boolea
             Column(Modifier.weight(1f).padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(item.title, color = RequestWhite, fontSize = if (short) 17.sp else 23.sp, fontWeight = FontWeight.Bold,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(if (item.kind == MediaKind.SERIES) "مسلسل" else "فيلم", color = RequestMuted, fontSize = 12.sp)
+                Text(requestLocation(item.kind, item.category), color = RequestMuted, fontSize = 12.sp, maxLines = 2)
                 RequestButton(if (item.kind == MediaKind.SERIES) "فتح الحلقات" else "تشغيل الآن", onOpen, icon = Icons.Rounded.PlayArrow)
             }
         }
     }
 }
 
+internal fun requestLocation(kind: MediaKind, category: String): String =
+    (if (kind == MediaKind.SERIES) "المسلسلات" else "الأفلام") +
+        if (category.isBlank()) "" else "  ←  $category"
+
 @Composable
-private fun RequestHistoryCard(entry: PanelMessages.ContentRequest, art: String?, onOpen: () -> Unit, enabled: Boolean) {
+internal fun RequestArtwork(id: Int, fetchUploaded: Boolean, fallback: String?, kind: MediaKind, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val bytes by produceState<ByteArray?>(null, id, fetchUploaded) {
+        value = null
+        if (fetchUploaded && id > 0) {
+            try { value = PanelMessages.requestImage(context, id) }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { /* Keep the actual catalogue artwork or the media icon. */ }
+        }
+    }
+    Box(modifier.background(Color(0xFF3A244A)), contentAlignment = Alignment.Center) {
+        Icon(if (kind == MediaKind.SERIES) Icons.Rounded.Tv else Icons.Rounded.Movie,
+            null, tint = RequestMuted, modifier = Modifier.size(30.dp))
+        val artwork: Any? = bytes ?: fallback?.takeIf { it.isNotBlank() }
+        if (artwork != null) AsyncImage(artwork, "صورة المحتوى", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+    }
+}
+
+@Composable
+private fun RequestHistoryCard(entry: PanelMessages.ContentRequest, candidates: List<MediaItem>,
+                               onOpen: () -> Unit, enabled: Boolean, refreshing: Boolean) {
     val (status, tint, icon) = when (entry.status) {
         "fulfilled" -> Triple("تمت الإضافة", RequestGreen, Icons.Rounded.CheckCircle)
         "reviewing" -> Triple("قيد التجهيز", RequestAmber, Icons.Rounded.Schedule)
         "rejected" -> Triple("تعذر التوفير", Color(0xFFFFA3AD), Icons.Rounded.Close)
         else -> Triple("قيد المراجعة", RequestAmber, Icons.Rounded.Schedule)
     }
-    Column(Modifier.fillMaxWidth().clip(RequestControlShape).background(Color(0xFF281A35))
-        .border(1.dp, RequestStroke, RequestControlShape).padding(9.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            Box(Modifier.size(54.dp, 67.dp).clip(RoundedCornerShape(7.dp)).background(Color(0xFF3A244A)), contentAlignment = Alignment.Center) {
-                Icon(if (entry.type == "series") Icons.Rounded.Tv else Icons.Rounded.Movie,
-                    null, tint = RequestMuted, modifier = Modifier.size(25.dp))
-                if (!art.isNullOrBlank()) AsyncImage(art, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(entry.title, color = RequestWhite, fontWeight = FontWeight.Bold, fontSize = 15.sp,
+    val kind = if (entry.type == "series") MediaKind.SERIES else MediaKind.MOVIE
+    val media = candidates.firstOrNull()
+    Column(Modifier.fillMaxWidth().clip(RequestControlShape).background(
+        Brush.verticalGradient(listOf(Color(0xFF35214A), Color(0xFF21152E))))
+        .border(1.dp, RequestStroke, RequestControlShape).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+            RequestArtwork(entry.id, entry.hasImage, media?.let { it.posterUrl.ifBlank { it.logoUrl } }, kind,
+                Modifier.size(76.dp, 104.dp).clip(RoundedCornerShape(9.dp)))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(entry.addedTitle.ifBlank { entry.title }, color = RequestWhite, fontWeight = FontWeight.Bold, fontSize = 17.sp,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Row(Modifier.clip(RoundedCornerShape(20.dp)).background(tint.copy(alpha = .12f)).padding(horizontal = 7.dp, vertical = 3.dp),
+                Row(Modifier.clip(RoundedCornerShape(20.dp)).background(tint.copy(alpha = .14f)).padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Icon(icon, null, tint = tint, modifier = Modifier.size(13.dp))
-                    Text(status, color = tint, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Icon(icon, null, tint = tint, modifier = Modifier.size(14.dp))
+                    Text(status, color = tint, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Text(entry.created.take(10), color = RequestMuted, fontSize = 11.sp, maxLines = 1)
+                if (entry.status == "fulfilled") Text(requestLocation(kind, media?.category ?: entry.addedCategory),
+                    color = RequestMuted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                else Text(entry.created.take(10), color = RequestMuted, fontSize = 11.sp, maxLines = 1)
             }
         }
-        if (entry.message.isNotBlank() && entry.message != "null") Text(entry.message, color = RequestMuted, fontSize = 12.sp)
-        if (entry.status == "fulfilled") RequestButton("فتح المحتوى", onOpen, Modifier.fillMaxWidth(), enabled = enabled,
-            selected = false, icon = Icons.Rounded.PlayArrow)
+        if (entry.message.isNotBlank() && entry.message != "null" && entry.status != "fulfilled") Text(entry.message, color = RequestMuted, fontSize = 12.sp)
+        if (entry.status == "fulfilled") RequestButton(when {
+            refreshing -> "جارٍ التحديث..."
+            candidates.isEmpty() -> "تحديث المكتبة"
+            candidates.size > 1 -> "اختيار المحتوى"
+            kind == MediaKind.SERIES -> "فتح الحلقات"
+            else -> "تشغيل الآن"
+        }, onOpen, Modifier.fillMaxWidth(), enabled = enabled, selected = candidates.isNotEmpty(),
+            icon = if (candidates.isEmpty()) Icons.Rounded.Refresh else Icons.Rounded.PlayArrow)
     }
 }

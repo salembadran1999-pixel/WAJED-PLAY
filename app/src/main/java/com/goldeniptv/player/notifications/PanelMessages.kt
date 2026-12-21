@@ -24,7 +24,9 @@ import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
-internal data class PanelNotice(val id: Int, val title: String, val body: String, val image: String, val link: String, val button: String, val popup: Boolean)
+internal data class PanelNotice(val id: Int, val title: String, val body: String, val image: String, val link: String, val button: String, val popup: Boolean,
+    val requestId: Int = 0, val requestFulfilled: Boolean = false, val contentType: String = "",
+    val contentName: String = "", val categoryName: String = "")
 internal data class PanelTicker(val revision: Long, val messages: List<String>, val speed: Int,
     val visibleSeconds: Int, val gapSeconds: Int, val fontSize: Int, val background: String, val foreground: String)
 internal data class PanelUpdate(val version: String, val code: Int, val notes: String, val mandatory: Boolean, val size: Long, val sha: String, val releaseId: Int)
@@ -90,7 +92,8 @@ internal object PanelMessages {
     }
 
     data class ContentRequest(val id: Int, val title: String, val type: String, val status: String,
-        val message: String, val created: String)
+        val message: String, val created: String, val hasImage: Boolean = false,
+        val addedTitle: String = "", val addedCategory: String = "")
 
     suspend fun requestContent(context: Context, name: String, type: String, image: Uri): Boolean {
         check(hasManagedSession(context))
@@ -131,9 +134,27 @@ internal object PanelMessages {
         return (0 until rows.length()).mapNotNull { index ->
             rows.optJSONObject(index)?.let {
                 ContentRequest(it.optInt("id"), it.optString("content_name"), it.optString("content_type"),
-                    it.optString("status"), it.optString("result_message"), it.optString("created_at"))
+                    it.optString("status"), it.optString("result_message"), it.optString("created_at"),
+                    it.optBoolean("has_image"), it.optString("added_title").takeUnless { it == "null" }.orEmpty(),
+                    it.optString("added_category").takeUnless { it == "null" }.orEmpty())
             }
         }
+    }
+
+    /** Private request artwork is fetched only with the current device token. */
+    suspend fun requestImage(context: Context, id: Int): ByteArray? {
+        if (id <= 0 || !hasManagedSession(context)) return null
+        return client.newCall(request(context, "customer-request-image.php?id=$id").get().build())
+            .consumeCancellable { response ->
+                if (!response.isSuccessful) return@consumeCancellable null
+                val body = response.body ?: return@consumeCancellable null
+                if (body.contentType()?.toString()?.substringBefore(';') !in setOf("image/jpeg","image/png","image/webp"))
+                    return@consumeCancellable null
+                if (body.contentLength() > 3L * 1024 * 1024) return@consumeCancellable null
+                val source = body.source()
+                if (source.request(3L * 1024 * 1024 + 1)) return@consumeCancellable null
+                source.readByteArray().takeIf { it.isNotEmpty() }
+            }
     }
 
     suspend fun managedPlaylist(context: Context): PanelManagedPlaylist? {
@@ -178,15 +199,19 @@ internal object PanelMessages {
             item.optString("foreground", "#FFFFFF"))
     }
 
-    suspend fun notices(context: Context): List<PanelNotice> {
-        val items = post(context,"notification-inbox.php",JSONObject()).optJSONArray("notifications") ?: return emptyList()
+    suspend fun notices(context: Context, notificationId: Int = 0): List<PanelNotice> {
+        val body = JSONObject().apply { if (notificationId > 0) put("notification_id", notificationId) }
+        val items = post(context,"notification-inbox.php",body).optJSONArray("notifications") ?: return emptyList()
         return buildList {
             for (i in 0 until minOf(items.length(),30)) {
                 val n = items.optJSONObject(i) ?: continue
                 val id = n.optInt("id")
                 if (id <= 0) continue
                 add(PanelNotice(id,n.optString("title"),n.optString("body"),https(n.optString("image_url")),
-                    https(n.optString("action_url")),n.optString("button_text").ifBlank { "فتح الرابط" },n.optString("display_mode") == "popup"))
+                    https(n.optString("action_url")),n.optString("button_text").ifBlank { "فتح الرابط" },n.optString("display_mode") == "popup",
+                    n.optInt("request_id"), n.optBoolean("request_fulfilled"), n.optString("content_type"),
+                    n.optString("content_name").takeUnless { it == "null" }.orEmpty(),
+                    n.optString("category_name").takeUnless { it == "null" }.orEmpty()))
             }
         }
     }

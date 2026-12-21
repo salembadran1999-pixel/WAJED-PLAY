@@ -34,16 +34,19 @@ class GoldenFirebaseService : FirebaseMessagingService() {
             ?: message.data["body"]
             ?: "لديك إشعار جديد"
 
-        createChannel()
+        ensureChannel(this)
 
         val intent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            message.data["notification_id"]?.toIntOrNull()?.takeIf { it > 0 }?.let {
+                putExtra("notification_id", it.toString())
+            }
         }
 
+        val notificationId = message.data["notification_id"]?.toIntOrNull()?.takeIf { it > 0 } ?: System.currentTimeMillis().toInt()
         val pendingIntent = PendingIntent.getActivity(
             this,
-            1001,
+            notificationId,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or
                     PendingIntent.FLAG_IMMUTABLE
@@ -55,36 +58,32 @@ class GoldenFirebaseService : FirebaseMessagingService() {
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .build()
 
         try {
             NotificationManagerCompat.from(this)
-                .notify(System.currentTimeMillis().toInt(), notification)
+                .notify(notificationId, notification)
         } catch (e: SecurityException) {
             Log.e("GOLDEN_FCM", "Notification permission missing", e)
         }
 
-        Log.d("GOLDEN_FCM", "MESSAGE_RECEIVED: $title")
-    }
-
-    private fun createChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "GOLDEN Notifications",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "WAJED PLAY announcements and updates"
-            }
-
-            getSystemService(NotificationManager::class.java)
-                .createNotificationChannel(channel)
-        }
+        Log.d("GOLDEN_FCM", "Notification received")
     }
 
     companion object {
         const val CHANNEL_ID = "golden_notifications"
+        fun ensureChannel(context: Context) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val channel = NotificationChannel(CHANNEL_ID, "WAJED PLAY", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "إشعارات طلبات المحتوى والتحديثات"
+                    enableVibration(true)
+                }
+                context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+            }
+        }
     }
 }

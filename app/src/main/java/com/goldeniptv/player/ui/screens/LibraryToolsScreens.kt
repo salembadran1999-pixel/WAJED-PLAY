@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -302,18 +303,12 @@ fun HistoryScreen(
         AlertDialog(
             onDismissRequest = { confirmClear = false },
             title = { Text(stringResource(R.string.clear_history)) },
-            text = { Text("هل تريد مسح سجل المشاهدة بالكامل لهذا الملف الشخصي؟") },
+            text = { Text("هل تريد مسح سجل المشاهدة بالكامل لهذه القائمة؟") },
             confirmButton = { TextButton(onClick = { onClear(); confirmClear = false }) { Text(stringResource(R.string.confirm)) } },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.cancel)) } }
         )
     }
 }
-
-private val ToolsProfileAvatars = listOf(
-    "👨", "👩", "🧔", "👨‍💻",
-    "👩‍💻", "🧑‍🚀", "🥷", "🦁",
-    "🐯", "🦊", "🐼", "🐺"
-)
 
 @Composable
 fun ProfilesScreen(
@@ -321,11 +316,12 @@ fun ProfilesScreen(
     activeProfileId: String,
     onBack: () -> Unit,
     onSelect: (String) -> Unit,
-    onAdd: (String) -> Unit,
+    onAdd: (String, Int) -> Unit,
+    onEdit: (String, String, Int) -> Unit,
     onDelete: (String) -> Unit
 ) {
     var showAdd by remember { mutableStateOf(false) }
-    var name by remember { mutableStateOf("") }
+    var pendingEdit by remember { mutableStateOf<UserProfile?>(null) }
     var pendingDelete by remember { mutableStateOf<UserProfile?>(null) }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -374,7 +370,7 @@ fun ProfilesScreen(
                             fontWeight = FontWeight.ExtraBold
                         )
                         Text(
-                            "إدارة حساباتك وملفات المشاهدة بشكل مستقل",
+                            "إدارة قوائم التشغيل وحساباتها بشكل مستقل",
                             color = WajedInk.muted,
                             fontSize = 11.sp
                         )
@@ -385,7 +381,7 @@ fun ProfilesScreen(
                         border = BorderStroke(1.dp, Color(0x66D7B15A))
                     ) {
                         Text(
-                            "${profiles.size} ملفات",
+                            "${profiles.size} قوائم",
                             modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
                             color = WajedInk.text,
                             fontSize = 11.sp,
@@ -395,7 +391,6 @@ fun ProfilesScreen(
                     Spacer(Modifier.width(12.dp))
                     Button(
                         onClick = {
-                            name = ""
                             showAdd = true
                         },
                         shape = RoundedCornerShape(14.dp),
@@ -406,7 +401,7 @@ fun ProfilesScreen(
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(5.dp))
-                        Text("إضافة ملف شخصي", fontWeight = FontWeight.Bold)
+                        Text("إضافة قائمة تشغيل", fontWeight = FontWeight.Bold)
                     }
                 }
 
@@ -465,10 +460,15 @@ fun ProfilesScreen(
                                             Text("نشط", color = ToolsGold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                         }
                                     }
+                                    IconButton(onClick = { pendingEdit = profile },
+                                        modifier = Modifier.align(Alignment.TopStart).size(30.dp)) {
+                                        Icon(Icons.Rounded.Edit, "تعديل القائمة", tint = WajedInk.violet,
+                                            modifier = Modifier.size(18.dp))
+                                    }
                                     if (!profile.isDefault) {
                                         IconButton(
                                             onClick = { pendingDelete = profile },
-                                            modifier = Modifier.align(Alignment.TopStart).size(30.dp)
+                                            modifier = Modifier.align(Alignment.TopStart).padding(start = 32.dp).size(30.dp)
                                         ) {
                                             Icon(
                                                 Icons.Rounded.DeleteOutline,
@@ -484,22 +484,10 @@ fun ProfilesScreen(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.Center
                                     ) {
-                                        Box(
-                                            Modifier.size(66.dp).clip(CircleShape).background(
-                                                Brush.linearGradient(
-                                                    listOf(WajedInk.focusPanel, WajedInk.selected, WajedInk.panel)
-                                                )
-                                            ),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                ToolsProfileAvatars.getOrElse(profile.avatarId) { ToolsProfileAvatars[0] },
-                                                fontSize = 34.sp
-                                            )
-                                        }
+                                        PlaylistAvatar(profile.avatarId, 66.dp, active)
                                         Spacer(Modifier.height(8.dp))
                                         Text(
-                                            profile.name,
+                                            playlistDisplayName(profile.name),
                                             color = WajedInk.text,
                                             fontSize = 16.sp,
                                             fontWeight = FontWeight.Bold,
@@ -509,7 +497,7 @@ fun ProfilesScreen(
                                         Spacer(Modifier.height(4.dp))
                                         Text(
                                             when {
-                                                active -> "الملف النشط حاليًا"
+                                                active -> "القائمة النشطة حاليًا"
                                                 profile.username.isNotBlank() -> "حساب مرتبط · ${profile.username}"
                                                 else -> "لم تتم إضافة بيانات الدخول"
                                             },
@@ -524,7 +512,7 @@ fun ProfilesScreen(
                                             shape = RoundedCornerShape(50)
                                         ) {
                                             Text(
-                                                if (active) "الملف الحالي" else "تبديل إلى هذا الملف",
+                                                if (active) "القائمة الحالية" else "تبديل إلى هذه القائمة",
                                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                                 color = if (active) WajedInk.canvas else ToolsGold,
                                                 fontSize = 11.sp,
@@ -541,7 +529,6 @@ fun ProfilesScreen(
                             val addShape = RoundedCornerShape(22.dp)
                             Card(
                                 onClick = {
-                                    name = ""
                                     showAdd = true
                                 },
                                 modifier = Modifier.fillMaxWidth().height(205.dp)
@@ -563,7 +550,7 @@ fun ProfilesScreen(
                                     ).padding(15.dp)
                                 ) {
                                     Text(
-                                        "ملف جديد",
+                                        "قائمة جديدة",
                                         modifier = Modifier.align(Alignment.TopEnd)
                                             .clip(RoundedCornerShape(50))
                                             .background(Color(0x332EBD8A))
@@ -586,7 +573,7 @@ fun ProfilesScreen(
                                             Icon(Icons.Rounded.Add, contentDescription = null, tint = WajedInk.violet, modifier = Modifier.size(34.dp))
                                         }
                                         Spacer(Modifier.height(10.dp))
-                                        Text("إضافة ملف شخصي", color = WajedInk.text, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                                        Text("إضافة قائمة تشغيل", color = WajedInk.text, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                                         Spacer(Modifier.height(4.dp))
                                         Text("مساحة مستقلة للمشاهدة", color = WajedInk.muted, fontSize = 11.sp)
                                         Spacer(Modifier.height(11.dp))
@@ -611,46 +598,23 @@ fun ProfilesScreen(
     }
 
     if (showAdd) {
-        AlertDialog(
-            onDismissRequest = { showAdd = false },
-            containerColor = ToolsPanel,
-            title = { Text("إضافة ملف شخصي", color = WajedInk.text, fontWeight = FontWeight.Bold) },
-            text = {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(stringResource(R.string.profile_name)) },
-                    singleLine = true
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onAdd(name.trim())
-                        name = ""
-                        showAdd = false
-                    },
-                    enabled = name.isNotBlank()
-                ) {
-                    Text(stringResource(R.string.confirm), color = ToolsGold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAdd = false }) {
-                    Text(stringResource(R.string.cancel), color = Color.LightGray)
-                }
-            }
-        )
+        PlaylistEditorDialog(onDismiss = { showAdd = false },
+            onSave = { name, avatar -> onAdd(name, avatar); showAdd = false })
+    }
+    pendingEdit?.let { profile ->
+        PlaylistEditorDialog(initialName = playlistDisplayName(profile.name), initialAvatar = profile.avatarId,
+            editing = true, onDismiss = { pendingEdit = null },
+            onSave = { name, avatar -> onEdit(profile.id, name, avatar); pendingEdit = null })
     }
 
     pendingDelete?.let { profile ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
             containerColor = ToolsPanel,
-            title = { Text("حذف الملف الشخصي؟", color = WajedInk.text, fontWeight = FontWeight.Bold) },
+            title = { Text("حذف قائمة التشغيل؟", color = WajedInk.text, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "سيتم إزالة ملف «${profile.name}» من قائمة الملفات على هذا الجهاز.",
+                    "سيتم إزالة قائمة «${playlistDisplayName(profile.name)}» من هذا الجهاز.",
                     color = Color(0xFFCFD3DB)
                 )
             },

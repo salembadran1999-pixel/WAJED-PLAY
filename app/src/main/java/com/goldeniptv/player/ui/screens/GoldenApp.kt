@@ -313,6 +313,7 @@ fun GoldenApp(viewModel: GoldenViewModel) {
             onBack = { viewModel.setTab("HOME") },
             onSelect = viewModel::selectProfile,
             onAdd = viewModel::addProfile,
+            onEdit = viewModel::updateProfileDetails,
             onDelete = viewModel::deleteProfile
         )
         state.connected && state.activeTab == "SETTINGS" -> SettingsScreen(
@@ -414,7 +415,7 @@ fun GoldenApp(viewModel: GoldenViewModel) {
                 loginRoute = LoginRoute.CHOICE
                 showLoginForNewProfile = true
             },
-            onUpdateAvatar = viewModel::updateProfileAvatar
+            onUpdateProfile = viewModel::updateProfileDetails
         )
         else -> Crossfade(targetState = loginRoute, animationSpec = tween(140), label = "login-entry") { route ->
             if (route == LoginRoute.CHOICE) {

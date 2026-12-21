@@ -56,67 +56,12 @@ private val ProfileGold = WajedInk.amber
 private val ProfileGoldBright = WajedInk.focus
 private val ProfileMuted = WajedInk.muted
 
-// Preserve the stored IDs (0..11), but replace emoji with clear vector avatars.
-private val AvatarOptions = listOf(
-    Icons.Rounded.Person, Icons.Rounded.Face, Icons.Rounded.AccountCircle, Icons.Rounded.Computer,
-    Icons.Rounded.Work, Icons.Rounded.RocketLaunch, Icons.Rounded.Shield, Icons.Rounded.Pets,
-    Icons.Rounded.Star, Icons.Rounded.Favorite, Icons.Rounded.Spa, Icons.Rounded.NightsStay
-)
-
-private val AvatarTints = listOf(
-    0xFFE9ACFF, 0xFFFFAFDA, 0xFFD7B4FF, 0xFFA8CEFF, 0xFFFFCC83, 0xFFA8F2E5,
-    0xFFDAD5FF, 0xFFFFCCAB, 0xFFFFDF91, 0xFFFFB9D6, 0xFFB2E3C4, 0xFFC7CCFF
-)
-
 @Composable
-private fun PremiumAvatar(icon: ImageVector, tint: Color, size: Dp, focused: Boolean = false) {
+private fun AddPlaylistAvatar(size: Dp, focused: Boolean) {
     Box(Modifier.size(size).premiumNeon(focused, CircleShape).clip(CircleShape)
-        .background(Brush.linearGradient(listOf(Color(0xFFB20AC6), Color(0xFF71128B), Color(0xFF3C104E))))
-        .border(1.5.dp, Brush.linearGradient(listOf(Color(0xFFF5B4FF), WajedInk.magenta, Color(0xFF713E8E))), CircleShape),
-        contentAlignment = Alignment.Center) {
-        Icon(icon, null, Modifier.size(size * .65f), tint = tint)
-    }
-}
-
-@Composable
-private fun AvatarGrid(
-    selected: Int,
-    onSelect: (Int) -> Unit
-) {
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(4),
-        modifier = Modifier.fillMaxWidth().height(180.dp),
-        horizontalArrangement = Arrangement.spacedBy(9.dp),
-        verticalArrangement = Arrangement.spacedBy(9.dp)
-    ) {
-        items(AvatarOptions.size) { index ->
-            var focused by remember(index) { mutableStateOf(false) }
-            Card(
-                onClick = { onSelect(index) },
-                modifier = Modifier.fillMaxWidth().height(64.dp)
-                    .onFocusChanged { focused = it.isFocused },
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = if (selected == index) WajedInk.selected else Color(0xFF202630)
-                ),
-                border = BorderStroke(
-                    when {
-                        focused -> 3.dp
-                        selected == index -> 2.dp
-                        else -> 1.dp
-                    },
-                    when {
-                        focused -> ProfileGoldBright
-                        selected == index -> ProfileGold
-                        else -> Color(0xFF343B47)
-                    }
-                )
-            ) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    PremiumAvatar(AvatarOptions[index], Color(AvatarTints[index]), 46.dp, focused || selected == index)
-                }
-            }
-        }
+        .background(Brush.linearGradient(listOf(Color(0xFFB20AC6), Color(0xFF531273))))
+        .border(1.5.dp, WajedInk.violet, CircleShape), contentAlignment = Alignment.Center) {
+        Icon(Icons.Rounded.Add, null, Modifier.size(size * .58f), tint = Color.White)
     }
 }
 
@@ -130,19 +75,16 @@ fun ProfilePickerScreen(
     onBack: () -> Unit,
     onSelect: (String) -> Unit,
     onAdd: (String, Int) -> Unit,
-    onUpdateAvatar: (String, Int) -> Unit
+    onUpdateProfile: (String, String, Int) -> Unit
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
-    var showAvatarDialog by remember { mutableStateOf(false) }
-    var newName by remember { mutableStateOf("") }
-    var selectedAvatar by remember { mutableIntStateOf(0) }
-    var avatarProfileId by remember { mutableStateOf("") }
+    var editingProfile by remember { mutableStateOf<UserProfile?>(null) }
 
     val tv = WajedRemoteMode()
     val initialFocus = remember { FocusRequester() }
     val initialId = profiles.firstOrNull { it.id == activeProfileId }?.id ?: profiles.firstOrNull()?.id
     WajedInitialFocus(initialFocus, tv)
-    BackHandler(enabled = !isLoading && !showAddDialog && !showAvatarDialog, onBack = onBack)
+    BackHandler(enabled = !isLoading && !showAddDialog && editingProfile == null, onBack = onBack)
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         // The parent paints the artwork outside the system/cutout insets.
@@ -158,7 +100,7 @@ fun ProfilePickerScreen(
                     Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)) {
                         WajedBrandLockup(compact, wordmarkWidth = (headerHeight * 1.05f).coerceIn(88.dp, if (compact) 142.dp else 200.dp))
-                        Text("اختر ملفك الشخصي", color = WajedInk.text, fontSize = if (compact) 24.sp else 34.sp,
+                        Text("اختر قائمة التشغيل", color = WajedInk.text, fontSize = if (compact) 24.sp else 34.sp,
                             fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1,
                             overflow = TextOverflow.Ellipsis)
                     }
@@ -189,7 +131,7 @@ fun ProfilePickerScreen(
                             val hasCredentials = profile.username.isNotBlank() && profile.password.isNotBlank() && profile.activationCode.isNotBlank()
                             var focused by remember(profile.id) { mutableStateOf(false) }
                             val shape = RoundedCornerShape(if (compact) 19.dp else 26.dp)
-                            val avatar = profile.avatarId.coerceIn(0, AvatarOptions.lastIndex)
+                            val avatar = profile.avatarId.coerceIn(0, 11)
                             Card(onClick = { if (!isLoading) onSelect(profile.id) },
                                 modifier = Modifier.fillMaxWidth().height(cardHeight)
                                     .then(if (profile.id == initialId) Modifier.focusRequester(initialFocus) else Modifier)
@@ -201,15 +143,15 @@ fun ProfilePickerScreen(
                                 Box(Modifier.fillMaxSize().background(premiumGlass(focused, active)).padding(8.dp)) {
                                     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.Center) {
-                                        PremiumAvatar(AvatarOptions[avatar], Color(AvatarTints[avatar]),
+                                        PlaylistAvatar(avatar,
                                             (cardHeight * .35f).coerceIn(36.dp, 100.dp), focused)
                                         Spacer(Modifier.height(if (compact) 5.dp else 11.dp))
-                                        val name = if (profile.name.equals("Main Profile", ignoreCase = true)) "الملف الرئيسي" else profile.name
+                                        val name = playlistDisplayName(profile.name)
                                         Text(name, color = WajedInk.text, fontSize = if (compact) 17.sp else 24.sp,
                                             fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1,
                                             overflow = TextOverflow.Ellipsis)
                                         Spacer(Modifier.height(if (compact) 5.dp else 9.dp))
-                                        val status = if (active) "الملف الحالي" else if (hasCredentials) "اختيار الملف" else "أكمل بيانات الدخول"
+                                        val status = if (active) "القائمة الحالية" else if (hasCredentials) "اختيار القائمة" else "أكمل بيانات الدخول"
                                         Text(status, color = if (active) WajedInk.amber else ProfileMuted, fontSize = if (compact) 11.sp else 15.sp,
                                             fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, maxLines = 1,
                                             modifier = Modifier.background(Color(0x4D553327), RoundedCornerShape(30.dp))
@@ -217,11 +159,9 @@ fun ProfilePickerScreen(
                                                 .padding(horizontal = 12.dp, vertical = 3.dp))
                                     }
                                     IconButton(enabled = !isLoading, onClick = {
-                                        avatarProfileId = profile.id
-                                        selectedAvatar = avatar
-                                        showAvatarDialog = true
+                                        editingProfile = profile
                                     }, modifier = Modifier.align(Alignment.TopStart).size(if (compact) 31.dp else 40.dp)) {
-                                        Icon(Icons.Rounded.Edit, "تغيير الصورة", Modifier.size(if (compact) 17.dp else 23.dp), tint = WajedInk.violet)
+                                        Icon(Icons.Rounded.Edit, "تعديل اسم وصورة القائمة", Modifier.size(if (compact) 17.dp else 23.dp), tint = WajedInk.violet)
                                     }
                                 }
                             }
@@ -230,7 +170,7 @@ fun ProfilePickerScreen(
                             var focused by remember { mutableStateOf(false) }
                             val shape = RoundedCornerShape(if (compact) 19.dp else 26.dp)
                             Card(onClick = {
-                                if (!isLoading) { newName = ""; selectedAvatar = 0; showAddDialog = true }
+                                if (!isLoading) { showAddDialog = true }
                             }, modifier = Modifier.fillMaxWidth().height(cardHeight)
                                 .then(if (initialId == null) Modifier.focusRequester(initialFocus) else Modifier)
                                 .onFocusChanged { focused = it.isFocused }.premiumNeon(focused, shape).wajedLift(focused, shape, compactMotion = true),
@@ -239,9 +179,9 @@ fun ProfilePickerScreen(
                                 Column(Modifier.fillMaxSize().background(premiumGlass(focused)).padding(6.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center) {
-                                    PremiumAvatar(Icons.Rounded.Add, WajedInk.violet, (cardHeight * .35f).coerceIn(36.dp, 100.dp), focused)
+                                    AddPlaylistAvatar((cardHeight * .35f).coerceIn(36.dp, 100.dp), focused)
                                     Spacer(Modifier.height(if (compact) 7.dp else 13.dp))
-                                    Text("إضافة ملف شخصي", color = WajedInk.text, fontSize = if (compact) 16.sp else 23.sp,
+                                    Text("إضافة قائمة تشغيل", color = WajedInk.text, fontSize = if (compact) 16.sp else 23.sp,
                                         textAlign = TextAlign.Center, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Spacer(Modifier.height(4.dp))
                                     Text("حساب ومكتبة مستقلة", color = ProfileMuted, fontSize = if (compact) 12.sp else 16.sp,
@@ -265,73 +205,12 @@ fun ProfilePickerScreen(
     }
 
     if (showAddDialog) {
-        AlertDialog(
-            onDismissRequest = { showAddDialog = false },
-            containerColor = WajedInk.panel,
-            title = { Text("إنشاء ملف شخصي", color = WajedInk.text, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedTextField(
-                        value = newName,
-                        onValueChange = { newName = it },
-                        singleLine = true,
-                        label = { Text("اسم الملف الشخصي") },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = ProfileGold,
-                            focusedLabelColor = ProfileGold,
-                            cursorColor = ProfileGold,
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White
-                        )
-                    )
-                    Text("اختر الصورة الشخصية", color = ProfileGold)
-                    AvatarGrid(selected = selectedAvatar, onSelect = { selectedAvatar = it })
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val cleanName = newName.trim()
-                        if (cleanName.isNotEmpty()) {
-                            onAdd(cleanName, selectedAvatar)
-                            newName = ""
-                            showAddDialog = false
-                        }
-                    },
-                    enabled = newName.isNotBlank()
-                ) {
-                    Text("إنشاء", color = ProfileGold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAddDialog = false }) {
-                    Text("إلغاء", color = Color.LightGray)
-                }
-            }
-        )
+        PlaylistEditorDialog(onDismiss = { showAddDialog = false },
+            onSave = { name, avatar -> onAdd(name, avatar); showAddDialog = false })
     }
-
-    if (showAvatarDialog) {
-        AlertDialog(
-            onDismissRequest = { showAvatarDialog = false },
-            containerColor = WajedInk.panel,
-            title = { Text("تغيير الصورة الشخصية", color = WajedInk.text, fontWeight = FontWeight.Bold) },
-            text = {
-                AvatarGrid(selected = selectedAvatar, onSelect = { selectedAvatar = it })
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    onUpdateAvatar(avatarProfileId, selectedAvatar)
-                    showAvatarDialog = false
-                }) {
-                    Text("حفظ", color = ProfileGold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAvatarDialog = false }) {
-                    Text("إلغاء", color = Color.LightGray)
-                }
-            }
-        )
+    editingProfile?.let { profile ->
+        PlaylistEditorDialog(initialName = playlistDisplayName(profile.name), initialAvatar = profile.avatarId,
+            editing = true, onDismiss = { editingProfile = null },
+            onSave = { name, avatar -> onUpdateProfile(profile.id, name, avatar); editingProfile = null })
     }
 }

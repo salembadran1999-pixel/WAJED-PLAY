@@ -943,10 +943,10 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun addProfile(name: String) {
+    fun addProfile(name: String, avatarId: Int = 0) {
         val clean = name.trim()
         if (clean.isBlank()) return
-        val profile = UserProfile(id = UUID.randomUUID().toString(), name = clean)
+        val profile = UserProfile(id = UUID.randomUUID().toString(), name = clean, avatarId = avatarId.coerceIn(0, 11))
         vault.saveProfile(profile)
         uiState.value = uiState.value.copy(profiles = vault.readProfiles())
     }
@@ -980,6 +980,14 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
         )
         observeProfile(profile.id)
         refreshHistory()
+    }
+
+    fun updateProfileDetails(id: String, name: String, avatarId: Int) {
+        val clean = name.trim()
+        if (clean.isBlank() || avatarId !in 0..11) return
+        val profile = vault.readProfiles().firstOrNull { it.id == id } ?: return
+        vault.saveProfile(profile.copy(name = clean, avatarId = avatarId))
+        uiState.value = uiState.value.copy(profiles = vault.readProfiles())
     }
 
     fun updateProfileAvatar(id: String, avatarId: Int) {

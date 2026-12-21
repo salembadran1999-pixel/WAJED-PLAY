@@ -24,8 +24,8 @@ android {
             }
         }
         buildConfigField("boolean", "WAJED_DIRECT_UPDATES", wajedDirectUpdates.toString())
-        versionCode = 36
-        versionName = "2.1.4-smart-live"
+        versionCode = 37
+        versionName = "2.1.5-compact"
         buildConfigField(
             "String",
             "GOLDEN_PANEL_API",

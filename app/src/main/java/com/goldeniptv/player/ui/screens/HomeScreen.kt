@@ -1417,7 +1417,7 @@ private fun BottomPrimaryNavigation(
                         "LATEST" to "أحدث الإضافات",
                         "HISTORY" to "سجل المشاهدة",
                         "EPG" to "دليل البرامج",
-                        "PROFILES" to "الملفات الشخصية",
+                        "PROFILES" to "قوائم التشغيل",
                         "SETTINGS" to "الإعدادات",
                         "ACCOUNT" to "تفاصيل الاشتراك"
                     ).forEach { (tab, label) ->

@@ -12,6 +12,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ExitToApp
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,120 +60,121 @@ internal fun LiveQuickMenu(
     val channelFocus = remember { FocusRequester() }
     val closeFocus = remember { FocusRequester() }
     val tv = WajedRemoteMode()
-    var enterChannels by remember { mutableIntStateOf(0) }
+    var showChannels by remember { mutableStateOf(false) }
     val currentIndex = remember(channels, current.id, current.sourceKey) {
         channels.indexOfFirst { sameLiveChannel(it, current) }.coerceAtLeast(0)
     }
+    val channelState = key(categoryKey) { rememberLazyListState(initialFirstVisibleItemIndex = currentIndex) }
 
-    LaunchedEffect(section, tv) {
+    LaunchedEffect(section, showChannels, categoryKey, tv) {
         if (tv) {
-            if (categories.isNotEmpty()) categoryState.scrollToItem(categoryIndex)
+            if (showChannels && channels.isNotEmpty()) channelState.scrollToItem(currentIndex)
+            else if (categories.isNotEmpty()) categoryState.scrollToItem(categoryIndex)
             delay(70)
             runCatching {
-                if (categories.isEmpty()) closeFocus.requestFocus() else categoryFocus.requestFocus()
+                when {
+                    showChannels && channels.isNotEmpty() -> channelFocus.requestFocus()
+                    categories.isNotEmpty() && !showChannels -> categoryFocus.requestFocus()
+                    else -> closeFocus.requestFocus()
+                }
             }
         }
     }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         BoxWithConstraints(Modifier.fillMaxSize().onPreviewKeyEvent { event ->
-            val key = event.nativeKeyEvent
-            if (key.keyCode == KeyEvent.KEYCODE_ESCAPE) {
-                if (key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0) onClose()
+            val eventKey = event.nativeKeyEvent
+            if (eventKey.keyCode == KeyEvent.KEYCODE_ESCAPE) {
+                if (eventKey.action == KeyEvent.ACTION_DOWN && eventKey.repeatCount == 0) onClose()
                 true
-            } else onQuickKey(key)
+            } else onQuickKey(eventKey)
         }) {
-            // Tap outside the rail to close it. This has no focus target on a TV.
-            Box(Modifier.fillMaxSize().background(Color(0x33000000))
-                .pointerInput(Unit) { detectTapGestures(onTap = { onClose() }) })
-            val railWidth = if (maxWidth < 580.dp) maxWidth else (maxWidth * 0.70f).coerceAtMost(760.dp)
+            // No dimming of the video outside the compact rail.
+            Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onTap = { onClose() }) })
+            val railWidth = if (maxWidth > maxHeight)
+                (maxWidth * .36f).coerceIn(200.dp, 340.dp).coerceAtMost(maxWidth)
+                else (maxWidth * .76f).coerceAtMost(340.dp)
+            val showGuide = maxHeight >= 340.dp
             Column(
                 Modifier.align(Alignment.CenterStart).width(railWidth).fillMaxHeight()
-                    .background(Color(0xF00C0818))
-                    .border(BorderStroke(1.dp, WajedInk.violet), RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp))
+                    .background(Color(0xED0C0818))
+                    .border(BorderStroke(1.dp, WajedInk.violet), RoundedCornerShape(topEnd = 13.dp, bottomEnd = 13.dp))
                     .pointerInput(Unit) { detectTapGestures(onTap = {}) }
-                    .padding(10.dp).focusGroup(),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                    .padding(7.dp).focusGroup(),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("البث المباشر", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                        Text(current.title, color = WajedInk.amber, fontSize = 12.sp, maxLines = 1,
+                        Text("البث المباشر", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(current.title, color = WajedInk.amber, fontSize = 10.sp, maxLines = 1,
                             overflow = TextOverflow.Ellipsis)
                     }
-                    OutlinedButton(onClick = onClose, modifier = Modifier.focusRequester(closeFocus)) {
-                        Text("إغلاق", color = Color.White)
+                    IconButton(onClick = onClose, modifier = Modifier.size(36.dp).focusRequester(closeFocus)) {
+                        Icon(Icons.Rounded.Close, "إغلاق القائمة", tint = Color.White, modifier = Modifier.size(19.dp))
                     }
-                    OutlinedButton(onClick = onExit) { Text("خروج", color = Color.White) }
+                    IconButton(onClick = onExit, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Rounded.ExitToApp, "الرجوع للرئيسية", tint = WajedInk.amber, modifier = Modifier.size(19.dp))
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    QuickMenuRow(!showChannels, modifier = Modifier.weight(1f), onClick = { showChannels = false }) {
+                        Text("الباقات", color = Color.White, fontSize = 12.sp)
+                    }
+                    QuickMenuRow(showChannels, modifier = Modifier.weight(1f), onClick = { showChannels = true }) {
+                        Text("القنوات · ${channels.size}", color = Color.White, fontSize = 12.sp, maxLines = 1)
+                    }
                 }
                 val previousChannel = previous?.takeUnless { sameLiveChannel(it, current) }
                 if (previousChannel != null && section != null) {
-                    TextButton(onClick = { onPick(previousChannel, section.category(previousChannel.categoryKey)) },
-                        modifier = Modifier.fillMaxWidth()) {
-                        Text("آخر قناة: " + previousChannel.title, color = WajedInk.amber,
+                    QuickMenuRow(false, onClick = { onPick(previousChannel, section.category(previousChannel.categoryKey)) }) {
+                        Text("آخر قناة: " + previousChannel.title, color = WajedInk.amber, fontSize = 11.sp,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 if (section == null) {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = WajedInk.violet, modifier = Modifier.size(30.dp))
+                        CircularProgressIndicator(color = WajedInk.violet, modifier = Modifier.size(26.dp))
                     }
                 } else if (categories.isEmpty()) {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         Text("لا توجد قنوات متاحة", color = Color.White)
                     }
-                } else {
-                    Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Column(Modifier.weight(.40f).fillMaxHeight().focusGroup()) {
-                            Text("الباقات", color = WajedInk.muted, fontSize = 12.sp, modifier = Modifier.padding(4.dp))
-                            LazyColumn(state = categoryState, modifier = Modifier.fillMaxSize(),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                itemsIndexed(categories, key = { _, category -> category.key }) { _, category ->
-                                    val selected = category.key == categoryKey
-                                    QuickMenuRow(selected,
-                                        modifier = if (selected) Modifier.focusRequester(categoryFocus) else Modifier,
-                                        onClick = { categoryKey = category.key; enterChannels++ }) {
-                                        CategoryArtwork(category.label, Modifier.size(32.dp, 27.dp))
-                                        Text(category.label, color = Color.White, modifier = Modifier.weight(1f),
-                                            fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                        Text(category.count.toString(), color = WajedInk.muted, fontSize = 10.sp)
-                                    }
-                                }
+                } else if (!showChannels) {
+                    LazyColumn(state = categoryState, modifier = Modifier.weight(1f).fillMaxWidth().focusGroup(),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        itemsIndexed(categories, key = { _, category -> category.key }) { _, category ->
+                            val selected = category.key == categoryKey
+                            QuickMenuRow(selected,
+                                modifier = if (selected) Modifier.focusRequester(categoryFocus) else Modifier,
+                                onClick = { categoryKey = category.key; showChannels = true }) {
+                                CategoryArtwork(category.label, Modifier.size(30.dp, 24.dp))
+                                Text(category.label, color = if (selected) WajedInk.amber else Color.White,
+                                    modifier = Modifier.weight(1f), fontSize = 12.sp, maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis)
+                                Text(category.count.toString(), color = WajedInk.muted, fontSize = 10.sp)
                             }
                         }
-                        Column(Modifier.weight(.60f).fillMaxHeight().focusGroup()) {
-                            Text("القنوات · ${channels.size}", color = WajedInk.muted, fontSize = 12.sp,
-                                modifier = Modifier.padding(4.dp))
-                            key(categoryKey) {
-                                val channelState = rememberLazyListState(initialFirstVisibleItemIndex = currentIndex)
-                                LaunchedEffect(enterChannels, channels, tv) {
-                                    if (tv && enterChannels > 0 && channels.isNotEmpty()) {
-                                        channelState.scrollToItem(currentIndex)
-                                        delay(70)
-                                        runCatching { channelFocus.requestFocus() }
-                                    }
-                                }
-                                LazyColumn(state = channelState, modifier = Modifier.fillMaxSize(),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    itemsIndexed(channels, key = { index, item -> "${item.sourceKey}:${item.id}:$index" }) { index, item ->
-                                        val active = sameLiveChannel(item, current)
-                                        QuickMenuRow(active,
-                                            modifier = if (index == currentIndex) Modifier.focusRequester(channelFocus) else Modifier,
-                                            onClick = { onPick(item, channels) }) {
-                                            Text((index + 1).toString(), color = WajedInk.muted, fontSize = 10.sp)
-                                            ChannelLogo(item, Modifier.size(38.dp, 30.dp))
-                                            Text(item.title, color = if (active) WajedInk.amber else Color.White,
-                                                modifier = Modifier.weight(1f), fontSize = 13.sp,
-                                                maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                        }
-                                    }
-                                }
+                    }
+                } else {
+                    Text(categories.firstOrNull { it.key == categoryKey }?.label.orEmpty(),
+                        color = WajedInk.amber, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    LazyColumn(state = channelState, modifier = Modifier.weight(1f).fillMaxWidth().focusGroup(),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        itemsIndexed(channels, key = { index, item -> "${item.sourceKey}:${item.id}:$index" }) { index, item ->
+                            val active = sameLiveChannel(item, current)
+                            QuickMenuRow(active,
+                                modifier = if (index == currentIndex) Modifier.focusRequester(channelFocus) else Modifier,
+                                onClick = { onPick(item, channels) }) {
+                                Text((index + 1).toString(), color = WajedInk.muted, fontSize = 10.sp)
+                                ChannelLogo(item, Modifier.size(33.dp, 26.dp))
+                                Text(item.title, color = if (active) WajedInk.amber else Color.White,
+                                    modifier = Modifier.weight(1f), fontSize = 12.sp,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
                 }
-                LiveProgramLines(programs, now, Modifier.fillMaxWidth())
+                if (showGuide) LiveProgramLines(programs, now, Modifier.fillMaxWidth())
             }
         }
     }
@@ -189,7 +193,7 @@ private fun QuickMenuRow(selected: Boolean, modifier: Modifier = Modifier, onCli
             else -> Color(0xFF1D172C)
         }),
         border = BorderStroke(if (focused) 2.dp else 1.dp, if (focused || selected) WajedInk.amber else WajedInk.line)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 43.dp).padding(horizontal = 6.dp, vertical = 5.dp),
+        Row(Modifier.fillMaxWidth().heightIn(min = 34.dp).padding(horizontal = 6.dp, vertical = 3.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically,
             content = content)
     }

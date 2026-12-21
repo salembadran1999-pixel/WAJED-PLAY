@@ -23,7 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.PostAdd
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Logout
@@ -148,7 +148,7 @@ internal fun WajedReferenceHome(
                                 if (showSeries) ReferenceTile("مسلسلات", Icons.Rounded.Tv, Modifier.weight(1f).fillMaxHeight().focusRequester(if (!showLive && !showMovies) firstFocus else seriesFocus).then(if (complete) Modifier.focusProperties { left = movieFocus; down = latestFocus } else Modifier), if (short) 32.dp else if (compact) 45.dp else 65.dp, if (compact) 15 else 22) { onTab("SERIES") }
                             }
                             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                                ReferenceTile("المفضلة", Icons.Rounded.FavoriteBorder, Modifier.weight(1f).fillMaxHeight().focusRequester(if (!showLive && !showMovies && !showSeries) firstFocus else favoriteFocus).then(if (complete) Modifier.focusProperties { left = firstFocus; right = latestFocus; up = movieFocus } else Modifier), if (short) 32.dp else if (compact) 45.dp else 65.dp, if (compact) 15 else 22) { onTab("FAVORITES") }
+                                ReferenceTile("طلبات المحتوى", Icons.Rounded.PostAdd, Modifier.weight(1f).fillMaxHeight().focusRequester(if (!showLive && !showMovies && !showSeries) firstFocus else favoriteFocus).then(if (complete) Modifier.focusProperties { left = firstFocus; right = latestFocus; up = movieFocus } else Modifier), if (short) 32.dp else if (compact) 45.dp else 65.dp, if (compact) 15 else 22) { onTab("REQUESTS") }
                                 ReferenceTile("أحدث الإضافات", null, Modifier.weight(1f).fillMaxHeight().focusRequester(latestFocus).then(if (complete) Modifier.focusProperties { left = favoriteFocus; up = seriesFocus } else Modifier), if (short) 32.dp else if (compact) 45.dp else 65.dp, if (compact) 14 else 20) { onTab("LATEST") }
                             }
                         }
@@ -173,7 +173,7 @@ internal fun WajedReferenceHome(
                         if (showSeries) ReferenceTile("مسلسلات", Icons.Rounded.Tv, Modifier.weight(1f).fillMaxHeight().then(if (!showLive && !showMovies) Modifier.focusRequester(firstFocus) else Modifier), 36.dp, 16) { onTab("SERIES") }
                     }
                     Row(Modifier.fillMaxWidth().height(105.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ReferenceTile("المفضلة", Icons.Rounded.FavoriteBorder, Modifier.weight(1f).fillMaxHeight().then(if (!showLive && !showMovies && !showSeries) Modifier.focusRequester(firstFocus) else Modifier), 36.dp, 16) { onTab("FAVORITES") }
+                        ReferenceTile("طلبات المحتوى", Icons.Rounded.PostAdd, Modifier.weight(1f).fillMaxHeight().then(if (!showLive && !showMovies && !showSeries) Modifier.focusRequester(firstFocus) else Modifier), 36.dp, 16) { onTab("REQUESTS") }
                         ReferenceTile("أحدث الإضافات", null, Modifier.weight(1f).fillMaxHeight(), 36.dp, 14) { onTab("LATEST") }
                     }
                     ReferenceAd(ads, adIndex, { adFocused = it }, Modifier.fillMaxWidth().aspectRatio(2.15f))
@@ -274,7 +274,7 @@ private fun ReferenceTile(
     val live = icon == Icons.Rounded.LiveTv
     val accent = when {
         live -> WajedInk.focus
-        icon == Icons.Rounded.FavoriteBorder -> Color(0xFFFFA9C7)
+        icon == Icons.Rounded.PostAdd -> Color(0xFFFFA9C7)
         icon == Icons.Rounded.Tv -> Color(0xFFA6D9FF)
         icon == null -> Color(0xFF9AEAD7)
         control -> WajedInk.text

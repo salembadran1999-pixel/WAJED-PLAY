@@ -40,6 +40,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.PostAdd
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.NotificationsNone
@@ -163,10 +164,6 @@ internal fun HomeScreen(
     val panelScope = rememberCoroutineScope()
     var panelInterface by remember { mutableStateOf(PanelMessages.cachedInterface(panelContext)) }
     var toolsOpen by remember { mutableStateOf(false) }
-    var requestName by remember { mutableStateOf("") }
-    var requestType by remember { mutableStateOf("movie") }
-    var requestStatus by remember { mutableStateOf("") }
-    var requestBusy by remember { mutableStateOf(false) }
     var panelAuthorized by remember(state.activeProfileId) { mutableStateOf(false) }
     LaunchedEffect(state.activeProfileId) {
         while (true) {
@@ -293,6 +290,10 @@ internal fun HomeScreen(
                     if (parentalUnlocked) onLockParental() else showPinDialog = true
                 }) else null
             )
+        } else if (state.activeTab == "REQUESTS") {
+            ContentRequestsScreen(state.items, visibleItems, !state.isLoading && state.partialNotice == null,
+                panelAuthorized && panelInterface.requests, onSelect,
+                onBack = { onTab("HOME") }, onFavorites = { onTab("FAVORITES") })
         } else if (categoryTileVisible) {
             WajedCatalogBrowser(
                 section = section,
@@ -465,41 +466,22 @@ internal fun HomeScreen(
         }
     }
     if (toolsOpen) AlertDialog(
-        onDismissRequest = { if (!requestBusy) toolsOpen = false },
+        onDismissRequest = { toolsOpen = false },
         title = { Text("خدمات اللوحة") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (panelInterface.requests) {
-                    Text("اطلب إضافة فيلم أو مسلسل")
-                    OutlinedTextField(value = requestName, onValueChange = { requestName = it.take(180) },
-                        label = { Text("اسم العمل") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Row {
-                        TextButton(onClick = { requestType = "movie" }) { Text(if (requestType == "movie") "✓ فيلم" else "فيلم") }
-                        TextButton(onClick = { requestType = "series" }) { Text(if (requestType == "series") "✓ مسلسل" else "مسلسل") }
-                    }
-                    Button(enabled = requestName.isNotBlank() && !requestBusy, onClick = {
-                        requestBusy = true; requestStatus = "جارٍ الإرسال…"
-                        panelScope.launch {
-                            try {
-                                if (PanelMessages.requestContent(panelContext,requestName,requestType)) {
-                                    requestStatus = "تم إرسال طلبك للإدارة"; requestName = ""
-                                } else requestStatus = "تعذّر إرسال الطلب"
-                            } catch (e: CancellationException) { throw e }
-                            catch (_: Exception) { requestStatus = "الخدمة غير متاحة حالياً" }
-                            finally { requestBusy = false }
-                        }
-                    }) { Text("إرسال الطلب") }
-                    if (requestStatus.isNotBlank()) Text(requestStatus)
+                    Button(onClick = { toolsOpen = false; onTab("REQUESTS") }) { Text("طلبات المحتوى") }
                 }
                 if (panelInterface.playlists) {
                     Text("استلام القائمة المرسلة لجهازك وفتحها إذا نجح التحقق.")
-                    Button(enabled = !requestBusy, onClick = { toolsOpen = false; onManagedPlaylist() }) {
+                    Button(onClick = { toolsOpen = false; onManagedPlaylist() }) {
                         Text("استلام قائمة اللوحة")
                     }
                 }
             }
         },
-        confirmButton = { TextButton(enabled = !requestBusy, onClick = { toolsOpen = false }) { Text("إغلاق") } }
+        confirmButton = { TextButton(onClick = { toolsOpen = false }) { Text("إغلاق") } }
     )
     if (showNotifications || popup != null) {
         val shown = popup?.let { listOf(it) } ?: notices
@@ -1168,7 +1150,7 @@ private fun CategoryDashboardTiles(
             listOf(Color(0xFF1B132A), Color(0xFF35224E)), Color(0xFFBA8DFF), R.drawable.tile_movies),
         DashboardTileData("SERIES", "المسلسلات", "$seriesCount مسلسل", Icons.Rounded.Tv,
             listOf(Color(0xFF251334), Color(0xFF4A245E)), Color(0xFFD66BFF), R.drawable.tile_series),
-        DashboardTileData("FAVORITES", "المفضلة", "$favoriteCount عنصر", Icons.Rounded.Favorite,
+        DashboardTileData("REQUESTS", "طلبات المحتوى", "اطلب إضافة محتوى", Icons.Rounded.PostAdd,
             listOf(Color(0xFF2D1924), Color(0xFF3D2532)), Color(0xFFFFAA51), null),
         DashboardTileData("LATEST", "أحدث الإضافات", "", Icons.Rounded.History,
             listOf(Color(0xFF251932), Color(0xFF3D2653)), WajedInk.violet, null)
@@ -1387,7 +1369,7 @@ private fun BottomPrimaryNavigation(
         Triple("LIVE", "القنوات", Icons.Rounded.LiveTv),
         Triple("MOVIES", "أفلام", Icons.Rounded.Movie),
         Triple("SERIES", "مسلسلات", Icons.Rounded.Tv),
-        Triple("FAVORITES", "مفضلتي", Icons.Rounded.FavoriteBorder)
+        Triple("REQUESTS", "الطلبات", Icons.Rounded.PostAdd)
     )
     Row(
         modifier = Modifier

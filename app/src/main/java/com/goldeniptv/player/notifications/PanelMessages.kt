@@ -15,6 +15,7 @@ import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.MediaType.Companion.toMediaType
 import org.json.JSONObject
@@ -88,10 +89,51 @@ internal object PanelMessages {
                 .getString("registered_profile_id",null) == vault.activeProfileId()
     }
 
-    suspend fun requestContent(context: Context, name: String, type: String): Boolean {
+    data class ContentRequest(val id: Int, val title: String, val type: String, val status: String,
+        val message: String, val created: String)
+
+    suspend fun requestContent(context: Context, name: String, type: String, image: Uri): Boolean {
         check(hasManagedSession(context))
         require(name.isNotBlank() && name.length <= 180 && type in listOf("movie","series"))
-        return post(context,"customer-request.php",JSONObject().put("content_name",name.trim()).put("content_type",type)).optBoolean("ok")
+        val body = withContext(Dispatchers.IO) {
+            val mime = context.contentResolver.getType(image)?.takeIf {
+                it in setOf("image/jpeg", "image/png", "image/webp")
+            } ?: throw IOException("invalid_image")
+            val bytes = context.contentResolver.openInputStream(image)?.use { input ->
+                val out = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                while (true) {
+                    ensureActive()
+                    val count = input.read(buffer)
+                    if (count == -1) break
+                    if (out.size() + count > 3 * 1024 * 1024) throw IOException("image_too_large")
+                    out.write(buffer, 0, count)
+                }
+                out.toByteArray()
+            } ?: throw IOException("invalid_image")
+            if (bytes.isEmpty()) throw IOException("invalid_image")
+            MultipartBody.Builder().setType(MultipartBody.FORM)
+                .addFormDataPart("content_name", name.trim()).addFormDataPart("content_type", type)
+                .addFormDataPart("image", "poster", bytes.toRequestBody(mime.toMediaType())).build()
+        }
+        return client.newCall(request(context, "customer-request-v2.php").post(body).build())
+            .consumeCancellable { response ->
+                if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+                JSONObject(response.body?.string().orEmpty()).optBoolean("ok")
+            }
+    }
+
+    suspend fun contentRequests(context: Context): List<ContentRequest> {
+        check(hasManagedSession(context))
+        val data = post(context, "customer-request-list.php", JSONObject())
+        if (!data.optBoolean("ok")) throw IOException("Requests unavailable")
+        val rows = data.optJSONArray("requests") ?: throw IOException("Invalid requests")
+        return (0 until rows.length()).mapNotNull { index ->
+            rows.optJSONObject(index)?.let {
+                ContentRequest(it.optInt("id"), it.optString("content_name"), it.optString("content_type"),
+                    it.optString("status"), it.optString("result_message"), it.optString("created_at"))
+            }
+        }
     }
 
     suspend fun managedPlaylist(context: Context): PanelManagedPlaylist? {

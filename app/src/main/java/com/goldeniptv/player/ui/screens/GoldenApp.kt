@@ -393,13 +393,13 @@ fun GoldenApp(viewModel: GoldenViewModel) {
                     }
                 }
             }
-            if ((prepared == null && tab in listOf("HOME", "LIVE", "MOVIES", "SERIES", "LATEST")) ||
+            if ((prepared == null && tab in listOf("HOME", "LIVE", "MOVIES", "SERIES", "LATEST", "REQUESTS")) ||
                 (tab == "LATEST" && latestSlot.value == null)) {
                 WajedStartupScreen(message = null)
                 return@SaveableStateProvider
             }
             val visibleCatalogue = when (tab) {
-                "HOME" -> prepared?.visible.orEmpty()
+                "HOME", "REQUESTS" -> prepared?.visible.orEmpty()
                 "LATEST" -> latestSlot.value.orEmpty()
                 "FAVORITES" -> remember(snapshot.favoriteItems, catalogueSlot) { viewModel.visibleFavorites(snapshot) }
                 else -> section?.items.orEmpty()

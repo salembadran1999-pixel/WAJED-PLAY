@@ -99,6 +99,7 @@ internal fun LiveQuickMenu(
             } else onQuickKey(k)
         }) {
             val wide = maxWidth > maxHeight
+            val showBackHint = maxHeight >= 320.dp
             val previewHeight = livePreviewHeight(maxWidth, maxHeight)
             val rowHeight = if (maxHeight < 420.dp) 33.dp else 41.dp
             val listModifier = if (wide) Modifier.align(Alignment.CenterStart).fillMaxWidth(.47f).fillMaxHeight()
@@ -202,7 +203,7 @@ internal fun LiveQuickMenu(
                             }
                         }
                     }
-                    if (maxHeight >= 320.dp) Text("OK: ملء الشاشة     Back: الرئيسية", color = WajedInk.muted, fontSize = 10.sp)
+                    if (showBackHint) Text("OK: ملء الشاشة     Back: الرئيسية", color = WajedInk.muted, fontSize = 10.sp)
                 }
             } else if (failed) {
                 TextButton(onClick = onRetry, modifier = Modifier.align(Alignment.TopCenter)) { Text("إعادة المحاولة") }

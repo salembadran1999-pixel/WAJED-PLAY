@@ -201,6 +201,12 @@ internal fun PlayerScreen(
         onLiveBrowserOpen(true)
     }
     fun hideQuickMenu() { onLiveBrowserOpen(false) }
+    fun backFromLive() {
+        if (quickMenuOpen) {
+            onLiveBrowserOpen(false)
+            onExitLive()
+        } else showQuickMenu()
+    }
     fun chooseLive(target: MediaItem, queue: List<MediaItem>) {
         numberDigits = ""
         // Preserve the browser across channel changes; selecting the active channel expands it.
@@ -321,7 +327,7 @@ internal fun PlayerScreen(
         }
         if (isLive && event.keyCode == KeyEvent.KEYCODE_ESCAPE) {
             if (event.repeatCount == 0) {
-                if (quickMenuOpen) hideQuickMenu() else showQuickMenu()
+                backFromLive()
             }
             return true
         }
@@ -364,7 +370,7 @@ internal fun PlayerScreen(
         mutableStateOf(false)
     }
 
-    // Live Back opens/closes an overlay; playback remains mounted. VOD keeps its usual controls.
+    // First Back opens the live browser; second Back exits to Home. VOD is unchanged.
     BackHandler(enabled = true) {
         when {
             showResumePrompt -> onBack()
@@ -372,7 +378,7 @@ internal fun PlayerScreen(
                 showNextEpisodePrompt = false
                 autoPlayCancelled = true
             }
-            isLive -> if (quickMenuOpen) hideQuickMenu() else showQuickMenu()
+            isLive -> backFromLive()
             !controlsVisible -> controlsVisible = true
             fullscreen -> fullscreen = false
             else -> onBack()
@@ -685,8 +691,8 @@ internal fun PlayerScreen(
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val preview = if (quickMenuOpen) {
                 val height = livePreviewHeight(maxWidth, maxHeight)
-                if (maxWidth > maxHeight) Modifier.align(AbsoluteAlignment.TopRight).fillMaxWidth(.53f).height(height)
-                else Modifier.align(Alignment.TopCenter).fillMaxWidth().height(height)
+                if (maxWidth > maxHeight) Modifier.align(AbsoluteAlignment.TopRight).fillMaxWidth(.53f).height(height).padding(start = 6.dp, end = 6.dp, top = 6.dp)
+                else Modifier.align(Alignment.TopCenter).fillMaxWidth().height(height).padding(start = 6.dp, end = 6.dp, top = 6.dp)
             } else Modifier.fillMaxSize()
             AndroidView(
                 factory = { viewContext ->

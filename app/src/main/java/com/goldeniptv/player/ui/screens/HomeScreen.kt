@@ -446,25 +446,11 @@ internal fun HomeScreen(
     }
     if (showNotifications || popup != null) {
         val shown = popup?.let { listOf(it) } ?: notices
-        AlertDialog(
-            onDismissRequest = { showNotifications = false; popup = null },
-            title = { Text(stringResource(R.string.notifications_title)) },
-            text = {
-                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (shown.isEmpty()) Text(if (noticeError) "تعذر الاتصال بالإشعارات. حاول مرة أخرى." else stringResource(R.string.notifications_empty))
-                    for (notice in shown) {
-                        Text(notice.title, fontWeight = FontWeight.Bold)
-                        if (notice.image.isNotBlank()) AsyncImage(model = notice.image, contentDescription = null, modifier = Modifier.fillMaxWidth().heightIn(max=150.dp), contentScale = ContentScale.Fit)
-                        Text(notice.body)
-                        if (notice.link.isNotBlank()) TextButton(onClick = {
-                            runCatching { panelContext.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(notice.link))) }
-                        }) { Text(notice.button) }
-                        Divider()
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showNotifications = false; popup = null }) { Text(stringResource(R.string.confirm)) } }
-        )
+        WajedNoticeDialog(notices = shown, error = noticeError,
+            onDismiss = { showNotifications = false; popup = null },
+            onLink = { notice ->
+                runCatching { panelContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(notice.link))) }
+            })
     }
     if (pendingUpdate != null && popup == null && !showNotifications) {
         val release = pendingUpdate!!

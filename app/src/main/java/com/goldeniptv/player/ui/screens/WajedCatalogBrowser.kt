@@ -84,6 +84,8 @@ import com.goldeniptv.player.data.model.MediaRecency
 import com.goldeniptv.player.data.model.WatchHistoryEntry
 import com.goldeniptv.player.data.model.shouldOfferResume
 
+internal val LocalContentCounts = staticCompositionLocalOf { false }
+
 private val BrowserBg = WajedInk.canvas
 private val BrowserPanel = WajedInk.panel
 private val BrowserLine = WajedInk.line
@@ -236,9 +238,9 @@ internal fun WajedCatalogBrowser(
             val wide = maxWidth >= 590.dp && maxWidth > maxHeight * 1.10f
             val smallHeight = maxHeight < 430.dp
             val detailHeight = (maxHeight * .42f).coerceIn(190.dp, 320.dp).coerceAtMost(maxHeight * .66f)
-            // Compact rails leave most of the width for live video.
-            val categoryFraction = .22f
-            val channelFraction = .25f
+            // Prioritize complete names while retaining a 16:9 video preview.
+            val categoryFraction = .27f
+            val channelFraction = .34f
             val previewFraction = 1f - categoryFraction - channelFraction
             val widePreviewHeight = minOf(maxWidth * previewFraction * 9f / 16f, maxHeight * .65f)
             Column(Modifier.fillMaxSize().padding(horizontal = if (wide) 7.dp else 9.dp, vertical = 4.dp),
@@ -403,7 +405,7 @@ private fun CategoryRailHeader(label: String, count: Int, onSearch: () -> Unit) 
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, modifier = Modifier.weight(1f), color = WajedInk.text,
             fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        Text(count.toString(), color = BrowserMuted, fontSize = 11.sp)
+        if (LocalContentCounts.current) Text(count.toString(), color = BrowserMuted, fontSize = 11.sp)
         IconButton(onClick = onSearch, modifier = Modifier.size(34.dp)) {
             Icon(Icons.Rounded.Search, "بحث التصنيفات", tint = BrowserAccent, modifier = Modifier.size(21.dp))
         }
@@ -428,7 +430,7 @@ private fun CategoryPickerButton(category: BrowserCategory?, modifier: Modifier 
                 Text(category?.name ?: "الجميع", color = WajedInk.text, fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold, lineHeight = 20.sp)
             }
-            Text(category?.count?.toString().orEmpty(), color = BrowserMuted, fontSize = 12.sp)
+            if (LocalContentCounts.current) Text(category?.count?.toString().orEmpty(), color = BrowserMuted, fontSize = 12.sp)
             Icon(Icons.Rounded.ExpandMore, "اختيار التصنيف", tint = Color.White)
         }
     }
@@ -457,7 +459,7 @@ private fun CategoryChooser(categories: List<BrowserCategory>, selected: String,
             .border(1.5.dp, wajedSearchRim(), RoundedCornerShape(20.dp))) {
             val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
             Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                SearchDialogHeader("البحث في التصنيفات", "${matches.size} تصنيف", Icons.Rounded.Search, onDismiss)
+                SearchDialogHeader("البحث في التصنيفات", if (LocalContentCounts.current) "${matches.size} تصنيف" else null, Icons.Rounded.Search, onDismiss)
                 WajedSearchField(query, { query = it }, "اكتب اسم التصنيف", Modifier.fillMaxWidth()) {
                     keyboard?.hide()
                 }
@@ -493,14 +495,14 @@ private fun CategoryLine(category: BrowserCategory, selected: Boolean, compact: 
             Box(Modifier.width(3.dp).height(22.dp)
                 .background(if (focused) WajedInk.amber else if (selected) BrowserAccent else Color.Transparent,
                     RoundedCornerShape(2.dp)))
-            if (showArtwork) CategoryArtwork(category.name, Modifier.size(if (compact) 32.dp else 38.dp, if (compact) 22.dp else 26.dp),
+            if (showArtwork) CategoryArtwork(category.name, Modifier.size(if (compact) 27.dp else 34.dp, if (compact) 20.dp else 24.dp),
                 tint = if (selected) WajedInk.amber else WajedInk.muted, providerLogo = category.logoUrl)
             Text(category.name, Modifier.weight(1f),
                 color = if (selected && !focused) WajedInk.amber else Color.White,
                 fontSize = if (showArtwork) (if (compact) 12.sp else 14.sp) else (if (compact) 14.sp else 16.sp),
-                lineHeight = if (compact) 16.sp else 19.sp, maxLines = if (showArtwork) 1 else 2, overflow = TextOverflow.Ellipsis,
+                lineHeight = if (compact) 16.sp else 19.sp, softWrap = true,
                 fontWeight = if (selected || focused) FontWeight.SemiBold else FontWeight.Normal)
-            Text(category.count.toString(), color = if (selected && !focused) WajedInk.amber else WajedInk.muted,
+            if (LocalContentCounts.current) Text(category.count.toString(), color = if (selected && !focused) WajedInk.amber else WajedInk.muted,
                 fontSize = if (compact) 11.sp else 12.sp,
                 modifier = Modifier.background(Color(0x550A0613), RoundedCornerShape(5.dp))
                     .padding(horizontal = 4.dp, vertical = 3.dp))
@@ -544,7 +546,7 @@ private fun CatalogueItems(
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text((i + 1).toString(), color = if (active) BrowserOrange else BrowserMuted, fontSize = 11.sp, modifier = Modifier.widthIn(min = 19.dp))
                     if (item.kind == MediaKind.LIVE) {
-                        ChannelLogo(item, Modifier.size(if (compact) 37.dp else 46.dp, if (compact) 29.dp else 36.dp))
+                        ChannelLogo(item, Modifier.size(if (compact) 30.dp else 38.dp, if (compact) 24.dp else 30.dp))
                     } else {
                         val artwork = item.logoUrl.ifBlank { item.posterUrl }
                         if (artwork.isNotBlank()) AsyncImage(artwork, null, Modifier.size(if (compact) 28.dp else 36.dp)
@@ -553,7 +555,7 @@ private fun CatalogueItems(
                             if (compact) 24.dp else 33.dp, focused, plate = false)
                     }
                     Text(item.title, Modifier.weight(1f), color = if (active && !focused) WajedInk.amber else WajedInk.text,
-                        fontSize = if (compact) 12.sp else 14.sp, lineHeight = if (compact) 16.sp else 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        fontSize = if (compact) 12.sp else 14.sp, lineHeight = if (compact) 16.sp else 19.sp, softWrap = true,
                         fontWeight = if (active || focused) FontWeight.SemiBold else FontWeight.Normal)
                     if (favoriteKey(item) in favorites) Icon(Icons.Rounded.Favorite, "مفضل", tint = BrowserAccent, modifier = Modifier.size(13.dp))
                 }
@@ -798,7 +800,7 @@ private fun WajedVodBrowser(
                                     }
                                 }
                             }
-                            Text("$sectionTitle  (${filtered.size})", modifier = Modifier.weight(1f).heightIn(max = if (compact) 72.dp else 100.dp)
+                            Text(if (LocalContentCounts.current) "$sectionTitle  (${filtered.size})" else sectionTitle, modifier = Modifier.weight(1f).heightIn(max = if (compact) 72.dp else 100.dp)
                                     .verticalScroll(rememberScrollState()).padding(vertical = 4.dp),
                                 color = WajedInk.text, fontWeight = FontWeight.SemiBold,
                                 textAlign = TextAlign.End, fontSize = if (wide) 15.sp else 13.sp,
@@ -911,8 +913,10 @@ private fun LatestChoice(label: String, count: Int, selected: Boolean, modifier:
             horizontalArrangement = Arrangement.Center) {
             Text(label, color = if (selected && !focused) BrowserOrange else Color.White, fontSize = 13.sp,
                 fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.width(7.dp))
-            Text(count.toString(), color = BrowserMuted, fontSize = 11.sp, maxLines = 1)
+            if (LocalContentCounts.current) {
+                Spacer(Modifier.width(7.dp))
+                Text(count.toString(), color = BrowserMuted, fontSize = 11.sp, maxLines = 1)
+            }
         }
     }
 }

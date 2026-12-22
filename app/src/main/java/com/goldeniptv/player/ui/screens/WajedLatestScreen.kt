@@ -123,7 +123,7 @@ internal fun WajedLatestScreen(
                         itemsIndexed(shelves.orEmpty(), key = { _, shelf -> shelf.id }) { index, shelf ->
                             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(shelf.items.size.toString(), fontSize = 11.sp, color = LatestMuted)
+                                    if (LocalContentCounts.current) Text(shelf.items.size.toString(), fontSize = 11.sp, color = LatestMuted)
                                     Spacer(Modifier.weight(1f))
                                     Text(shelf.title, fontWeight = FontWeight.Bold, color = WajedInk.text,
                                         fontSize = if (compact) 16.sp else 21.sp, textAlign = TextAlign.End)

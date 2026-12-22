@@ -34,7 +34,8 @@ internal data class PanelUpdate(val version: String, val code: Int, val notes: S
 
 internal data class PanelInterface(
     val live: Boolean = true, val movies: Boolean = true, val series: Boolean = true,
-    val requests: Boolean = false, val playlists: Boolean = false, val routing: Boolean = false
+    val requests: Boolean = false, val playlists: Boolean = false, val routing: Boolean = false,
+    val contentCounts: Boolean = false
 )
 internal data class PanelManagedPlaylist(val uid: String, val status: String, val hostId: Int, val data: JSONObject)
 
@@ -61,7 +62,7 @@ internal object PanelMessages {
         val prefs = context.getSharedPreferences("wajed_interface", Context.MODE_PRIVATE)
         return PanelInterface(prefs.getBoolean("live",true), prefs.getBoolean("movies",true),
             prefs.getBoolean("series",true), prefs.getBoolean("requests",false),
-            prefs.getBoolean("playlists",false),prefs.getBoolean("routing",false))
+            prefs.getBoolean("playlists",false),prefs.getBoolean("routing",false), prefs.getBoolean("content_counts",false))
     }
 
     suspend fun refreshInterface(context: Context): PanelInterface {
@@ -74,10 +75,10 @@ internal object PanelMessages {
         if (!n.optBoolean("ok")) throw IOException("Panel unavailable")
         val icons = n.optJSONObject("icons") ?: throw IOException("Invalid panel settings")
         val result = PanelInterface(icons.optBoolean("show_live",true),icons.optBoolean("show_movies",true),
-            icons.optBoolean("show_series",true),n.optBoolean("customer_requests"),n.optBoolean("managed_playlists"),n.optBoolean("smart_routing"))
+            icons.optBoolean("show_series",true),n.optBoolean("customer_requests"),n.optBoolean("managed_playlists"),n.optBoolean("smart_routing"), icons.optBoolean("show_content_counts",false))
         context.getSharedPreferences("wajed_interface",Context.MODE_PRIVATE).edit()
             .putBoolean("live",result.live).putBoolean("movies",result.movies).putBoolean("series",result.series)
-            .putBoolean("requests",result.requests).putBoolean("playlists",result.playlists).putBoolean("routing",result.routing).apply()
+            .putBoolean("requests",result.requests).putBoolean("playlists",result.playlists).putBoolean("routing",result.routing).putBoolean("content_counts",result.contentCounts).apply()
         return result
     }
 

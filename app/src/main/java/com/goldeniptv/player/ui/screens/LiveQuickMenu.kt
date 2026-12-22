@@ -121,7 +121,7 @@ internal fun LiveQuickMenu(
                 }
                 Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     Column(Modifier.weight(22f).fillMaxHeight().clip(RoundedCornerShape(9.dp)).background(Color(0xFF130E20)).padding(3.dp)) {
-                        Text("الباقات · ${categories.size}", color = WajedInk.muted, fontSize = 11.sp,
+                        Text(if (LocalContentCounts.current) "الباقات · ${categories.size}" else "الباقات", color = WajedInk.muted, fontSize = 11.sp,
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
                         LazyColumn(state = categoryState, modifier = Modifier.weight(1f).fillMaxWidth().focusGroup(),
                             verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -132,13 +132,13 @@ internal fun LiveQuickMenu(
                                     Text(category.label, color = if (selected) WajedInk.amber else Color.White,
                                         modifier = Modifier.weight(1f), fontSize = 11.sp, lineHeight = 12.sp, maxLines = 2,
                                         overflow = TextOverflow.Ellipsis)
-                                    Text(category.count.toString(), color = WajedInk.muted, fontSize = 10.sp)
+                                    if (LocalContentCounts.current) Text(category.count.toString(), color = WajedInk.muted, fontSize = 10.sp)
                                 }
                             }
                         }
                     }
                     Column(Modifier.weight(25f).fillMaxHeight().clip(RoundedCornerShape(9.dp)).background(Color(0xFF130E20)).padding(3.dp)) {
-                        Text("القنوات · ${channels.size}", color = WajedInk.muted, fontSize = 11.sp,
+                        Text(if (LocalContentCounts.current) "القنوات · ${channels.size}" else "القنوات", color = WajedInk.muted, fontSize = 11.sp,
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
                         if (channels.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                             if (section == null) CircularProgressIndicator(color = WajedInk.violet, modifier = Modifier.size(25.dp))

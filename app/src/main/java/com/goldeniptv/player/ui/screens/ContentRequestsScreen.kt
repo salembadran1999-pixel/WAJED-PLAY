@@ -52,10 +52,10 @@ private val RequestWhite = Color(0xFFF9F5FC)
 private val RequestMuted = Color(0xFFC5B7D2)
 private val RequestGreen = Color(0xFF9CF4AB)
 private val RequestAmber = Color(0xFFFFCF67)
-private val RequestStroke = Color(0xFF513761)
-private val RequestPanel = Color(0xFF1C1028)
-private val RequestShape = RoundedCornerShape(16.dp)
-private val RequestControlShape = RoundedCornerShape(11.dp)
+private val RequestStroke = Color(0xFF41324E)
+private val RequestPanel = Color(0xFF17101F)
+private val RequestShape = RoundedCornerShape(20.dp)
+private val RequestControlShape = RoundedCornerShape(12.dp)
 
 private data class RequestSearchOutcome(
     val title: String, val kind: MediaKind, val catalogue: List<MediaItem>,
@@ -87,6 +87,14 @@ internal fun ContentRequestsScreen(
     var historyLoading by remember { mutableStateOf(true) }
     var reload by remember { mutableIntStateOf(0) }
     var historyTab by remember { mutableStateOf(false) }
+    var historyFilter by remember { mutableStateOf("all") }
+    val filteredHistory = remember(history, historyFilter) { history.filter {
+        when (historyFilter) {
+            "open" -> it.status != "fulfilled" && it.status != "rejected"
+            "fulfilled" -> it.status == "fulfilled"
+            else -> true
+        }
+    } }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) { image = uri; message = "" }
@@ -208,13 +216,13 @@ internal fun ContentRequestsScreen(
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         BoxWithConstraints(
             Modifier.fillMaxSize().background(
-                Brush.linearGradient(listOf(Color(0xFF100619), Color(0xFF1A0927), Color(0xFF090611)))
+                Brush.linearGradient(listOf(Color(0xFF21112D), Color(0xFF100B18), Color(0xFF0B0810)))
             )
         ) {
             val wide = maxWidth >= 640.dp && maxWidth > maxHeight * 1.08f
             val short = maxHeight < 430.dp
             val gutter = if (short) 12.dp else 20.dp
-            val space = if (short) 8.dp else 14.dp
+            val space = if (short) 10.dp else 16.dp
             val backFocus = remember { FocusRequester() }
             LaunchedEffect(Unit) { runCatching { backFocus.requestFocus() } }
             Column(Modifier.fillMaxSize().padding(gutter), verticalArrangement = Arrangement.spacedBy(space)) {
@@ -231,11 +239,11 @@ internal fun ContentRequestsScreen(
                     Column(Modifier.weight(1f)) {
                         Text("طلبات المحتوى", color = RequestWhite, fontSize = if (short) 22.sp else 27.sp,
                             fontWeight = FontWeight.Bold, maxLines = 1)
-                        if (wide || !short) Text("ابحث في مكتبتك أو اطلب إضافة عمل جديد",
+                        if (wide || !short) Text("ابحث عن عمل أو اطلب إضافته",
                             color = RequestMuted, fontSize = if (short) 12.sp else 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     if (wide) {
-                        WajedBrandLockup(compact = true, wordmarkWidth = if (short) 100.dp else 132.dp, modifier = Modifier)
+                        WajedBrandLockup(compact = true, wordmarkWidth = if (short) 88.dp else 115.dp, modifier = Modifier)
                     }
                 }
                 if (!wide) {
@@ -247,11 +255,11 @@ internal fun ContentRequestsScreen(
                 }
                 Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(space)) {
                     if (wide || !historyTab) {
-                        RequestSection(if (wide) Modifier.weight(2f).fillMaxHeight() else Modifier.fillMaxSize()) {
+                        RequestSection(if (wide) Modifier.weight(1.65f).fillMaxHeight() else Modifier.fillMaxSize()) {
                             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(if (short) 12.dp else 18.dp),
                                 verticalArrangement = Arrangement.spacedBy(if (short) 8.dp else 12.dp)) {
                                 item {
-                                    Text("طلب جديد", color = RequestWhite, fontSize = if (short) 19.sp else 23.sp, fontWeight = FontWeight.Bold)
+                                    RequestPanelHeading("طلب جديد", "اختر نوع المحتوى", Icons.Rounded.AddCircleOutline, short)
                                 }
                                 item {
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -266,7 +274,7 @@ internal fun ContentRequestsScreen(
                                         OutlinedTextField(
                                             value = name, onValueChange = { name = it.take(180); message = ""; confirmation = "" },
                                             modifier = Modifier.weight(1f), enabled = !searching && !sending,
-                                            placeholder = { Text("اسم العمل بالكامل", color = RequestMuted, maxLines = 1) },
+                                            placeholder = { Text(if (kind == MediaKind.MOVIE) "اسم الفيلم بالكامل" else "اسم المسلسل بالكامل", color = RequestMuted, maxLines = 1) },
                                             leadingIcon = { Icon(Icons.Rounded.Search, null, tint = RequestMuted) },
                                             singleLine = true, shape = RequestControlShape,
                                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -279,7 +287,7 @@ internal fun ContentRequestsScreen(
                                                 unfocusedContainerColor = Color(0xFF1D1329)
                                             )
                                         )
-                                        RequestButton(if (searching) "جارٍ البحث" else "بحث", searchAction, enabled = canSearch)
+                                        RequestButton(if (searching) "جارٍ البحث" else "تحقق", searchAction, enabled = canSearch, icon = Icons.Rounded.Search)
                                     }
                                     if (!complete) Text("المكتبة غير مكتملة؛ حدّث القوائم قبل الإرسال.", color = RequestAmber, fontSize = 12.sp)
                                 }
@@ -323,15 +331,18 @@ internal fun ContentRequestsScreen(
                                     }
                                 } else {
                                     item {
-                                        Box(Modifier.fillMaxWidth().heightIn(min = if (short) 56.dp else 110.dp)
-                                            .clip(RequestControlShape).background(Color(0xFF130D1E))
-                                            .border(1.dp, RequestStroke.copy(alpha = .65f), RequestControlShape).padding(12.dp),
-                                            contentAlignment = Alignment.Center) {
-                                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                Icon(Icons.Rounded.Search, null, tint = WajedInk.violet, modifier = Modifier.size(if (short) 25.dp else 38.dp))
-                                                Text(if (searching) "جارٍ فحص المكتبة..." else "ابحث عن فيلم أو مسلسل",
-                                                    color = RequestWhite, fontSize = if (short) 15.sp else 18.sp, fontWeight = FontWeight.Bold)
-                                                Text("اكتب الاسم الكامل للتحقق من توفره", color = RequestMuted, fontSize = 12.sp)
+                                        Row(Modifier.fillMaxWidth().clip(RequestControlShape).background(Color(0xFF110D19))
+                                            .border(1.dp, RequestStroke, RequestControlShape).padding(if (short) 12.dp else 18.dp),
+                                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                            Box(Modifier.size(if (short) 44.dp else 58.dp).background(Color(0xFF2B1B39), RoundedCornerShape(14.dp)),
+                                                contentAlignment = Alignment.Center) {
+                                                if (searching) CircularProgressIndicator(Modifier.size(25.dp), color = RequestAmber, strokeWidth = 2.dp)
+                                                else Icon(Icons.Rounded.Search, null, tint = RequestAmber, modifier = Modifier.size(26.dp))
+                                            }
+                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Text(if (searching) "جارٍ فحص المكتبة..." else "التحقق من توفر المحتوى",
+                                                    color = RequestWhite, fontSize = if (short) 14.sp else 17.sp, fontWeight = FontWeight.Bold)
+                                                Text("إذا كان العمل متاحًا يمكنك تشغيله، وإلا يمكنك إرفاق صورة وإرسال الطلب.", color = RequestMuted, fontSize = if (short) 11.sp else 13.sp)
                                             }
                                         }
                                     }
@@ -345,8 +356,9 @@ internal fun ContentRequestsScreen(
                                 verticalArrangement = Arrangement.spacedBy(9.dp)) {
                                 item {
                                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                        Text("طلباتي", color = RequestWhite, fontSize = if (short) 19.sp else 23.sp, fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.weight(1f))
+                                        Box(Modifier.weight(1f)) {
+                                            RequestPanelHeading("طلباتي", "متابعة حالة الطلب", Icons.Rounded.History, short)
+                                        }
                                         var focused by remember { mutableStateOf(false) }
                                         IconButton(onClick = { reload++ }, enabled = authorized, modifier = Modifier.size(36.dp)
                                             .onFocusChanged { focused = it.isFocused }.border(if (focused) 2.dp else 0.dp,
@@ -359,10 +371,27 @@ internal fun ContentRequestsScreen(
                                         !authorized -> Text("الخدمة غير مفعلة", color = RequestMuted)
                                         historyLoading && history.isEmpty() -> LinearProgressIndicator(Modifier.fillMaxWidth(), color = WajedInk.violet)
                                         historyError -> Text("تعذر تحديث الطلبات.", color = RequestAmber)
-                                        history.isEmpty() -> Text("لا توجد طلبات بعد.", color = RequestMuted)
+                                        history.isEmpty() -> Column(Modifier.fillMaxWidth().clip(RequestControlShape)
+                                            .background(Color(0xFF110D19)).border(1.dp, RequestStroke, RequestControlShape)
+                                            .padding(if (short) 14.dp else 22.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Icon(Icons.Rounded.Inbox, null, tint = RequestAmber, modifier = Modifier.size(if (short) 30.dp else 42.dp))
+                                            Text("لا توجد طلبات بعد", color = RequestWhite, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                            Text("هنا ستظهر حالة طلباتك بعد إرسالها.", color = RequestMuted, fontSize = 12.sp,
+                                                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                        }
                                     }
                                 }
-                                items(history, key = { it.id }) { entry ->
+                                if (history.isNotEmpty()) item {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        listOf("all" to "الكل", "open" to "الجارية", "fulfilled" to "المضافة").forEach { (id, label) ->
+                                            RequestFilterChip(label, historyFilter == id, { historyFilter = id }, Modifier.weight(1f))
+                                        }
+                                    }
+                                    if (filteredHistory.isEmpty()) Text("لا توجد طلبات في هذه الحالة", color = RequestMuted, fontSize = 12.sp,
+                                        modifier = Modifier.padding(top = 8.dp))
+                                }
+                                items(filteredHistory, key = { it.id }) { entry ->
                                     val candidates = historyMatches[entry.id].orEmpty()
                                     RequestHistoryCard(entry, candidates, onOpen = {
                                         when {
@@ -373,11 +402,7 @@ internal fun ContentRequestsScreen(
                                     }, enabled = !searching && !sending && !refreshing, refreshing = refreshing)
                                 }
                                 if (wide) item {
-                                    TextButton(onClick = onFavorites) {
-                                        Icon(Icons.Rounded.FavoriteBorder, null, Modifier.size(17.dp), tint = RequestMuted)
-                                        Spacer(Modifier.width(6.dp))
-                                        Text("المفضلة", color = RequestMuted)
-                                    }
+                                    RequestButton("المفضلة", onFavorites, Modifier.fillMaxWidth(), selected = false, icon = Icons.Rounded.FavoriteBorder)
                                 }
                             }
                         }
@@ -389,9 +414,36 @@ internal fun ContentRequestsScreen(
 }
 
 @Composable
+private fun RequestPanelHeading(title: String, subtitle: String, icon: ImageVector, short: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+        Box(Modifier.size(if (short) 35.dp else 45.dp).background(Color(0xFF39263D), RoundedCornerShape(11.dp)),
+            contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = RequestAmber, modifier = Modifier.size(if (short) 21.dp else 25.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, color = RequestWhite, fontSize = if (short) 17.sp else 21.sp, fontWeight = FontWeight.Bold)
+            Text(subtitle, color = RequestMuted, fontSize = if (short) 10.sp else 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun RequestFilterChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    var focused by remember { mutableStateOf(false) }
+    Surface(onClick = onClick, modifier = modifier.onFocusChanged { focused = it.isFocused },
+        color = if (selected) Color(0xFF483235) else Color(0xFF21182D),
+        shape = RoundedCornerShape(9.dp),
+        border = BorderStroke(if (focused) 2.dp else 1.dp, if (focused) WajedInk.focus else if (selected) RequestAmber else RequestStroke)) {
+        Box(Modifier.padding(horizontal = 3.dp, vertical = 9.dp), contentAlignment = Alignment.Center) {
+            Text(label, fontSize = 11.sp, color = if (selected) RequestAmber else RequestMuted, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+    }
+}
+
+@Composable
 private fun RequestSection(modifier: Modifier, content: @Composable () -> Unit) {
     Box(modifier.clip(RequestShape).background(
-        Brush.verticalGradient(listOf(Color(0xFF251333), RequestPanel, Color(0xFF180D23)))
+        Brush.verticalGradient(listOf(Color(0xFF241832), RequestPanel, Color(0xFF130E1B)))
     ).border(1.dp, RequestStroke, RequestShape)) {
         content()
     }
@@ -403,7 +455,7 @@ private fun RequestButton(label: String, onClick: () -> Unit, modifier: Modifier
     selected: Boolean = true, enabled: Boolean = true, icon: ImageVector? = null) {
     var focused by remember { mutableStateOf(false) }
     val fill = if (!enabled) listOf(Color(0xFF32283E), Color(0xFF32283E))
-        else if (selected) listOf(Color(0xFFD247DE), Color(0xFF8D09AE))
+        else if (selected) listOf(Color(0xFFFFDA82), Color(0xFFE6A844))
         else listOf(Color(0xFF2B1939), Color(0xFF23132D))
     Button(onClick = onClick, enabled = enabled, modifier = modifier
         .clip(RequestControlShape).background(Brush.verticalGradient(fill))
@@ -411,11 +463,11 @@ private fun RequestButton(label: String, onClick: () -> Unit, modifier: Modifier
         shape = RequestControlShape,
         border = BorderStroke(if (focused) 2.dp else 1.dp, when {
             focused -> WajedInk.focus
-            enabled && selected -> Color(0xFFD96DE9)
+            enabled && selected -> RequestAmber
             else -> RequestStroke
         }),
         colors = ButtonDefaults.buttonColors(
-            containerColor = Color.Transparent, contentColor = RequestWhite,
+            containerColor = Color.Transparent, contentColor = if (selected) Color(0xFF241329) else RequestWhite,
             disabledContainerColor = Color.Transparent, disabledContentColor = Color(0xFFA69AB0)),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
         if (icon != null) {
@@ -429,24 +481,24 @@ private fun RequestButton(label: String, onClick: () -> Unit, modifier: Modifier
 private fun RequestTypeCard(label: String, icon: ImageVector, selected: Boolean, enabled: Boolean,
     onClick: () -> Unit, modifier: Modifier, short: Boolean) {
     var focused by remember { mutableStateOf(false) }
-    Surface(onClick = onClick, enabled = enabled, modifier = modifier.height(if (short) 58.dp else 78.dp)
+    Surface(onClick = onClick, enabled = enabled, modifier = modifier.height(if (short) 50.dp else 68.dp)
         .onFocusChanged { focused = it.isFocused },
         shape = RequestControlShape, color = Color.Transparent,
         border = BorderStroke(if (focused || selected) 2.dp else 1.dp, when {
             focused -> WajedInk.focus
-            selected -> Color(0xFFED80FF)
+            selected -> RequestAmber
             else -> RequestStroke
         })
     ) {
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
-            if (selected) listOf(Color(0xFF4D175B), Color(0xFF281435))
-            else listOf(Color(0xFF20182C), Color(0xFF2C1D38))
+            if (selected) listOf(Color(0xFF4A2D35), Color(0xFF33203C))
+            else listOf(Color(0xFF1C1527), Color(0xFF261A34))
         )), contentAlignment = Alignment.Center) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(icon, null, tint = if (selected) WajedInk.violet else RequestMuted, modifier = Modifier.size(if (short) 25.dp else 33.dp))
+                Icon(icon, null, tint = if (selected) RequestAmber else RequestMuted, modifier = Modifier.size(if (short) 25.dp else 33.dp))
                 Text(label, color = RequestWhite, fontSize = if (short) 17.sp else 22.sp, fontWeight = FontWeight.Bold)
             }
-            if (selected) Icon(Icons.Rounded.CheckCircle, null, tint = WajedInk.violet, modifier = Modifier.align(Alignment.TopStart).padding(6.dp).size(16.dp))
+            if (selected) Icon(Icons.Rounded.CheckCircle, null, tint = RequestAmber, modifier = Modifier.align(Alignment.TopStart).padding(6.dp).size(16.dp))
         }
     }
 }
@@ -514,8 +566,7 @@ private fun RequestHistoryCard(entry: PanelMessages.ContentRequest, candidates: 
             RequestArtwork(entry.id, entry.hasImage, media?.let { it.posterUrl.ifBlank { it.logoUrl } }, kind,
                 Modifier.size(76.dp, 104.dp).clip(RoundedCornerShape(9.dp)))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(entry.addedTitle.ifBlank { entry.title }, color = RequestWhite, fontWeight = FontWeight.Bold, fontSize = 17.sp,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(entry.addedTitle.ifBlank { entry.title }, color = RequestWhite, fontWeight = FontWeight.Bold, fontSize = 16.sp, softWrap = true)
                 Row(Modifier.clip(RoundedCornerShape(20.dp)).background(tint.copy(alpha = .14f)).padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Icon(icon, null, tint = tint, modifier = Modifier.size(14.dp))

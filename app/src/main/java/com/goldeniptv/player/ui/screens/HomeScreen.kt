@@ -140,6 +140,7 @@ private const val ALL_CATEGORIES = "__GOLDEN_ALL_CATEGORIES__"
 internal fun HomeScreen(
     section: com.goldeniptv.player.data.model.CatalogueSection?,
     state: GoldenUiState,
+    panelInterface: com.goldeniptv.player.notifications.PanelInterface,
     epgPrograms: List<EpgProgram>,
     visibleItems: List<MediaItem>,
     favoriteKey: (MediaItem) -> String,
@@ -168,14 +169,10 @@ internal fun HomeScreen(
     var showNotifications by remember { mutableStateOf(false) }
     val panelContext = LocalContext.current
     val panelScope = rememberCoroutineScope()
-    var panelInterface by remember { mutableStateOf(PanelMessages.cachedInterface(panelContext)) }
     var panelAuthorized by remember(state.activeProfileId) { mutableStateOf(false) }
     LaunchedEffect(state.activeProfileId) {
         while (true) {
             panelAuthorized = runCatching { PanelMessages.hasManagedSession(panelContext) }.getOrDefault(false)
-            try { panelInterface = PanelMessages.refreshInterface(panelContext) }
-            catch (e: CancellationException) { throw e }
-            catch (_: Exception) { /* Keep last known layout. */ }
             delay(30_000L)
         }
     }
@@ -1251,7 +1248,7 @@ private fun DashboardCategoryTile(
                 verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Text(tile.title, color = WajedInk.text, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (tile.count.isNotBlank()) Text(
+                if (LocalContentCounts.current && tile.count.isNotBlank()) Text(
                     tile.count,
                     color = WajedInk.text,
                     fontSize = 11.sp,
@@ -1797,7 +1794,7 @@ private fun CategoryItem(
                     .weight(1f)
                     .padding(start = 8.dp, end = 4.dp)
             )
-            Text(
+            if (LocalContentCounts.current) Text(
                 count.toString(),
                 color = if (selected) WajedInk.canvas else Color(0xFF777F8D),
                 fontSize = 11.sp,

@@ -70,6 +70,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.goldeniptv.player.notifications.PanelMessages
+import com.goldeniptv.player.notifications.PanelInterface
 import com.goldeniptv.player.notifications.PanelTicker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -90,6 +91,17 @@ fun GoldenApp(viewModel: GoldenViewModel, pendingNoticeId: Int = 0, onNoticeCons
         }
     }
     val tickerLifecycle = LocalLifecycleOwner.current.lifecycle
+    var panelInterface by remember { mutableStateOf(PanelMessages.cachedInterface(context)) }
+    LaunchedEffect(state.connected, tickerLifecycle) {
+        if (state.connected) tickerLifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                try { panelInterface = PanelMessages.refreshInterface(context) }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) { /* Keep last known presentation preferences. */ }
+                delay(30_000L)
+            }
+        }
+    }
     val tickerLive = state.connected && state.selectedItem?.kind == MediaKind.LIVE
     var ticker by remember(state.activeProfileId, tickerLive) { mutableStateOf<PanelTicker?>(null) }
     var tickerVisible by remember(state.activeProfileId, tickerLive) { mutableStateOf(false) }
@@ -281,7 +293,7 @@ fun GoldenApp(viewModel: GoldenViewModel, pendingNoticeId: Int = 0, onNoticeCons
     val liveHandoff = remember(state.activeProfileId, state.connected) { LivePlayerHandoff() }
     val liveSound = remember(state.activeProfileId, state.connected) { PlayerSoundState() }
     DisposableEffect(liveHandoff) { onDispose { liveHandoff.clear() } }
-    CompositionLocalProvider(LocalLivePlayerHandoff provides liveHandoff) {
+    CompositionLocalProvider(LocalLivePlayerHandoff provides liveHandoff, LocalContentCounts provides panelInterface.contentCounts) {
     // The login screen owns IME accommodation. safeDrawing also contains IME,
     // which can retain keyboard insets during a tab switch and crush the remote form.
     val drawingInsets = if (loginVisible || pickerVisible) {
@@ -458,6 +470,7 @@ fun GoldenApp(viewModel: GoldenViewModel, pendingNoticeId: Int = 0, onNoticeCons
             }
             HomeScreen(
             state = state,
+            panelInterface = panelInterface,
             section = section,
             epgPrograms = if (tab == "LIVE" || tab == "FAVORITES") remember(snapshot.epgPrograms, locked) {
                 viewModel.visibleEpgPrograms()

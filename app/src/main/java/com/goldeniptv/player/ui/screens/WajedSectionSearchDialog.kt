@@ -128,7 +128,7 @@ internal fun WajedSectionSearchDialog(
                             Text(when {
                                 current == null -> "جارٍ البحث..."
                                 current.isEmpty() -> "لا توجد نتائج مطابقة"
-                                else -> "${current.size} نتيجة مطابقة"
+                                else -> if (LocalContentCounts.current) "${current.size} نتيجة مطابقة" else "تم العثور على نتائج مطابقة"
                             }, color = if (current?.isNotEmpty() == true) WajedInk.amber else WajedInk.muted,
                                 fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                         }

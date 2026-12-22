@@ -87,6 +87,39 @@ internal object PlatformCatalogue {
             item.details.originalTitle.takeIf { it.toByteArray(Charsets.UTF_8).size <= 480 }.orEmpty())
     }
 
+    /** Reproduce the panel's exact existing cache key without uploading title metadata. */
+    fun sharedCacheKey(id: TmdbIdentity, region:String, unicodeLower:Boolean): String {
+        fun normalizeForPanel(value:String):String {
+            val stripped=value.replace('أ','ا').replace('إ','ا').replace('آ','ا').replace('ى','ي').replace("ـ","")
+                .replace(panelDiacritics,"")
+            val lower=if(unicodeLower)stripped.lowercase(Locale.ROOT) else buildString(stripped.length) {
+                for(ch in stripped)append(if(ch in 'A'..'Z') ch.lowercaseChar() else ch)
+            }
+            return lower.replace(panelNonWords," ").trim()
+        }
+        // PHP json_encode default: every non-ASCII UTF-16 unit is escaped.
+        val hex="0123456789abcdef"
+        fun quoted(value:String)=buildString {
+            append('"')
+            for(ch in value) {
+                val n=ch.code
+                if(n>127){append("\\u");append(hex[(n ushr 12) and 15]);append(hex[(n ushr 8) and 15]);append(hex[(n ushr 4) and 15]);append(hex[n and 15])}
+                else append(ch)
+            }
+            append('"')
+        }
+        val imdb=id.imdbId.takeIf{panelImdb.matches(it)}.orEmpty()
+        val json="[${quoted(id.kind)},${quoted(normalizeForPanel(id.title))},${id.year},${quoted(region)},${id.tmdbId.coerceAtLeast(0)},${quoted(imdb)},${quoted(normalizeForPanel(id.originalTitle))}]"
+        return buildString(64) {
+            for(b in java.security.MessageDigest.getInstance("SHA-256").digest(json.toByteArray(Charsets.UTF_8))) {
+                val n=b.toInt() and 255; append(hex[n ushr 4]);append(hex[n and 15])
+            }
+        }
+    }
+    private val panelDiacritics=Regex("[\\u064B-\\u065F]")
+    private val panelNonWords=Regex("[^\\p{L}\\p{N}]+")
+    private val panelImdb=Regex("tt[0-9]{5,12}")
+
     fun itemKey(item: MediaItem) = "${item.sourceKey}:${item.kind}:${item.id}"
 
     private val providerAliases by lazy {

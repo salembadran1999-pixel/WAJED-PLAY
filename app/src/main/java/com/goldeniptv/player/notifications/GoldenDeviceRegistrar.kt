@@ -35,6 +35,19 @@ object GoldenDeviceRegistrar {
         .callTimeout(20, TimeUnit.SECONDS)
         .build()
 
+    private var lastDirectEnrollmentAt=0L
+    /** Activation authentication must not depend on Firebase or Google Play services on TVs. */
+    @Synchronized
+    fun ensurePanelEnrollment(context:Context, force:Boolean=false) {
+        val appContext=context.applicationContext
+        if(!force && PanelMessages.hasManagedSession(appContext))return
+        val code=activeActivationCode(appContext)?:return
+        val now=android.os.SystemClock.elapsedRealtime()
+        if(lastDirectEnrollmentAt!=0L && now-lastDirectEnrollmentAt<30_000L)return
+        lastDirectEnrollmentAt=now
+        registerToken(appContext,code,"")
+    }
+
     fun registerForActiveProfile(context: Context, refreshedToken: String? = null) {
         val appContext = context.applicationContext
         val activationCode = activeActivationCode(appContext) ?: return

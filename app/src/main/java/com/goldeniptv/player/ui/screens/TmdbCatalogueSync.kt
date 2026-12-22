@@ -13,6 +13,7 @@ import com.goldeniptv.player.data.model.MediaItem
 import com.goldeniptv.player.data.model.MediaKind
 import com.goldeniptv.player.data.model.PlatformCatalogue
 import com.goldeniptv.player.notifications.PanelMessages
+import com.goldeniptv.player.notifications.GoldenDeviceRegistrar
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -165,7 +166,8 @@ internal fun rememberTmdbCatalogue(library: List<MediaItem>, enabled: Boolean, p
             try {
                 while(true) {
                     if(!PanelMessages.hasManagedSession(context)) {
-                        publish(false,true);delay(30000);continue
+                        runCatching { GoldenDeviceRegistrar.ensurePanelEnrollment(context) }
+                        publish(false,true);delay(15000);continue
                     }
                     try {
                         val info=PanelMessages.tmdbMatch(context,emptyList())
@@ -176,10 +178,9 @@ internal fun rememberTmdbCatalogue(library: List<MediaItem>, enabled: Boolean, p
                         }
                         mergeLogos(info.logos)
                         publish(candidates.any { matches[it.hash]?.status !in setOf("matched","unresolved") })
-                        val revisionKey="manual_revision_v6:"+region
-                        val catalogueKey="catalogue_revision_v6:"+region
-                        val manualChanged=prefs.getLong(revisionKey,-1L)!=info.revision
-                        val catalogueChanged=prefs.getLong(catalogueKey,-1L)!=info.catalogueRevision
+                        val sequenceKey="change_sequence_v7:"+profile+":"+region
+                        val savedSequence=prefs.getLong(sequenceKey,-1L)
+                        val first=savedSequence<0L || savedSequence>info.changeSequence
                         val now=System.currentTimeMillis()
                         suspend fun accept(batch:List<MatchCandidate>, response:PanelMessages.TmdbBatch) {
                             if(response.region!=region) throw IllegalStateException("TMDB scope changed")
@@ -204,36 +205,53 @@ internal fun rememberTmdbCatalogue(library: List<MediaItem>, enabled: Boolean, p
                                 withContext(Dispatchers.IO){runCatching{store.save("v4:"+region,newRows)}}
                             }
                         }
-                        val unregistered=candidates.filter { matches[it.hash]?.serverKey.isNullOrEmpty() && (manualChanged || (matches[it.hash]?.expiresAt ?: 0L)<=now) }
+                        // Read saved results first in compact hash batches. A freshly installed
+                        // TV does not have to upload each title or wait for TMDB.
+                        val initial=candidates.filter { first || (matches[it.hash]?.serverKey.isNullOrEmpty() && (matches[it.hash]?.expiresAt ?: 0L)<=now) }
                         var batches=0
+                        for(batch in initial.chunked(4000)) {
+                            val keys=withContext(Dispatchers.Default){batch.map { matches[it.hash]?.serverKey?.takeIf(String::isNotBlank)
+                                ?:PlatformCatalogue.sharedCacheKey(it.identity,region,info.unicodeLower) }}
+                            accept(batch,PanelMessages.tmdbMatch(context,emptyList(),keys=keys,fast=true))
+                            publish(true)
+                        }
+                        // Only titles not already in the panel need to be registered now.
+                        if(first)prefs.edit().putLong(sequenceKey,info.changeSequence).apply()
+                        val unregistered=candidates.filter { matches[it.hash]?.serverKey.isNullOrEmpty() && (first || (matches[it.hash]?.expiresAt ?: 0L)<=now) }
                         for(batch in unregistered.chunked(600)) {
                             accept(batch,PanelMessages.tmdbMatch(context,batch.map{it.identity}))
                             if(++batches==1||batches%8==0)publish(true)
                             delay(750)
                         }
-                        // Fast key-only reads: existing titles do not leave the device again.
-                        val lookup=candidates.filter {
-                            val row=matches[it.hash]
-                            row!=null && row.serverKey.isNotEmpty() &&
-                                (manualChanged || (row.status=="pending" && catalogueChanged) || (row.status!="pending" && row.expiresAt<=now))
+                        var cursor=if(first)info.changeSequence else savedSequence
+                        if(!first && cursor<info.changeSequence) {
+                            // Only changed keys are delivered; never reload the whole catalogue.
+                            val byKey=candidates.groupBy { matches[it.hash]?.serverKey.orEmpty() }
+                            do {
+                                val delta=PanelMessages.tmdbChanges(context,cursor)
+                                if(delta.region!=region||delta.next<cursor)throw IllegalStateException("TMDB scope changed")
+                                val changed=delta.keys.flatMap { byKey[it].orEmpty() }
+                                for(batch in changed.chunked(1000)) {
+                                    accept(batch,PanelMessages.tmdbMatch(context,emptyList(),keys=batch.map{matches.getValue(it.hash).serverKey}))
+                                }
+                                if(changed.isNotEmpty())publish(true)
+                                if(delta.next==cursor)break
+                                cursor=delta.next
+                            }while(delta.more)
                         }
-                        for(batch in lookup.chunked(1000)) {
-                            accept(batch,PanelMessages.tmdbMatch(context,emptyList(),keys=batch.map{matches.getValue(it.hash).serverKey}))
-                            if(++batches%8==0)publish(true)
-                            delay(750)
-                        }
-                        prefs.edit().putLong(revisionKey,info.revision).putLong(catalogueKey,info.catalogueRevision).apply()
+                        prefs.edit().putLong(sequenceKey,cursor).apply()
                         // Server worker handles the queue independently. This fallback runs at
                         // most once per minute without blocking display on hosts without cron.
                         val pending=candidates.filter { matches[it.hash]?.status=="pending" && !matches[it.hash]?.serverKey.isNullOrEmpty() }.take(40)
-                        if(info.serviceEnabled&&!info.workerActive&&!info.backgroundSupported&&pending.isNotEmpty() && !catalogueChanged)
+                        if(info.serviceEnabled&&!info.workerActive&&!info.backgroundSupported&&pending.isNotEmpty())
                             accept(pending,PanelMessages.tmdbMatch(context,emptyList(),bulk=false,keys=pending.map{matches.getValue(it.hash).serverKey}))
                         publish(candidates.any { matches[it.hash]?.status !in setOf("matched","unresolved") })
-                        delay(60_000L)
+                        delay(12_000L)
                     } catch(e: CancellationException){throw e}
-                    catch(_: Exception) {
+                    catch(e: Exception) {
+                        if(e.message=="HTTP 401")runCatching{GoldenDeviceRegistrar.ensurePanelEnrollment(context,force=true)}
                         publish(false,true)
-                        delay(60_000L)
+                        delay(20_000L)
                     }
                 }
             } finally { state=state.copy(syncing=false) }

@@ -106,5 +106,9 @@ class PlatformCatalogueTest {
         assertEquals(setOf("shahid"),groups.keys)
         assertEquals(listOf(primary),groups["shahid"])
     }
+    @Test fun panelCacheFingerprintMatchesExistingServerKey() {
+        assertEquals("948aef3391cc3f93af4e8c681f78059c7071101b370f564085457b394073bc9c", PlatformCatalogue.sharedCacheKey(PlatformCatalogue.TmdbIdentity("Sample",2026,"movie",123,"tt1234567","Sample"),"ALL",true))
+        assertEquals("d44928fa8d1e180926a2a38490c731a2e4fecb40763a22aad0515b45b26f1bd3", PlatformCatalogue.sharedCacheKey(PlatformCatalogue.TmdbIdentity("أَحمد",2025,"tv",0,"",""),"ALL",true))
+    }
 }
 

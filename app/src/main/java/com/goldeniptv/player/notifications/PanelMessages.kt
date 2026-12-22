@@ -98,21 +98,21 @@ internal object PanelMessages {
     }
 
     data class TmdbResult(val index: Int, val status: String, val providers: List<String>, val latestDate: String = "", val manual: Boolean = false, val cacheKey: String = "")
-    data class TmdbBatch(val region: String, val algorithm: Int, val items: List<TmdbResult>, val logos: Map<String, String>, val revision: Long = 0L, val catalogueRevision: Long = 0L, val serviceEnabled: Boolean = true, val workerActive: Boolean = false, val backgroundSupported: Boolean = false)
+    data class TmdbBatch(val region: String, val algorithm: Int, val items: List<TmdbResult>, val logos: Map<String, String>, val revision: Long = 0L, val catalogueRevision: Long = 0L, val serviceEnabled: Boolean = true, val workerActive: Boolean = false, val backgroundSupported: Boolean = false, val unicodeLower: Boolean = false, val changeSequence: Long = 0L)
 
-    suspend fun tmdbMatch(context: Context, items: List<PlatformCatalogue.TmdbIdentity>, bulk: Boolean = true, keys: List<String> = emptyList()): TmdbBatch {
-        check(items.size <= (if(bulk) 600 else 40) && keys.size <= (if(bulk) 1000 else 40) && (keys.isEmpty() || items.isEmpty()) && hasManagedSession(context))
+    suspend fun tmdbMatch(context: Context, items: List<PlatformCatalogue.TmdbIdentity>, bulk: Boolean = true, keys: List<String> = emptyList(), fast: Boolean = false): TmdbBatch {
+        check(items.size <= (if(bulk) 600 else 40) && keys.size <= (if(fast) 4000 else if(bulk) 1000 else 40) && (keys.isEmpty() || items.isEmpty()) && hasManagedSession(context))
         val data = JSONArray()
         for (item in items) {
             data.put(JSONObject().put("title", item.title).put("year", item.year).put("kind",item.kind)
                 .put("tmdb_id",item.tmdbId).put("imdb_id",item.imdbId).put("original_title",item.originalTitle))
         }
-        val response = post(context, "tmdb-match.php", JSONObject().put("algorithm",6).put("mode",if(keys.isNotEmpty()) (if(bulk) "keys" else "workKeys") else if(bulk) "sync" else "work").put("items", data).put("keys",JSONArray(keys)))
+        val response = post(context, "tmdb-match.php", JSONObject().put("algorithm",7).put("mode",if(keys.isNotEmpty()) (if(fast) "fastKeys" else if(bulk) "keys" else "workKeys") else if(bulk) "sync" else "work").put("items", data).put("keys",JSONArray(keys)))
         if (!response.optBoolean("ok")) throw IOException("TMDB unavailable")
         val results = response.optJSONArray("items") ?: throw IOException("Invalid TMDB response")
         val region = response.optString("region")
         val algorithm = response.optInt("algorithm", 0)
-        if (!(region == "ALL" || Regex("[A-Z]{2}").matches(region)) || algorithm != 6) throw IOException("TMDB panel update required")
+        if (!(region == "ALL" || Regex("[A-Z]{2}").matches(region)) || algorithm != 7) throw IOException("TMDB panel update required")
         val paths = response.optJSONObject("logo_paths") ?: JSONObject()
         val logos = buildMap {
             val names = paths.keys()
@@ -130,7 +130,17 @@ internal object PanelMessages {
             TmdbResult(index, r.optString("status"), (0 until providers.length()).mapNotNull { j ->
                 providers.optString(j).takeIf { it.isNotBlank() }
             }, r.optString("latest_date").takeIf { Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}").matches(it) }.orEmpty(), r.optBoolean("manual"), r.optString("cache_key").takeIf { Regex("[a-f0-9]{64}").matches(it) }.orEmpty())
-        }, logos, response.optLong("revision",0L), response.optLong("catalogue_revision",0L),response.optBoolean("service_enabled",true), response.optBoolean("worker_active"),response.optBoolean("background_supported"))
+        }, logos, response.optLong("revision",0L), response.optLong("catalogue_revision",0L),response.optBoolean("service_enabled",true), response.optBoolean("worker_active"),response.optBoolean("background_supported"),response.optBoolean("unicode_lower"),response.optLong("change_sequence",0L))
+    }
+
+    data class TmdbChanges(val region:String,val keys:Set<String>,val next:Long,val more:Boolean)
+    suspend fun tmdbChanges(context:Context,since:Long):TmdbChanges {
+        val response=post(context,"tmdb-match.php",JSONObject().put("algorithm",7).put("mode","changes").put("items",JSONArray()).put("since",since))
+        if(!response.optBoolean("ok")||response.optInt("algorithm")!=7)throw IOException("TMDB panel update required")
+        val delta=response.optJSONObject("delta")?:throw IOException("Invalid TMDB delta")
+        val keys=delta.optJSONArray("keys")?:JSONArray()
+        val ids=buildSet { for(i in 0 until keys.length()) keys.optString(i).takeIf{Regex("[a-f0-9]{64}").matches(it)}?.let{add(it)} }
+        return TmdbChanges(response.optString("region"),ids,delta.optLong("next",since),delta.optBoolean("more"))
     }
 
     data class ContentRequest(val id: Int, val title: String, val type: String, val status: String,

@@ -98,6 +98,7 @@ internal fun WajedSectionSearchDialog(
             BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center) {
                 val compact = maxHeight < 380.dp
+                val showPreview = maxHeight >= 275.dp
                 val wide = maxWidth >= 580.dp
                 val panelWidth = maxWidth.coerceAtMost(if (wide) 640.dp else 450.dp)
                 Column(
@@ -139,7 +140,7 @@ internal fun WajedSectionSearchDialog(
                             enabled = draft.isNotEmpty() || query.isNotEmpty()) { apply("") }
                     }
                     val preview = matches.orEmpty()
-                    if (preview.isNotEmpty() && maxHeight >= 275.dp) {
+                    if (preview.isNotEmpty() && showPreview) {
                         HorizontalDivider(color = SearchLine.copy(alpha = .65f))
                         Text("معاينة النتائج", color = WajedInk.muted, fontSize = 12.sp)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

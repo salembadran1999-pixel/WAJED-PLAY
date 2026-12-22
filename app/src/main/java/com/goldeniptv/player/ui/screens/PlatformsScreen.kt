@@ -153,7 +153,9 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
     }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF16091D))){
-            val portrait=maxWidth<600.dp || maxHeight>maxWidth
+            val screenWidth=maxWidth
+            val screenHeight=maxHeight
+            val portrait=screenWidth<600.dp || screenHeight>screenWidth
             val headerHeight=if(portrait) 66.dp else (maxHeight*.18f).coerceIn(55.dp,100.dp)
             val footerHeight=if(portrait) 30.dp else (maxHeight*.115f).coerceIn(30.dp,64.dp)
             val padding=if(portrait) 12.dp else (maxWidth*.027f).coerceIn(16.dp,36.dp)
@@ -201,7 +203,7 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
                         TextButton(onClick={credits=true}){Text("TMDB · JustWatch",fontSize=10.sp,color=WajedInk.muted)}
                     }
                 }else {
-                    val landscapeHeader= !portrait && maxWidth>=600.dp
+                    val landscapeHeader= !portrait && screenWidth>=600.dp
                     if(landscapeHeader){
                         Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
                             IconButton(onClick={back()},modifier=Modifier.focusRequester(first).size(40.dp)){Icon(Icons.Rounded.ArrowBack,"رجوع",tint=Color.White)}
@@ -209,7 +211,7 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
                             Box(Modifier.padding(horizontal=2.dp).height(30.dp).width(1.dp).background(Color(0xFF59465E)))
                             listOf("all" to "الكل","movie" to "أفلام","series" to "مسلسلات").forEach { (id,text) -> PlatformChip(text,type==id){type=id} }
                             PlatformSearch(query,{query=it.take(180)},Modifier.weight(1f))
-                            WajedBrandLockup(compact=true,wordmarkWidth=if(maxWidth<760.dp)70.dp else 92.dp)
+                            WajedBrandLockup(compact=true,wordmarkWidth=if(screenWidth<760.dp)70.dp else 92.dp)
                         }
                     }else{
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
@@ -228,10 +230,10 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
                     else if(results.empty) Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){Text("لا يوجد محتوى مطابق",color=WajedInk.muted)}
                     else if(type=="all"){
                         // Separate horizontally scrollable shelves, not a mixed grid.
-                        val availableWidth=maxWidth-padding*2
+                        val availableWidth=screenWidth-padding*2
                         val cardGap=if(portrait)8.dp else 10.dp
                         val headerBudget=if(landscapeHeader)84.dp else 128.dp
-                        val imageHeight=if(portrait)142.dp else ((maxHeight-headerBudget-16.dp)/2-52.dp).coerceIn(60.dp,224.dp)
+                        val imageHeight=if(portrait)142.dp else ((screenHeight-headerBudget-16.dp)/2-52.dp).coerceIn(60.dp,224.dp)
                         val cardWidth=if(portrait)106.dp else minOf((availableWidth-cardGap*5)/6,imageHeight*.96f).coerceIn(76.dp,208.dp)
                         val recentSeries=results.recent.filter{it.kind==MediaKind.SERIES}
                         val recentMovies=results.recent.filter{it.kind==MediaKind.MOVIE}

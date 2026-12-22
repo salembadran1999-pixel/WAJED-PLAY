@@ -66,13 +66,10 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -94,6 +91,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -187,8 +185,20 @@ internal fun PlayerScreen(
     var playbackError by remember(item.streamUrl) { mutableStateOf(false) }
     var muted by remember(player) { mutableStateOf(soundState.muted || (reuseWarm && warm?.muted == true)) }
     var audioWarning by remember(player) { mutableStateOf(currentAudioWarning(player)) }
-    var resizeMode by remember(item.streamUrl) { mutableStateOf(preferences.resizeMode) }
+    var resizeMode by remember(context) { mutableStateOf(preferences.resizeMode) }
     var resizeMenuExpanded by remember { mutableStateOf(false) }
+    var resizeNotice by remember { mutableStateOf<String?>(null) }
+    var resizeNoticeVersion by remember { mutableStateOf(0) }
+    fun cycleResize() {
+        resizeMode = PlaybackBufferPolicy.nextResize(resizeMode)
+        PlayerPreferences.saveResizeMode(context, resizeMode)
+        resizeNotice = PlaybackBufferPolicy.resizeLabel(resizeMode)
+        resizeNoticeVersion++
+        remoteActivity++
+    }
+    LaunchedEffect(resizeNoticeVersion) {
+        if (resizeNotice != null) { delay(1_500L); resizeNotice = null }
+    }
     var fullscreen by remember { mutableStateOf(true) }
     var controlsVisible by remember(player) { mutableStateOf(!isLive && !reuseWarm) }
     var controlsLocked by remember { mutableStateOf(false) }
@@ -243,6 +253,8 @@ internal fun PlayerScreen(
     var positionMs by remember(player) { mutableStateOf(0L) }
     var durationMs by remember(player) { mutableStateOf(0L) }
     var bufferedPositionMs by remember(player) { mutableStateOf(0L) }
+    val bufferEndpoint = remember(player) { BufferedEndpointFilter() }
+    var timelineFocused by remember(player) { mutableStateOf(false) }
     var liveBufferMs by remember(player) { mutableStateOf(0L) }
     var scrubPosition by remember(player) { mutableStateOf<Long?>(null) }
     val latestNextEpisode by rememberUpdatedState(nextEpisode)
@@ -597,6 +609,14 @@ internal fun PlayerScreen(
                 playbackError = true
                 controlsVisible = true
             }
+            override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+                if (!isLive) {
+                    val position = newPosition.positionMs.coerceAtLeast(0L)
+                    bufferEndpoint.reset(position)
+                    bufferedPositionMs = position
+                    positionMs = position
+                }
+            }
             override fun onVideoSizeChanged(size: VideoSize) { videoSize = size }
             override fun onTracksChanged(tracks: Tracks) {
                 audioWarning = currentAudioWarning(player)
@@ -697,7 +717,9 @@ internal fun PlayerScreen(
             if (scrubPosition == null) positionMs = player.currentPosition.coerceAtLeast(0L)
             durationMs = player.duration.takeIf { it > 0L } ?: 0L
             if (isLive) liveBufferMs = player.totalBufferedDuration.coerceAtLeast(0L)
-            else bufferedPositionMs = player.bufferedPosition.coerceAtLeast(0L)
+            else bufferedPositionMs = bufferEndpoint.sample(
+                player.currentPosition, player.bufferedPosition, durationMs
+            )
             delay(if (isLive) 1_000L else 500L)
         }
     }
@@ -751,6 +773,14 @@ internal fun PlayerScreen(
                 val height = livePreviewHeight(maxWidth, maxHeight)
                 if (maxWidth > maxHeight) Modifier.align(AbsoluteAlignment.TopRight).fillMaxWidth(.53f).height(height).padding(start = 6.dp, end = 6.dp, top = 6.dp)
                 else Modifier.align(Alignment.TopCenter).fillMaxWidth().height(height).padding(start = 6.dp, end = 6.dp, top = 6.dp)
+            } else if (resizeMode == "ORIGINAL" && videoSize.width > 0 && videoSize.height > 0) {
+                // Native pixel dimensions when the clip is smaller than the display;
+                // downscale proportionally if the original is larger.
+                val density = LocalDensity.current
+                val nativeWidth = with(density) { videoSize.width.toDp() }
+                val nativeHeight = with(density) { videoSize.height.toDp() }
+                val scale = minOf(1f, maxWidth.value / nativeWidth.value, maxHeight.value / nativeHeight.value)
+                Modifier.align(Alignment.Center).width(nativeWidth * scale).height(nativeHeight * scale)
             } else Modifier.fillMaxSize()
             AndroidView(
                 factory = { viewContext ->
@@ -901,7 +931,7 @@ internal fun PlayerScreen(
                     onVolume = ::setVolumeFraction, onBrightness = ::adjustBrightness,
                     warning = audioWarning,
                     moreOpen = resizeMenuExpanded, onMoreOpen = { resizeMenuExpanded = it },
-                    resizeMode = resizeMode, onResize = { mode -> resizeMode = mode; PlayerPreferences.saveResizeMode(context, mode) },
+                    resizeMode = resizeMode, onResize = ::cycleResize,
                     onMirror = { openSystemCastSettings(context) },
                     onPip = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && activity != null) ({ enterPictureInPicture(activity) }) else null,
                     castButton = { if (playback.castEnabled) MediaRouteButton(modifier = Modifier.size(36.dp)) }
@@ -1003,15 +1033,19 @@ internal fun PlayerScreen(
                                         if (player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) {
                                             player.seekTo(target)
                                             positionMs = target
-                                            // Drop stale pre-seek buffer display; the next real sample updates it.
-                                            bufferedPositionMs = player.bufferedPosition.coerceAtLeast(0L)
+                                            bufferEndpoint.reset(target)
+                                            bufferedPositionMs = target
                                         }
                                     }
                                     scrubPosition = null
                                 },
-                                modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+                                modifier = Modifier.weight(1f).padding(horizontal = 10.dp)
+                                    .onFocusChanged { timelineFocused = it.isFocused },
                                 enabled = durationMs > 0L && player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM),
                                 colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = WajedInk.amber),
+                                thumb = {
+                                    PlaybackTimelineThumb(timelineFocused)
+                                },
                                 track = { state ->
                                     PlaybackBufferedTrack(
                                         played = state.value.coerceIn(0f, 1f),
@@ -1033,32 +1067,9 @@ internal fun PlayerScreen(
                             }) {
                                 Icon(if (controlsLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen, contentDescription = stringResource(R.string.lock_controls), tint = PlayerGold)
                             }
-                            Box {
-                                IconButton(onClick = { resizeMenuExpanded = true }) {
-                                    Icon(Icons.Rounded.AspectRatio, contentDescription = stringResource(R.string.video_size), tint = PlayerGold)
-                                }
-                                DropdownMenu(expanded = resizeMenuExpanded, onDismissRequest = { resizeMenuExpanded = false }) {
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.video_fit)) },
-                                        leadingIcon = { RadioButton(selected = resizeMode == "FIT", onClick = null) },
-                                        onClick = { resizeMode = "FIT"; PlayerPreferences.saveResizeMode(context, resizeMode); resizeMenuExpanded = false }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.video_fill)) },
-                                        leadingIcon = { RadioButton(selected = resizeMode == "FILL", onClick = null) },
-                                        onClick = { resizeMode = "FILL"; PlayerPreferences.saveResizeMode(context, resizeMode); resizeMenuExpanded = false }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.video_zoom)) },
-                                        leadingIcon = { RadioButton(selected = resizeMode == "ZOOM", onClick = null) },
-                                        onClick = { resizeMode = "ZOOM"; PlayerPreferences.saveResizeMode(context, resizeMode); resizeMenuExpanded = false }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.video_original)) },
-                                        leadingIcon = { RadioButton(selected = resizeMode == "ORIGINAL", onClick = null) },
-                                        onClick = { resizeMode = "ORIGINAL"; PlayerPreferences.saveResizeMode(context, resizeMode); resizeMenuExpanded = false }
-                                    )
-                                }
+                            IconButton(onClick = ::cycleResize) {
+                                Icon(Icons.Rounded.AspectRatio,
+                                    contentDescription = "حجم الشاشة: ${PlaybackBufferPolicy.resizeLabel(resizeMode)}", tint = PlayerGold)
                             }
                             if (!tv) {
                                 IconButton(onClick = { changeVolume(-1) }) { Icon(Icons.Rounded.Remove, "خفض الصوت", tint = PlayerGold) }
@@ -1085,6 +1096,13 @@ internal fun PlayerScreen(
                 }
             }
 
+            resizeNotice?.let { notice ->
+                Text(notice, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 65.dp)
+                        .background(Color(0xD921142F), RoundedCornerShape(12.dp))
+                        .border(1.dp, WajedInk.amber, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 18.dp, vertical = 9.dp))
+            }
             if (volumeVisible && !(isLive && controlsVisible)) {
                 Column(Modifier.align(Alignment.CenterEnd).padding(end = 18.dp)
                     .width(124.dp).background(PlayerPanel, RoundedCornerShape(16.dp))

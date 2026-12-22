@@ -17,11 +17,18 @@ internal object UniversalPlaybackPolicy {
 
     /** Buffer targets in milliseconds; bounded to avoid exhausting low-memory TV boxes. */
     data class BufferProfile(val min: Int, val max: Int, val start: Int, val rebuffer: Int, val targetBytes: Int)
-    fun bufferProfile(lowRam: Boolean, live: Boolean): BufferProfile = when {
-        lowRam && live -> BufferProfile(12_000, 28_000, 1_200, 4_500, 48 * 1024 * 1024)
-        lowRam -> BufferProfile(15_000, 40_000, 1_800, 5_000, 64 * 1024 * 1024)
-        live -> BufferProfile(18_000, 45_000, 1_500, 5_000, -1)
-        else -> BufferProfile(25_000, 65_000, 2_000, 6_000, -1)
+    fun bufferProfile(lowRam: Boolean, live: Boolean, memoryClassMb: Int = 256): BufferProfile {
+        // Target bytes are a loading threshold, not a guarantee or a hard heap cap.
+        // A substantial reserve is useful only when the device can safely retain it.
+        val heap = memoryClassMb.coerceIn(64, 1024)
+        val budgetMb = if (lowRam) (heap / 3).coerceIn(24, 64) else (heap * 3 / 8).coerceIn(32, 192)
+        val bytes = (if (live) minOf(budgetMb, 96) else budgetMb) * 1024 * 1024
+        return when {
+            lowRam && live -> BufferProfile(14_000, 32_000, 1_200, 4_500, bytes)
+            lowRam -> BufferProfile(30_000, 90_000, 1_800, 5_000, bytes)
+            live -> BufferProfile(28_000, 65_000, 1_500, 5_000, bytes)
+            else -> BufferProfile(80_000, 180_000, 2_000, 6_000, bytes)
+        }
     }
 
     /** Two bounded reconnects after Media3's own retries. Reset after stable playback. */

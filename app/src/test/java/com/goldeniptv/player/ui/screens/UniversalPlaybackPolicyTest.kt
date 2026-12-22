@@ -34,6 +34,9 @@ class UniversalPlaybackPolicyTest {
         }
         assertTrue(UniversalPlaybackPolicy.bufferProfile(false, false).max >
             UniversalPlaybackPolicy.bufferProfile(false, true).max)
+        assertTrue(UniversalPlaybackPolicy.bufferProfile(false, false, 512).targetBytes >
+            UniversalPlaybackPolicy.bufferProfile(false, false, 128).targetBytes)
+        assertTrue(UniversalPlaybackPolicy.bufferProfile(false, false, 1024).targetBytes <= 192 * 1024 * 1024)
     }
     @Test fun actualExtensionOverridesStaleHint() {
         assertEquals("mkv", UniversalPlaybackPolicy.extension("https://test.invalid/a.MKV?token=0", "mp4"))

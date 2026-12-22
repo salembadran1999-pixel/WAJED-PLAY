@@ -29,8 +29,9 @@ internal fun createWajedLocalPlayer(context: Context, live: Boolean = false): Ex
         .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
         .build()
     // Start promptly, but keep a useful rolling buffer to absorb short network stalls.
-    val lowRam = (app.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.isLowRamDevice == true
-    val buffer = UniversalPlaybackPolicy.bufferProfile(lowRam, live)
+    val memory = app.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+    val lowRam = memory?.isLowRamDevice == true
+    val buffer = UniversalPlaybackPolicy.bufferProfile(lowRam, live, memory?.memoryClass ?: 128)
     val loadControl = DefaultLoadControl.Builder()
         .setBufferDurationsMs(buffer.min, buffer.max, buffer.start, buffer.rebuffer)
         .apply { if (buffer.targetBytes > 0) setTargetBufferBytes(buffer.targetBytes) }

@@ -43,7 +43,7 @@ internal fun LiveStudioControls(
     onAudio: () -> Unit, onSubtitles: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit,
     onToggle: () -> Unit, onVolume: (Float) -> Unit, onBrightness: (Float) -> Unit,
     warning: String?, moreOpen: Boolean, onMoreOpen: (Boolean) -> Unit,
-    resizeMode: String, onResize: (String) -> Unit, onMirror: () -> Unit,
+    resizeMode: String, onResize: () -> Unit, onMirror: () -> Unit,
     onPip: (() -> Unit)?, castButton: @Composable () -> Unit
 ) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -66,13 +66,11 @@ internal fun LiveStudioControls(
                 StudioButton(Icons.Rounded.Lock, "قفل التحكم", onLock, buttonSize)
                 StudioButton(Icons.Rounded.GraphicEq, "مسار الصوت", onAudio, buttonSize)
                 StudioButton(Icons.Rounded.Subtitles, "الترجمة", onSubtitles, buttonSize)
+                StudioButton(Icons.Rounded.AspectRatio, "حجم الشاشة: ${PlaybackBufferPolicy.resizeLabel(resizeMode)}",
+                    onResize, buttonSize)
                 Box {
                     StudioButton(Icons.Rounded.MoreVert, "المزيد", { onMoreOpen(true) }, buttonSize)
                     DropdownMenu(expanded = moreOpen, onDismissRequest = { onMoreOpen(false) }) {
-                        listOf("FIT" to "احتواء الفيديو", "FILL" to "تمديد الفيديو", "ZOOM" to "تكبير الفيديو", "ORIGINAL" to "الحجم الأصلي").forEach { (mode, label) ->
-                            DropdownMenuItem(text = { Text(label) }, leadingIcon = { RadioButton(selected = resizeMode == mode, onClick = null) },
-                                onClick = { onResize(mode); onMoreOpen(false) })
-                        }
                         DropdownMenuItem(text = { Text("عرض على شاشة أخرى") }, onClick = { onMoreOpen(false); onMirror() })
                         onPip?.let { pip -> DropdownMenuItem(text = { Text("صورة داخل صورة") }, onClick = { onMoreOpen(false); pip() }) }
                         castButton()

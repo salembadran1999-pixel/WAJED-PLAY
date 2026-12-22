@@ -23,6 +23,13 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.goldeniptv.player.notifications.PanelMessages
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -40,10 +47,60 @@ internal fun PlatformsScreen(library: List<MediaItem>, onOpen: (MediaItem) -> Un
     var selected by rememberSaveable { mutableStateOf("all") }
     var type by rememberSaveable { mutableStateOf("all") }
     var query by rememberSaveable { mutableStateOf("") }
-    val grouped by produceState<Map<String, List<MediaItem>>?>(null, library) {
-        value = withContext(Dispatchers.Default) { PlatformCatalogue.group(library) }
+    val context = LocalContext.current.applicationContext
+    val owner = LocalLifecycleOwner.current
+    var verified by remember(library) { mutableStateOf<Map<String, List<String>>>(emptyMap()) }
+    var syncing by remember { mutableStateOf(false) }
+    var credits by remember { mutableStateOf(false) }
+    LaunchedEffect(library, owner) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            if (!PanelMessages.hasManagedSession(context)) return@repeatOnLifecycle
+            val candidates = withContext(Dispatchers.Default) {
+                library.filter { it.kind == MediaKind.MOVIE || it.kind == MediaKind.SERIES }
+                    .distinctBy(PlatformCatalogue::itemKey)
+            }
+            val finished = mutableSetOf<String>()
+            val matches = verified.toMutableMap()
+            syncing = candidates.isNotEmpty()
+            try {
+                while (finished.size < candidates.size) {
+                    var dirty = false
+                    var batches = 0
+                    for (batch in candidates.asSequence().filter { PlatformCatalogue.itemKey(it) !in finished }.chunked(20)) {
+                        val response = PanelMessages.tmdbMatch(context, batch)
+                        for (result in response) {
+                            val key = PlatformCatalogue.itemKey(batch[result.index])
+                            if (result.status == "matched" || result.status == "unresolved") finished.add(key)
+                            if (result.status == "matched" && result.providers.isNotEmpty() && matches[key] != result.providers) {
+                                matches[key] = result.providers
+                                dirty = true
+                            }
+                        }
+                        if (++batches % 4 == 0 && dirty) {
+                            verified = matches.toMap()
+                            dirty = false
+                        }
+                        delay(4000)
+                    }
+                    if (dirty) verified = matches.toMap()
+                    if (finished.size < candidates.size) delay(30000)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Optional panel service; keep the local catalogue available.
+            } finally {
+                verified = matches.toMap()
+                syncing = false
+            }
+        }
     }
-    val available = PlatformCatalogue.platforms
+    val grouped by produceState<Map<String, List<MediaItem>>?>(null, library, verified) {
+        value = withContext(Dispatchers.Default) { PlatformCatalogue.group(library, verified) }
+    }
+    val available by produceState(PlatformCatalogue.platforms, verified) {
+        value = withContext(Dispatchers.Default) { PlatformCatalogue.platforms + PlatformCatalogue.verifiedPlatforms(verified) }
+    }
     val filtered by produceState<List<MediaItem>?>(null, library, grouped, selected, type, query) {
         val index = grouped
         value = if (index == null) null else withContext(Dispatchers.Default) {
@@ -55,6 +112,10 @@ internal fun PlatformsScreen(library: List<MediaItem>, onOpen: (MediaItem) -> Un
     }
     val first = remember { FocusRequester() }
     WajedInitialFocus(first, WajedRemoteMode())
+    if (credits) AlertDialog(onDismissRequest = { credits = false },
+        title = { Text("مصادر بيانات المنصات") },
+        text = { Text("بيانات إتاحة المشاهدة حسب الدولة: JustWatch عبر TMDB.\nThis product uses the TMDB API but is not endorsed or certified by TMDB.") },
+        confirmButton = { TextButton(onClick = { credits = false }) { Text("إغلاق") } })
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Column(Modifier.fillMaxSize().background(wajedStageBrush()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -63,6 +124,8 @@ internal fun PlatformsScreen(library: List<MediaItem>, onOpen: (MediaItem) -> Un
                     Text("المنصات", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 23.sp)
                     Text("تصفح الأفلام والمسلسلات الموجودة في مكتبتك", color = WajedInk.muted, fontSize = 12.sp)
                 }
+                if (syncing) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = WajedInk.amber)
+                TextButton(onClick = { credits = true }) { Text("TMDB · JustWatch", fontSize = 11.sp) }
                 WajedBrandLockup(compact = true, wordmarkWidth = 75.dp)
             }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -116,3 +179,4 @@ private fun PlatformChip(label: String, selected: Boolean, click: () -> Unit) {
             fontSize = 13.sp, modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp))
     }
 }
+

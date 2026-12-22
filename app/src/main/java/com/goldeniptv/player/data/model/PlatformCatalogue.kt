@@ -60,13 +60,41 @@ internal object PlatformCatalogue {
         if (tags.isNotEmpty()) return tags
         return match(item.secondaryCategories + item.category)
     }
-    fun group(items: List<MediaItem>): Map<String, List<MediaItem>> {
+    fun cleanTitle(title: String): String {
+        fun knownMarker(value: String) = platforms.any { platform ->
+            platform.aliases.any { normalized(it) == normalized(value) }
+        }
+        var result = title.trim()
+        val leading = Regex("""^\[([^]]+)]\s*""").find(result)
+        if (leading != null && knownMarker(leading.groupValues[1])) result = result.substring(leading.range.last + 1).trim()
+        val trailing = Regex("""\s*\[([^]]+)]$""").find(result)
+        if (trailing != null && knownMarker(trailing.groupValues[1])) result = result.substring(0, trailing.range.first).trim()
+        if ('|' in result && knownMarker(result.substringBefore('|'))) result = result.substringAfter('|').trim()
+        return result
+    }
+
+    fun itemKey(item: MediaItem) = "${item.sourceKey}:${item.kind}:${item.id}"
+
+    fun providerKey(name: String): String {
+        val n = normalized(name)
+        return patterns.entries.firstOrNull { (_, rules) -> rules.any { it.containsMatchIn(n) } }?.key
+            ?: "tmdb:" + n
+    }
+
+    fun verifiedPlatforms(verified: Map<String, List<String>>): List<WajedPlatform> =
+        verified.values.flatten().distinctBy(::providerKey).mapNotNull { name ->
+            val key = providerKey(name)
+            if (key.startsWith("tmdb:")) WajedPlatform(key, name, emptyList()) else null
+        }.sortedBy { it.label }
+
+    fun group(items: List<MediaItem>, verified: Map<String, List<String>> = emptyMap()): Map<String, List<MediaItem>> {
         val out = linkedMapOf<String, MutableList<MediaItem>>()
         for (item in items) {
             if (item.kind != MediaKind.MOVIE && item.kind != MediaKind.SERIES) continue
-            val keys = keys(item).ifEmpty { setOf("unknown") }
+            val keys = verified[itemKey(item)].orEmpty().filter { it.isNotBlank() }.map(::providerKey).toSet().ifEmpty { keys(item) }.ifEmpty { setOf("unknown") }
             keys.forEach { out.getOrPut(it) { mutableListOf() }.add(item) }
         }
         return out
     }
 }
+

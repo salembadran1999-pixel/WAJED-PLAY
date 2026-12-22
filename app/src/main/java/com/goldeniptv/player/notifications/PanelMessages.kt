@@ -20,6 +20,10 @@ import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.MediaType.Companion.toMediaType
 import org.json.JSONObject
+import org.json.JSONArray
+import com.goldeniptv.player.data.model.MediaItem
+import com.goldeniptv.player.data.model.MediaKind
+import com.goldeniptv.player.data.model.PlatformCatalogue
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -91,6 +95,33 @@ internal object PanelMessages {
         return vault.readDeviceAuthToken() != null &&
             context.getSharedPreferences("golden_fcm_registration", Context.MODE_PRIVATE)
                 .getString("registered_profile_id",null) == vault.activeProfileId()
+    }
+
+    data class TmdbResult(val index: Int, val status: String, val providers: List<String>)
+
+    suspend fun tmdbMatch(context: Context, items: List<MediaItem>): List<TmdbResult> {
+        check(items.size <= 20 && hasManagedSession(context))
+        val data = JSONArray()
+        for (item in items) {
+            val cleaned = PlatformCatalogue.cleanTitle(item.title)
+            val suffix = Regex("""\s*[(\[]((?:18|19|20)\d{2})[)\]]\s*$""").find(cleaned)
+            val year = (item.details.year.take(4).toIntOrNull() ?: suffix?.groupValues?.get(1)?.toIntOrNull() ?: 0).takeIf { it in 1880..2100 } ?: 0
+            val title = if (suffix == null) cleaned else cleaned.substring(0, suffix.range.first).trim()
+            data.put(JSONObject().put("title", title.takeIf { it.toByteArray(Charsets.UTF_8).size <= 480 }.orEmpty()).put("year", year)
+                .put("kind", if (item.kind == MediaKind.MOVIE) "movie" else "tv"))
+        }
+        val response = post(context, "tmdb-match.php", JSONObject().put("items", data))
+        if (!response.optBoolean("ok")) throw IOException("TMDB unavailable")
+        val results = response.optJSONArray("items") ?: throw IOException("Invalid TMDB response")
+        return (0 until results.length()).mapNotNull { i ->
+            val r = results.optJSONObject(i) ?: return@mapNotNull null
+            val index = r.optInt("index", -1)
+            if (index !in items.indices) return@mapNotNull null
+            val providers = r.optJSONArray("providers") ?: JSONArray()
+            TmdbResult(index, r.optString("status"), (0 until providers.length()).mapNotNull { j ->
+                providers.optString(j).takeIf { it.isNotBlank() }
+            })
+        }
     }
 
     data class ContentRequest(val id: Int, val title: String, val type: String, val status: String,
@@ -301,3 +332,4 @@ internal object PanelMessages {
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }
+

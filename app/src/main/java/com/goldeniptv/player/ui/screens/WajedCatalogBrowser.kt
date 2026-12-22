@@ -244,7 +244,8 @@ internal fun WajedCatalogBrowser(
             Column(Modifier.fillMaxSize().padding(horizontal = if (wide) 7.dp else 9.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 CatalogTopBar(tab, query, { value -> query = value; previewSlot.stop(); selectedKey = null },
-                    ::switchTab, onNotifications, onParental, wide)
+                    ::switchTab, onNotifications, onParental, wide,
+                    searchBase = base, searchScope = categories.firstOrNull { it.key == chosenCategory }?.name.orEmpty(), includeCategory = true)
                 if (wide) {
                     Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Column(Modifier.weight(categoryFraction).fillMaxHeight()
@@ -304,9 +305,10 @@ internal fun WajedCatalogBrowser(
 @Composable
 internal fun CatalogTopBar(
     tab: String, query: String, onQuery: (String) -> Unit, onTab: (String) -> Unit,
-    onNotifications: () -> Unit, onParental: (() -> Unit)?, wide: Boolean
+    onNotifications: () -> Unit, onParental: (() -> Unit)?, wide: Boolean,
+    searchBase: List<MediaItem>? = null, searchScope: String = "", includeCategory: Boolean = false
 ) {
-    var searchOpen by remember { mutableStateOf(false) }
+    var searchOpen by remember(tab) { mutableStateOf(false) }
     val tabs = listOf("HOME" to "الرئيسية", "LIVE" to "مباشر", "MOVIES" to "أفلام", "SERIES" to "المسلسلات",
         "FAVORITES" to "المفضلة", "LATEST" to "الأحدث", "EPG" to "دليل البرامج", "HISTORY" to "المشاهدة")
     val navState = rememberLazyListState()
@@ -377,19 +379,11 @@ internal fun CatalogTopBar(
         }
     }
     if (searchOpen) {
-        var draft by remember(query) { mutableStateOf(query) }
-        val fieldFocus = remember { FocusRequester() }
-        AlertDialog(onDismissRequest = { searchOpen = false },
-            title = { Text("البحث") },
-            text = {
-                OutlinedTextField(draft, { draft = it }, Modifier.fillMaxWidth().focusRequester(fieldFocus),
-                    singleLine = true, label = { Text("اسم المحتوى") },
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
-                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onQuery(draft); searchOpen = false }))
-                LaunchedEffect(Unit) { runCatching { fieldFocus.requestFocus() } }
-            },
-            confirmButton = { TextButton(onClick = { onQuery(draft); searchOpen = false }) { Text("بحث") } },
-            dismissButton = { TextButton(onClick = { onQuery(""); searchOpen = false }) { Text("مسح البحث") } })
+        WajedSectionSearchDialog(
+            tab = tab, query = query, items = searchBase, scope = searchScope, includeCategory = includeCategory,
+            onDismiss = { searchOpen = false },
+            onApply = { onQuery(it); searchOpen = false }
+        )
     }
 }
 
@@ -452,23 +446,21 @@ private fun CategoryChooser(categories: List<BrowserCategory>, selected: String,
         categories.indexOfFirst { it.key == selected }.coerceAtLeast(0))
     val focus = remember { FocusRequester() }
     val remote = WajedRemoteMode()
-    WajedInitialFocus(focus, remote && matches.isNotEmpty())
     LaunchedEffect(query) {
         if (query.isNotBlank() && matches.isNotEmpty()) listState.scrollToItem(0)
     }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(modifier = Modifier.widthIn(max = 660.dp).fillMaxWidth(.92f).fillMaxHeight(.86f),
-            shape = RoundedCornerShape(18.dp), color = Color(0xFF20142F),
-            border = BorderStroke(1.dp, wajedDepthRim(selected = true))) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        WajedInitialFocus(focus, remote && matches.isNotEmpty())
+        Box(Modifier.widthIn(max = 660.dp).fillMaxWidth(.92f).fillMaxHeight(.86f)
+            .clip(RoundedCornerShape(20.dp)).background(wajedSearchBackdrop())
+            .border(1.5.dp, wajedSearchRim(), RoundedCornerShape(20.dp))) {
+            val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
             Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("اختر التصنيف", color = WajedInk.text, fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    Text(matches.size.toString(), color = BrowserAccent, fontSize = 13.sp)
+                SearchDialogHeader("البحث في التصنيفات", "${matches.size} تصنيف", Icons.Rounded.Search, onDismiss)
+                WajedSearchField(query, { query = it }, "اكتب اسم التصنيف", Modifier.fillMaxWidth()) {
+                    keyboard?.hide()
                 }
-                OutlinedTextField(value = query, onValueChange = { query = it }, singleLine = true,
-                    modifier = Modifier.fillMaxWidth(), label = { Text("بحث عن اسم التصنيف") },
-                    leadingIcon = { Icon(Icons.Rounded.Search, null) })
                 LazyColumn(Modifier.fillMaxWidth().weight(1f).focusRequester(focus).focusRestorer().focusGroup(),
                     state = listState, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     items(matches, key = { it.key }) { category ->
@@ -478,8 +470,8 @@ private fun CategoryChooser(categories: List<BrowserCategory>, selected: String,
                         Text("لا توجد نتائج", color = BrowserMuted, modifier = Modifier.padding(10.dp))
                     }
                 }
-                TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("إغلاق") }
             }
+        }
         }
     }
 }
@@ -765,7 +757,8 @@ private fun WajedVodBrowser(
                 Modifier.fillMaxSize().padding(horizontal = if (wide) 10.dp else 8.dp, vertical = 5.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                CatalogTopBar(tab, query, { query = it }, onTab, onNotifications, onParental, wide)
+                CatalogTopBar(tab, query, { query = it }, onTab, onNotifications, onParental, wide,
+                    searchBase = sorted ?: base, searchScope = categories.firstOrNull { it.key == chosenCategory }?.name.orEmpty())
                 HorizontalDivider(color = BrowserLine)
                 if (latest) {
                     Row(Modifier.fillMaxWidth().focusGroup(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {

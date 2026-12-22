@@ -42,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -70,8 +71,10 @@ fun SeriesScreen(
     failure: String?,
     onRetry: () -> Unit,
     onBack: () -> Unit,
-    onPlay: (MediaItem) -> Unit
+    onPlay: (MediaItem) -> Unit,
+    loadDetails: suspend (MediaItem) -> com.goldeniptv.player.data.model.MediaDetails = { it.details }
 ) {
+    val detail by produceState(series.details, series) { if (series.details.plot.isBlank()) value = loadDetails(series) }
     val seasons = remember(episodes) { episodes.map { it.category.ifBlank { "Season 1" } }.distinct().sortedWith(compareBy { it.filter(Char::isDigit).toIntOrNull() ?: Int.MAX_VALUE }) }
     var selectedSeason by rememberSaveable(series.sourceKey, series.id) { mutableStateOf("All") }
     LaunchedEffect(seasons, loading) {
@@ -117,7 +120,7 @@ fun SeriesScreen(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Text(
+            if (LocalContentCounts.current) Text(
                 stringResource(R.string.episodes) + "  ·  " + episodes.size,
                 color = WajedInk.muted,
                 style = MaterialTheme.typography.labelMedium
@@ -154,8 +157,12 @@ fun SeriesScreen(
             }
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
                 Text(series.category, color = WajedInk.text, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(8.dp))
-                Text(
+                MediaFacts(detail)
+                if (detail.plot.isNotBlank()) Text(detail.plot, color = WajedInk.muted, fontSize = 12.sp,
+                    maxLines = if (compact) 2 else 4, overflow = TextOverflow.Ellipsis)
+                if (!compact && detail.cast.isNotBlank()) Text("بطولة: " + detail.cast, color = WajedInk.muted, fontSize = 11.sp, maxLines = 2)
+                Spacer(Modifier.height(4.dp))
+                if (LocalContentCounts.current) Text(
                     if (loading) stringResource(R.string.series_loading) else stringResource(R.string.episodes) + "  ·  " + episodes.size,
                     color = SeriesGold,
                     style = MaterialTheme.typography.labelMedium,

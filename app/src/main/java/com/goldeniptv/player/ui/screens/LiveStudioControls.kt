@@ -41,7 +41,7 @@ internal fun LiveStudioControls(
     volume: Float, brightness: Float, volumeEnabled: Boolean, brightnessEnabled: Boolean,
     transportFocus: FocusRequester, resizeFocus: FocusRequester, onKey: (KeyEvent) -> Boolean, onInteraction: () -> Unit,
     onBrowse: () -> Unit, onFavorite: () -> Unit, onLock: () -> Unit,
-    onAudio: () -> Unit, onSubtitles: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit,
+    onAudio: () -> Unit, onQuality: () -> Unit, onSubtitles: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit,
     onToggle: () -> Unit, onVolume: (Float) -> Unit, onBrightness: (Float) -> Unit,
     warning: String?, moreOpen: Boolean, onMoreOpen: (Boolean) -> Unit,
     resizeMode: String, onResize: () -> Unit, onMirror: () -> Unit,
@@ -72,6 +72,7 @@ internal fun LiveStudioControls(
                 Box {
                     StudioButton(Icons.Rounded.MoreVert, "المزيد", { onMoreOpen(true) }, buttonSize)
                     DropdownMenu(expanded = moreOpen, onDismissRequest = { onMoreOpen(false) }) {
+                        DropdownMenuItem(text = { Text("جودة الفيديو") }, onClick = { onMoreOpen(false); onQuality() })
                         DropdownMenuItem(text = { Text("عرض على شاشة أخرى") }, onClick = { onMoreOpen(false); onMirror() })
                         onPip?.let { pip -> DropdownMenuItem(text = { Text("صورة داخل صورة") }, onClick = { onMoreOpen(false); pip() }) }
                         castButton()

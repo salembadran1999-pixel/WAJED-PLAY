@@ -3,6 +3,7 @@ package com.goldeniptv.player.data.xtream
 import com.goldeniptv.player.data.network.WAJED_USER_AGENT
 import com.goldeniptv.player.data.model.ProviderLinks
 import com.goldeniptv.player.data.model.MediaItem
+import com.goldeniptv.player.data.model.MediaDetails
 import com.goldeniptv.player.data.model.MediaKind
 import com.goldeniptv.player.data.model.XtreamAccount
 import com.goldeniptv.player.data.model.XtreamCredentials
@@ -234,12 +235,47 @@ class XtreamApi(
                     sourceKey = source,
                     categoryId = categoryInfo?.id ?: categoryId,
                     categoryOrder = categoryInfo?.order ?: Int.MAX_VALUE,
+                    platformHints = if (kind == MediaKind.LIVE) emptyList() else buildList {
+                        listOf("platform", "provider", "network", "networks", "streaming_platform", "watch_providers").forEach { field ->
+                            val value = obj.optString(field).takeUnless { it.isBlank() || it == "null" }
+                            if (value != null) add(value.take(500))
+                        }
+                    },
+                    secondaryCategories = if (kind == MediaKind.LIVE) emptyList() else buildList {
+                        val extraCategories = obj.optJSONArray("category_ids")
+                        if (extraCategories != null) for (j in 0 until minOf(extraCategories.length(), 100)) {
+                            categories[extraCategories.optString(j)]?.name?.let { add(it) }
+                        }
+                    },
+                    details = if (kind == MediaKind.LIVE) MediaDetails() else parseDetails(obj),
                     catalogueTimestampMs = parseProviderTimestamp(obj.optString("added"))
                         .takeIf { it > 0L }
                         ?: parseProviderTimestamp(obj.optString("last_modified"))
                 )
             )
         }
+    }
+
+    suspend fun loadMediaDetails(credentials: XtreamCredentials, item: MediaItem): MediaDetails = withContext(Dispatchers.IO) {
+        val params = when (item.kind) {
+            MediaKind.MOVIE -> mapOf("action" to "get_vod_info", "vod_id" to item.id)
+            MediaKind.SERIES -> mapOf("action" to "get_series_info", "series_id" to item.id)
+            else -> return@withContext item.details
+        }
+        val root = getJsonObject(credentials, params)
+        parseDetails(root.optJSONObject("info") ?: root).withFallback(item.details)
+    }
+
+    private fun parseDetails(obj: JSONObject): MediaDetails {
+        fun value(vararg keys: String): String = keys.firstNotNullOfOrNull {
+            obj.optString(it).trim().takeUnless { v -> v.isEmpty() || v == "null" || v == "N/A" }
+        }.orEmpty()
+        return MediaDetails(
+            plot = value("plot", "description").take(4000), cast = value("cast", "actors").take(500),
+            genre = value("genre").take(150), year = value("year", "release_date", "releasedate").take(10),
+            rating = value("rating", "rating_5based").take(15), duration = value("duration", "episode_run_time").take(30),
+            poster = value("movie_image", "cover", "stream_icon").take(2000)
+        )
     }
 
     private fun parseProviderTimestamp(value: String): Long {

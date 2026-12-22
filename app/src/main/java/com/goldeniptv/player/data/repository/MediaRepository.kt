@@ -80,6 +80,8 @@ class MediaRepository(context: Context) {
 
     suspend fun loadEpg(url: String): List<EpgProgram> = xmlTvClient.load(url)
 
+    suspend fun loadMediaDetails(credentials: XtreamCredentials, item: MediaItem) = xtreamApi.loadMediaDetails(credentials, item)
+
     suspend fun loadSeriesEpisodes(credentials: XtreamCredentials, seriesId: String): List<MediaItem> =
         xtreamApi.loadSeriesEpisodes(credentials, seriesId)
 

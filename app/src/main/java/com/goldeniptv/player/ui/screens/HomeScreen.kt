@@ -146,6 +146,7 @@ internal fun HomeScreen(
     favoriteKey: (MediaItem) -> String,
     onTab: (String) -> Unit,
     onSelect: (MediaItem) -> Unit,
+    onResume: (MediaItem) -> Unit,
     onLiveOpen: (MediaItem, List<MediaItem>) -> Unit,
     onFavorite: (MediaItem) -> Unit,
     onLogout: () -> Unit,
@@ -297,6 +298,8 @@ internal fun HomeScreen(
             WajedReferenceHome(
                 state = state,
                 items = visibleItems,
+                resumeHistory = history,
+                onResume = onResume,
                 onTab = onTab,
                 onSelect = onSelect,
                 onLogout = onLogout,

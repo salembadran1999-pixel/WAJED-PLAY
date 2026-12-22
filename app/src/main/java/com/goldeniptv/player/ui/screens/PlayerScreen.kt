@@ -45,6 +45,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.SkipNext
@@ -914,11 +915,11 @@ internal fun PlayerScreen(
             }
 
             if (!quickMenuOpen && (busy || (isBuffering && !playbackError))) {
-                CircularProgressIndicator(
-                    modifier = Modifier.align(Alignment.Center).size(42.dp),
-                    color = PlayerGold,
-                    strokeWidth = 3.dp
-                )
+                Column(Modifier.align(Alignment.Center).background(Color(0xD9140E1E), RoundedCornerShape(14.dp)).padding(14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    CircularProgressIndicator(Modifier.size(33.dp), color = PlayerGold, strokeWidth = 3.dp)
+                    Text(if (busy) "جارٍ فتح المحتوى" else "جارٍ تحميل البث", color = Color.White, fontSize = 12.sp)
+                }
             }
 
             if (isLive && controlsVisible && !controlsLocked && !quickMenuOpen) {
@@ -934,6 +935,7 @@ internal fun PlayerScreen(
                     onBrowse = ::showQuickMenu, onFavorite = onFavorite,
                     onLock = { controlsLocked = true; controlsVisible = false },
                     onAudio = { showTrackDialog(context, player, C.TRACK_TYPE_AUDIO, context.getString(R.string.audio_track)) },
+                    onQuality = { showTrackDialog(context, player, C.TRACK_TYPE_VIDEO, "جودة الفيديو") },
                     onSubtitles = { showTrackDialog(context, player, C.TRACK_TYPE_TEXT, context.getString(R.string.subtitles)) },
                     onPrevious = { onZap(-1) }, onNext = { onZap(1) }, onToggle = ::togglePlayback,
                     onVolume = ::setVolumeFraction, onBrightness = ::adjustBrightness,
@@ -963,9 +965,14 @@ internal fun PlayerScreen(
                             Text(item.title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 3)
                             Text(item.category, color = WajedInk.muted, fontSize = 12.sp, maxLines = 2)
                             if (isLive) LiveProgramLines(channelPrograms, programNow)
+                            if (videoSize.width > 0) Text("${videoSize.width}×${videoSize.height}  ·  تحميل ${((bufferedPositionMs - positionMs).coerceAtLeast(0L) / 1000L)} ث",
+                                fontSize = 10.sp, color = PlayerGold)
                             if (audioWarning != null) Text(audioWarning.orEmpty(), color = Color(0xFFFFC07B), fontSize = 11.sp, maxLines = 2)
                         }
                         if (playback.castEnabled) MediaRouteButton(modifier = Modifier.size(42.dp))
+                        IconButton(onClick = { showTrackDialog(context, player, C.TRACK_TYPE_VIDEO, "جودة الفيديو") }) {
+                            Icon(Icons.Rounded.HighQuality, contentDescription = "جودة الفيديو", tint = PlayerGold)
+                        }
                         IconButton(onClick = { showTrackDialog(context, player, C.TRACK_TYPE_TEXT, context.getString(R.string.subtitles)) }) {
                             Icon(Icons.Rounded.Subtitles, contentDescription = stringResource(R.string.subtitles), tint = PlayerGold)
                         }

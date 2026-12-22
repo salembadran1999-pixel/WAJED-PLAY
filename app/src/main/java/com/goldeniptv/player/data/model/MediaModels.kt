@@ -20,7 +20,10 @@ data class MediaItem(
     /** Provider added/last-modified time in epoch milliseconds; zero means the source did not supply it. */
     val catalogueTimestampMs: Long = 0L,
     val seasonNumber: Int? = null,
-    val episodeNumber: Int? = null
+    val episodeNumber: Int? = null,
+    val platformHints: List<String> = emptyList(),
+    val secondaryCategories: List<String> = emptyList(),
+    val details: MediaDetails = MediaDetails()
 ) {
     val categoryKey: String
         get() {
@@ -28,6 +31,18 @@ data class MediaItem(
             val identity = categoryId.ifBlank { normalizedCategory }
             return "${kind.name}:$identity"
         }
+}
+
+data class MediaDetails(
+    val plot: String = "", val cast: String = "", val genre: String = "",
+    val year: String = "", val rating: String = "", val duration: String = "",
+    val poster: String = ""
+) {
+    fun withFallback(other: MediaDetails) = MediaDetails(
+        plot.ifBlank { other.plot }, cast.ifBlank { other.cast }, genre.ifBlank { other.genre },
+        year.ifBlank { other.year }, rating.ifBlank { other.rating }, duration.ifBlank { other.duration },
+        poster.ifBlank { other.poster }
+    )
 }
 
 data class MediaCategoryOption(

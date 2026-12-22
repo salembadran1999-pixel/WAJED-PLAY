@@ -893,6 +893,14 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
         uiState.value = uiState.value.copy(selectedItem = null, resumePositionMs = 0L)
     }
 
+    suspend fun mediaDetails(item: MediaItem): com.goldeniptv.player.data.model.MediaDetails {
+        val credentials = activeXtreamCredentials ?: return item.details
+        if (item.sourceKey != "${credentials.serverUrl}|${credentials.username}") return item.details
+        return try { repository.loadMediaDetails(credentials, item) }
+        catch (e: CancellationException) { throw e }
+        catch (_: Exception) { item.details }
+    }
+
     fun openSeries(item: MediaItem) {
         playRequestGeneration++
         episodeJob?.cancel()

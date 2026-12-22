@@ -237,8 +237,16 @@ internal fun LiveProgramLines(programs: List<EpgProgram>, now: Long, modifier: M
     val (current, next) = remember(programs, now) { currentAndNextProgram(programs, now) }
     if (current != null || next != null) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            current?.let { Text("الآن: ${it.title}", color = WajedInk.amber, fontSize = 12.sp,
-                maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            current?.let {
+                Text("الآن: ${it.title}", color = WajedInk.amber, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val duration = it.endEpochMs - it.startEpochMs
+                if (duration > 0) {
+                    val progress = ((now - it.startEpochMs).toDouble() / duration).toFloat().coerceIn(0f,1f)
+                    LinearProgressIndicator(progress = { progress }, modifier = Modifier.widthIn(max = 180.dp).fillMaxWidth().height(3.dp),
+                        color = WajedInk.amber, trackColor = Color(0xFF493451))
+                    Text("متبقي ${((it.endEpochMs - now).coerceAtLeast(0L) + 59_999L) / 60_000L} دقيقة", color = WajedInk.muted, fontSize = 10.sp)
+                }
+            }
             next?.let { Text("التالي: ${it.title}", color = Color.White, fontSize = 11.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }

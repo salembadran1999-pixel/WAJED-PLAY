@@ -312,7 +312,7 @@ internal fun CatalogTopBar(
 ) {
     var searchOpen by remember(tab) { mutableStateOf(false) }
     val tabs = listOf("HOME" to "الرئيسية", "LIVE" to "مباشر", "MOVIES" to "أفلام", "SERIES" to "المسلسلات",
-        "FAVORITES" to "المفضلة", "LATEST" to "الأحدث", "EPG" to "دليل البرامج", "HISTORY" to "المشاهدة")
+        "FAVORITES" to "المفضلة", "PLATFORMS" to "المنصات", "EPG" to "دليل البرامج", "HISTORY" to "المشاهدة")
     val navState = rememberLazyListState()
     LaunchedEffect(tab) {
         val index = tabs.indexOfFirst { it.first == tab }

@@ -310,6 +310,7 @@ private fun ReferenceTile(
             // Fit artwork and reserve two lines of text even on short TV/phone windows.
             val availableIcon = (maxHeight - (labelSize * 2 + if (control) 12 else 23).dp).coerceAtLeast(10.dp)
             val fittedIcon = iconSize.coerceAtMost(availableIcon).coerceAtMost(maxWidth * .72f)
+            val fittedPlatformsIcon = (fittedIcon * 1.28f).coerceAtMost(availableIcon).coerceAtMost(maxWidth * .72f)
             if (live) Box(Modifier.matchParentSize().background(Brush.linearGradient(
                 listOf(Color(0x07FFB64A), Color(0x15FF26D7), Color(0x10150324)))))
             Column(Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = if (control) 2.dp else 5.dp),
@@ -318,7 +319,7 @@ private fun ReferenceTile(
                     Image(painterResource(R.drawable.wajed_premium_live_icon), null,
                         Modifier.size(fittedIcon), contentScale = ContentScale.Fit)
                 } else if (icon == Icons.Rounded.Apps) {
-                    WajedPlatformsGlyph(Modifier.size((fittedIcon*1.28f).coerceAtMost(availableIcon).coerceAtMost(maxWidth*.72f)))
+                    WajedPlatformsGlyph(Modifier.size(fittedPlatformsIcon))
                 } else {
                     Box(Modifier.size(fittedIcon).background(Brush.radialGradient(listOf(
                         accent.copy(alpha = if (focused) .27f else .16f), Color.Transparent

@@ -244,9 +244,10 @@ private fun PlatformTile(key:String,label:String,path:String?,height:androidx.co
         shape=shape,border=BorderStroke(if(focused)3.dp else 1.15.dp,if(focused)Color(0xFFFFCD63) else Color(0xFF8B468D)),
         colors=CardDefaults.cardColors(containerColor=Color(0xFF24102E))){
         BoxWithConstraints(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF341738),Color(0xFF1F1028)))),contentAlignment=Alignment.Center){
+            val logoSize = (maxHeight * .55f).coerceIn(32.dp, 80.dp)
             if(artwork!=null)Image(painterResource(artwork),null,Modifier.fillMaxSize(.96f),contentScale=ContentScale.Fit)
             else Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp),modifier=Modifier.padding(8.dp)){
-                PlatformLogo(label,path,Modifier.size((maxHeight*.55f).coerceIn(32.dp,80.dp)))
+                PlatformLogo(label,path,Modifier.size(logoSize))
                 Text(label,color=Color.White,fontWeight=FontWeight.Bold,fontSize=13.sp,maxLines=2,textAlign=TextAlign.Center,overflow=TextOverflow.Ellipsis)
             }
         }

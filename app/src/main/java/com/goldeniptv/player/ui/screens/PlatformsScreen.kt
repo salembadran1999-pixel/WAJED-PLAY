@@ -6,6 +6,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -33,6 +36,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,6 +44,7 @@ import coil.compose.AsyncImage
 import com.goldeniptv.player.data.model.MediaItem
 import com.goldeniptv.player.data.model.MediaKind
 import com.goldeniptv.player.data.model.PlatformCatalogue
+import com.goldeniptv.player.data.model.PlatformShelfCatalogue
 import com.goldeniptv.player.data.model.WajedPlatform
 import com.goldeniptv.player.ui.theme.WajedInk
 import kotlinx.coroutines.Dispatchers
@@ -82,24 +87,46 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
     val logos by produceState<Map<String,String>>(emptyMap(),tmdb.logoPaths) {
         value=withContext(Dispatchers.Default){ PlatformCatalogue.logoPathsByPlatform(tmdb.logoPaths) }
     }
-    val filtered by produceState<List<MediaItem>?>(null, library, grouped, selected, type, query) {
-        val index = grouped
-        value = if (index == null || selected.isBlank() || (type=="all" && query.isBlank())) null else withContext(Dispatchers.Default) {
-            val base = if (selected == "all") library else index[selected].orEmpty()
-            base.filter { (it.kind == MediaKind.MOVIE || it.kind == MediaKind.SERIES) &&
-                (type == "all" || (type == "movie" && it.kind == MediaKind.MOVIE) || (type == "series" && it.kind == MediaKind.SERIES)) &&
-                (query.isBlank() || it.title.contains(query.trim(), ignoreCase = true)) }
+    // Rebuild only the selected platform off the UI thread. Key the state to
+    // filter changes so a previous mixed result can never flash in a new tab.
+    val shelfState=remember(selected,type,query,grouped,tmdb.activityDates,tmdb.listings){mutableStateOf<PlatformShelfCatalogue.Shelves?>(null)}
+    LaunchedEffect(shelfState){
+        if(selected.isBlank()||grouped==null)return@LaunchedEffect
+        shelfState.value=withContext(Dispatchers.Default){
+            val base=if(selected=="all") library else grouped[selected].orEmpty()
+            val listing=if(type=="all"&&query.isBlank())
+                tmdb.listings[selected]?:PlatformCatalogue.recentListing(base,tmdb.activityDates)
+            else PlatformCatalogue.recentListing(base.filter{
+                (it.kind==MediaKind.MOVIE||it.kind==MediaKind.SERIES)&&
+                (type=="all"||type=="movie"&&it.kind==MediaKind.MOVIE||type=="series"&&it.kind==MediaKind.SERIES)&&
+                (query.isBlank()||it.title.contains(query.trim(),ignoreCase=true))
+            },tmdb.activityDates)
+            PlatformShelfCatalogue.build(listing)
         }
     }
-    val filteredListing by produceState<PlatformCatalogue.RecentListing?>(null, filtered, tmdb.activityDates, selected, type, query) {
-        value = if(type=="all" && query.isBlank()) null else filtered?.let { items -> withContext(Dispatchers.Default) { PlatformCatalogue.recentListing(items,tmdb.activityDates) } }
+    val shelves=shelfState.value
+    var versionPicker by remember(selected) { mutableStateOf<PlatformShelfCatalogue.Work?>(null) }
+    fun openWork(work:PlatformShelfCatalogue.Work) {
+        if(work.versions.size>1)versionPicker=work else onOpen(work.primary)
     }
-    val listing = if(type=="all" && query.isBlank()) tmdb.listings[selected] ?: grouped?.let{PlatformCatalogue.RecentListing(emptyList(),it[selected].orEmpty(),emptyMap())} else filteredListing
+    versionPicker?.let { work ->
+        PlatformVersionsDialog(work,onDismiss={versionPicker=null},onSelect={item->versionPicker=null;onOpen(item)})
+    }
     val first = remember { FocusRequester() }
     val firstTile=remember { FocusRequester() }
+    val firstContent=remember { FocusRequester() }
     val remote=WajedRemoteMode()
     WajedInitialFocus(first, remote)
     var focusedHub by remember(selected){mutableStateOf(false)}
+    var focusedContent by remember(selected,type){mutableStateOf(false)}
+    LaunchedEffect(remote,selected,type,shelves!=null) {
+        if(remote&&selected.isNotBlank()&&query.isBlank()&&shelves!=null&&!focusedContent){
+            withFrameNanos { }
+            runCatching { if(shelves?.empty!=false)first.requestFocus() else firstContent.requestFocus() }
+            focusedContent=true
+        }
+    }
+
     LaunchedEffect(remote,selected,shownPlatforms.isNotEmpty(),platformSearch){
         if(remote&&selected.isBlank()&&shownPlatforms.isNotEmpty()&&!platformSearch&&!focusedHub){
             withFrameNanos { }
@@ -108,14 +135,15 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
         }
     }
     fun back() {
-        if(selected.isNotBlank()){selected="";query="";type="all"}
+        if(selected.isNotBlank()&&(type!="all"||query.isNotBlank())){query="";type="all"}
+        else if(selected.isNotBlank()){selected="";query="";type="all"}
         else if(platformSearch){platformSearch=false;platformQuery=""}
         else onBack()
     }
-    BackHandler(enabled=selected.isNotBlank()||platformSearch){back()}
+    BackHandler(enabled=versionPicker==null&&(selected.isNotBlank()||platformSearch)){back()}
     if (credits) AlertDialog(onDismissRequest = { credits = false },
         title = { Text("مصادر بيانات المنصات") },
-        text = { Text("تبدأ المنصات من الكاتجري الرئيسي والفرعي الصريح، وتُستكمل بمطابقات TMDB وJustWatch المؤكدة في الدول المتاحة.\nThis product uses the TMDB API but is not endorsed or certified by TMDB.") },
+        text = { Text("تُعرض الأعمال من فهرس المنصات المركزي والتصنيفات المتاحة في اشتراكك.\nThis product uses the TMDB API but is not endorsed or certified by TMDB.") },
         confirmButton = { TextButton(onClick = { credits = false }) { Text("إغلاق") } })
     val label = when(selected){
         "all" -> "كل المحتوى"
@@ -173,33 +201,62 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
                         TextButton(onClick={credits=true}){Text("TMDB · JustWatch",fontSize=10.sp,color=WajedInk.muted)}
                     }
                 }else {
-                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                        IconButton(onClick={back()},modifier=Modifier.focusRequester(first)){Icon(Icons.Rounded.ArrowBack,"رجوع",tint=Color.White)}
-                        Text(label,color=Color.White,fontWeight=FontWeight.Bold,fontSize=24.sp,modifier=Modifier.weight(1f))
-                        WajedBrandLockup(compact=true,wordmarkWidth=80.dp)
-                    }
-                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                        listOf("all" to "الكل","movie" to "أفلام","series" to "مسلسلات").forEach { (id,text) -> PlatformChip(text,type==id){type=id} }
-                        if(!portrait) OutlinedTextField(query,{query=it.take(180)},Modifier.weight(1f),singleLine=true,
-                            placeholder={Text("ابحث بالاسم",maxLines=1)},leadingIcon={Icon(Icons.Rounded.Search,null)})
-                    }
-                    if(portrait) OutlinedTextField(query,{query=it.take(180)},Modifier.fillMaxWidth(),singleLine=true,
-                        placeholder={Text("ابحث بالاسم",maxLines=1)},leadingIcon={Icon(Icons.Rounded.Search,null)})
-                    if(selected=="unknown")Text("أعمال قيد الفحص أو لا تتوفر لها منصة مؤكدة.",color=WajedInk.muted,fontSize=12.sp)
-                    val results=listing
-                    if(results==null)Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){CircularProgressIndicator(color=WajedInk.amber)}
-                    else if(results.recent.isEmpty() && results.remaining.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){Text("لا يوجد محتوى مطابق",color=WajedInk.muted)}
-                    else LazyVerticalGrid(columns=GridCells.Adaptive(if(portrait) 105.dp else 120.dp),modifier=Modifier.fillMaxWidth().weight(1f),
-                        horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                        if(results.recent.isNotEmpty()) {
-                            item(span={GridItemSpan(maxLineSpan)},key="recent_header"){ PlatformSectionTitle("الأحدث") }
-                            items(results.recent,key=PlatformCatalogue::itemKey){ item ->
-                                PlatformPoster(item,results.badges[PlatformCatalogue.itemKey(item)],onOpen)
-                            }
+                    val landscapeHeader= !portrait && maxWidth>=600.dp
+                    if(landscapeHeader){
+                        Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
+                            IconButton(onClick={back()},modifier=Modifier.focusRequester(first).size(40.dp)){Icon(Icons.Rounded.ArrowBack,"رجوع",tint=Color.White)}
+                            Text(label,color=Color.White,fontWeight=FontWeight.ExtraBold,fontSize=24.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                            Box(Modifier.padding(horizontal=2.dp).height(30.dp).width(1.dp).background(Color(0xFF59465E)))
+                            listOf("all" to "الكل","movie" to "أفلام","series" to "مسلسلات").forEach { (id,text) -> PlatformChip(text,type==id){type=id} }
+                            PlatformSearch(query,{query=it.take(180)},Modifier.weight(1f))
+                            WajedBrandLockup(compact=true,wordmarkWidth=if(maxWidth<760.dp)70.dp else 92.dp)
                         }
-                        if(results.remaining.isNotEmpty()) {
-                            item(span={GridItemSpan(maxLineSpan)},key="remaining_header"){ PlatformSectionTitle(if(results.recent.isEmpty())"المحتوى المتاح" else "باقي المحتوى") }
-                            items(results.remaining,key=PlatformCatalogue::itemKey){ item -> PlatformPoster(item,null,onOpen) }
+                    }else{
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                            IconButton(onClick={back()},modifier=Modifier.focusRequester(first).size(38.dp)){Icon(Icons.Rounded.ArrowBack,"رجوع",tint=Color.White)}
+                            Text(label,color=Color.White,fontWeight=FontWeight.ExtraBold,fontSize=23.sp,modifier=Modifier.weight(1f),maxLines=1)
+                            WajedBrandLockup(compact=true,wordmarkWidth=76.dp)
+                        }
+                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                            listOf("all" to "الكل","movie" to "أفلام","series" to "مسلسلات").forEach { (id,text) -> PlatformChip(text,type==id){type=id} }
+                            if(!portrait)PlatformSearch(query,{query=it.take(180)},Modifier.weight(1f))
+                        }
+                        if(portrait)PlatformSearch(query,{query=it.take(180)},Modifier.fillMaxWidth())
+                    }
+                    val results=shelves
+                    if(results==null)Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){CircularProgressIndicator(color=WajedInk.amber)}
+                    else if(results.empty) Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){Text("لا يوجد محتوى مطابق",color=WajedInk.muted)}
+                    else if(type=="all"){
+                        // Separate horizontally scrollable shelves, not a mixed grid.
+                        val availableWidth=maxWidth-padding*2
+                        val cardGap=if(portrait)8.dp else 10.dp
+                        val headerBudget=if(landscapeHeader)84.dp else 128.dp
+                        val imageHeight=if(portrait)142.dp else ((maxHeight-headerBudget-16.dp)/2-52.dp).coerceIn(60.dp,224.dp)
+                        val cardWidth=if(portrait)106.dp else minOf((availableWidth-cardGap*5)/6,imageHeight*.96f).coerceIn(76.dp,208.dp)
+                        val recentSeries=results.recent.filter{it.kind==MediaKind.SERIES}
+                        val recentMovies=results.recent.filter{it.kind==MediaKind.MOVIE}
+                        val olderSeries=results.remaining.filter{it.kind==MediaKind.SERIES}
+                        val olderMovies=results.remaining.filter{it.kind==MediaKind.MOVIE}
+                        LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(if(portrait)14.dp else 8.dp),contentPadding=PaddingValues(bottom=10.dp)){
+                            if(recentSeries.isNotEmpty())item(key="latest_series"){PlatformShelf("أحدث المسلسلات",recentSeries,cardWidth,imageHeight,cardGap,{type="series"},::openWork,firstContent)}
+                            else if(olderSeries.isNotEmpty())item(key="series"){PlatformShelf("المسلسلات",olderSeries,cardWidth,imageHeight,cardGap,{type="series"},::openWork,firstContent)}
+                            if(recentMovies.isNotEmpty())item(key="latest_movies"){PlatformShelf("أحدث الأفلام",recentMovies,cardWidth,imageHeight,cardGap,{type="movie"},::openWork,if(recentSeries.isEmpty()&&olderSeries.isEmpty())firstContent else null)}
+                            else if(olderMovies.isNotEmpty())item(key="movies"){PlatformShelf("الأفلام",olderMovies,cardWidth,imageHeight,cardGap,{type="movie"},::openWork,if(recentSeries.isEmpty()&&olderSeries.isEmpty())firstContent else null)}
+                            if(recentSeries.isNotEmpty()&&olderSeries.isNotEmpty())item(key="older_series"){PlatformShelf("باقي المسلسلات",olderSeries,cardWidth,imageHeight,cardGap,{type="series"},::openWork)}
+                            if(recentMovies.isNotEmpty()&&olderMovies.isNotEmpty())item(key="older_movies"){PlatformShelf("باقي الأفلام",olderMovies,cardWidth,imageHeight,cardGap,{type="movie"},::openWork)}
+                        }
+                    }else{
+                        val series=type=="series"
+                        LazyVerticalGrid(columns=GridCells.Adaptive(if(portrait)105.dp else 128.dp),modifier=Modifier.fillMaxWidth().weight(1f),
+                            horizontalArrangement=Arrangement.spacedBy(9.dp),verticalArrangement=Arrangement.spacedBy(9.dp),contentPadding=PaddingValues(bottom=10.dp)){
+                            if(results.recent.isNotEmpty()){
+                                item(span={GridItemSpan(maxLineSpan)},key="recent_header"){PlatformSectionTitle(if(series)"أحدث المسلسلات" else "أحدث الأفلام")}
+                                items(results.recent,key={it.key}){work->PlatformPoster(work,null,::openWork,if(work.key==results.recent.first().key)Modifier.focusRequester(firstContent)else Modifier)}
+                            }
+                            if(results.remaining.isNotEmpty()){
+                                item(span={GridItemSpan(maxLineSpan)},key="remaining_header"){PlatformSectionTitle(if(series) (if(results.recent.isEmpty())"المسلسلات" else "باقي المسلسلات") else (if(results.recent.isEmpty())"الأفلام" else "باقي الأفلام"))}
+                                items(results.remaining,key={it.key}){work->PlatformPoster(work,null,::openWork,if(results.recent.isEmpty()&&work.key==results.remaining.first().key)Modifier.focusRequester(firstContent)else Modifier)}
+                            }
                         }
                     }
                 }
@@ -270,17 +327,79 @@ private fun PlatformSectionTitle(title:String) {
 }
 
 @Composable
-private fun PlatformPoster(item:MediaItem,badge:String?,onOpen:(MediaItem)->Unit) {
-    var focused by remember { mutableStateOf(false) }
-    Card(onClick={onOpen(item)},modifier=Modifier.onFocusChanged{focused=it.isFocused},
-        shape=RoundedCornerShape(12.dp),border=BorderStroke(if(focused) 3.dp else 1.dp,if(focused)WajedInk.amber else Color(0xFF493652)),
-        colors=CardDefaults.cardColors(containerColor=Color(0xFF21162B))){
-        Box(Modifier.fillMaxWidth().aspectRatio(.70f).background(Color(0xFF302038)),contentAlignment=Alignment.Center){
-            Icon(if(item.kind==MediaKind.SERIES)Icons.Rounded.Tv else Icons.Rounded.Movie,null,tint=WajedInk.muted)
-            if(item.posterUrl.isNotBlank())AsyncImage(item.posterUrl,item.title,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
-            if(badge!=null)Text(badge,color=Color(0xFF21162B),fontWeight=FontWeight.Bold,fontSize=10.sp,
-                modifier=Modifier.align(Alignment.TopEnd).padding(5.dp).background(WajedInk.amber,RoundedCornerShape(6.dp)).padding(horizontal=5.dp,vertical=3.dp))
+private fun PlatformSearch(query:String,onChange:(String)->Unit,modifier:Modifier=Modifier){
+    OutlinedTextField(query,onChange,modifier.heightIn(min=46.dp),singleLine=true,textStyle=LocalTextStyle.current.copy(fontSize=13.sp),
+        placeholder={Text("ابحث بالاسم",fontSize=13.sp,maxLines=1)},leadingIcon={Icon(Icons.Rounded.Search,null,modifier=Modifier.size(20.dp))},
+        trailingIcon={if(query.isNotBlank())IconButton(onClick={onChange("")}){Icon(Icons.Rounded.Close,"مسح البحث",modifier=Modifier.size(18.dp))}},
+        shape=RoundedCornerShape(12.dp),
+        colors=OutlinedTextFieldDefaults.colors(focusedBorderColor=WajedInk.amber,unfocusedBorderColor=Color(0xFF6C566E),focusedContainerColor=Color(0xFF20152A),unfocusedContainerColor=Color(0xFF1B1023)))
+}
+
+@Composable
+private fun PlatformShelf(title:String,works:List<PlatformShelfCatalogue.Work>,width:Dp,imageHeight:Dp,gap:Dp,onAll:()->Unit,onOpen:(PlatformShelfCatalogue.Work)->Unit,firstFocus:FocusRequester?=null){
+    Column(verticalArrangement=Arrangement.spacedBy(5.dp)){
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            Text(title,color=WajedInk.amber,fontSize=19.sp,fontWeight=FontWeight.ExtraBold,modifier=Modifier.weight(1f))
+            var focused by remember{mutableStateOf(false)}
+            Surface(onClick=onAll,modifier=Modifier.onFocusChanged{focused=it.isFocused},shape=RoundedCornerShape(9.dp),
+                color=if(focused)Color(0xFF4A2C50)else Color.Transparent,border=BorderStroke(if(focused)2.dp else 1.dp,WajedInk.amber)){
+                Row(Modifier.padding(horizontal=10.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                    Text("عرض الكل",color=Color.White,fontSize=12.sp,fontWeight=FontWeight.SemiBold)
+                    Icon(Icons.Rounded.ArrowBack,null,tint=WajedInk.amber,modifier=Modifier.size(16.dp))
+                }
+            }
         }
-        Text(item.title,color=Color.White,fontSize=12.sp,maxLines=3,modifier=Modifier.fillMaxWidth().padding(8.dp),fontWeight=FontWeight.SemiBold)
+        LazyRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(gap),contentPadding=PaddingValues(vertical=2.dp)){
+            items(works,key={it.key}){work->
+                Box(Modifier.width(width)){PlatformPoster(work,imageHeight,onOpen,if(firstFocus!=null&&work.key==works.first().key)Modifier.focusRequester(firstFocus)else Modifier)}
+            }
+        }
     }
+}
+
+@Composable
+private fun PlatformPoster(work:PlatformShelfCatalogue.Work,imageHeight:Dp?,onOpen:(PlatformShelfCatalogue.Work)->Unit,modifier:Modifier=Modifier) {
+    var focused by remember { mutableStateOf(false) }
+    val item=work.primary
+    Card(onClick={onOpen(work)},modifier=modifier.fillMaxWidth().onFocusChanged{focused=it.isFocused}.semantics{contentDescription=work.title},
+        shape=RoundedCornerShape(12.dp),border=BorderStroke(if(focused) 3.dp else 1.dp,if(focused)WajedInk.amber else Color(0xFF493652)),
+        colors=CardDefaults.cardColors(containerColor=if(focused)Color(0xFF3A2647)else Color(0xFF21162B))){
+        val artworkModifier=if(imageHeight==null)Modifier.fillMaxWidth().aspectRatio(.72f) else Modifier.fillMaxWidth().height(imageHeight)
+        Box(artworkModifier.background(Color(0xFF302038)),contentAlignment=Alignment.Center){
+            Icon(if(item.kind==MediaKind.SERIES)Icons.Rounded.Tv else Icons.Rounded.Movie,null,tint=WajedInk.muted)
+            if(item.posterUrl.isNotBlank())AsyncImage(item.posterUrl,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
+            if(work.badge!=null)Text("جديد",color=Color(0xFF21162B),fontWeight=FontWeight.Bold,fontSize=10.sp,
+                modifier=Modifier.align(Alignment.TopStart).padding(6.dp).background(WajedInk.amber,RoundedCornerShape(6.dp)).padding(horizontal=7.dp,vertical=3.dp))
+        }
+        Box(Modifier.fillMaxWidth().height(30.dp).padding(horizontal=5.dp),contentAlignment=Alignment.Center){
+            Text(work.title,color=Color.White,fontSize=11.sp,maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=TextAlign.Center,fontWeight=FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
+private fun PlatformVersionsDialog(work:PlatformShelfCatalogue.Work,onDismiss:()->Unit,onSelect:(MediaItem)->Unit){
+    val first=remember{FocusRequester()}
+    WajedInitialFocus(first,WajedRemoteMode())
+    AlertDialog(onDismissRequest=onDismiss,title={Text("اختر نسخة التشغيل",fontWeight=FontWeight.Bold)},
+        text={
+            Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Text(work.title,fontWeight=FontWeight.SemiBold)
+                LazyColumn(Modifier.heightIn(max=280.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                    items(work.versions.size){i->
+                        val item=work.versions[i]
+                        var focused by remember(item){mutableStateOf(false)}
+                        val modifier=if(i==0)Modifier.focusRequester(first)else Modifier
+                        Surface(onClick={onSelect(item)},modifier=modifier.fillMaxWidth().onFocusChanged{focused=it.isFocused},shape=RoundedCornerShape(10.dp),
+                            color=if(focused)Color(0xFF4A2C50)else Color(0xFF21162B),border=BorderStroke(if(focused)2.dp else 1.dp,if(focused)WajedInk.amber else Color(0xFF493652))){
+                            Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                Icon(Icons.Rounded.PlayArrow,null,tint=WajedInk.amber)
+                                Text(PlatformShelfCatalogue.qualityLabel(item)?:("نسخة "+(i+1)),fontWeight=FontWeight.Bold,color=Color.White)
+                                Text(item.title,modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis,color=WajedInk.muted,fontSize=12.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        },confirmButton={},dismissButton={TextButton(onClick=onDismiss){Text("إلغاء")}})
 }

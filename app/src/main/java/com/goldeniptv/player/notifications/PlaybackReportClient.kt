@@ -1,5 +1,6 @@
 package com.goldeniptv.player.notifications
 
+import com.goldeniptv.player.data.network.withWajedUserAgent
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
@@ -28,7 +29,7 @@ internal object PlaybackReportClient {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
     private val lastAttemptAt = mutableMapOf<Int, Long>()
-    private val http = OkHttpClient.Builder()
+    private val http = OkHttpClient.Builder().withWajedUserAgent()
         .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(5, TimeUnit.SECONDS)
         .callTimeout(10, TimeUnit.SECONDS)

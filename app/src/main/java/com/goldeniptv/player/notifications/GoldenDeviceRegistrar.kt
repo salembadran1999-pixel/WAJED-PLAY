@@ -1,5 +1,6 @@
 package com.goldeniptv.player.notifications
 
+import com.goldeniptv.player.data.network.withWajedUserAgent
 import android.app.UiModeManager
 import android.content.Context
 import android.content.pm.PackageManager
@@ -27,7 +28,7 @@ object GoldenDeviceRegistrar {
     private const val PREFS_NAME = "golden_fcm_registration"
     private const val KEY_DEVICE_ID = "device_id"
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val httpClient = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+    private val httpClient = OkHttpClient.Builder().withWajedUserAgent().followRedirects(false).followSslRedirects(false)
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .writeTimeout(15, TimeUnit.SECONDS)

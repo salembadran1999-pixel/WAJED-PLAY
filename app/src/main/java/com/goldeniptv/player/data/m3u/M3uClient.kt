@@ -1,5 +1,6 @@
 package com.goldeniptv.player.data.m3u
 
+import com.goldeniptv.player.data.network.WAJED_USER_AGENT
 import com.goldeniptv.player.data.model.MediaItem
 import com.goldeniptv.player.data.model.MediaKind
 import com.goldeniptv.player.data.network.consumeCancellable
@@ -28,7 +29,7 @@ class M3uClient(
     suspend fun load(url: String): List<MediaItem> = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url(url.trim())
-            .header("User-Agent", "GOLDEN-PLAYER-VIP/1.0 Android")
+            .header("User-Agent", WAJED_USER_AGENT)
             .get()
             .build()
         val content = client.newCall(request).consumeCancellable { response ->

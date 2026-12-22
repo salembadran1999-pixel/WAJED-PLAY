@@ -1,5 +1,6 @@
 package com.goldeniptv.player.notifications
 
+import com.goldeniptv.player.data.network.withWajedUserAgent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -38,7 +39,7 @@ internal data class PanelInterface(
 internal data class PanelManagedPlaylist(val uid: String, val status: String, val hostId: Int, val data: JSONObject)
 
 internal object PanelMessages {
-    private val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+    private val client = OkHttpClient.Builder().withWajedUserAgent().followRedirects(false).followSslRedirects(false)
         .connectTimeout(8, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build()
     private val api = BuildConfig.GOLDEN_PANEL_API.substringBeforeLast('/') + "/"
     private fun https(value: String): String = value.takeIf {

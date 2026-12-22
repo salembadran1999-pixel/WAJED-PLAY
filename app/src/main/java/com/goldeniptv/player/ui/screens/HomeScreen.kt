@@ -1,5 +1,6 @@
 package com.goldeniptv.player.ui.screens
 
+import com.goldeniptv.player.data.network.withWajedUserAgent
 import com.goldeniptv.player.ui.theme.WajedInk
 
 import android.widget.Toast
@@ -785,7 +786,7 @@ internal data class GoldenAd(
 )
 
 internal object GoldenAdsFeed {
-    private val client = OkHttpClient.Builder()
+    private val client = OkHttpClient.Builder().withWajedUserAgent()
         .connectTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
         .callTimeout(12, java.util.concurrent.TimeUnit.SECONDS).build()
     private val gate = Mutex()

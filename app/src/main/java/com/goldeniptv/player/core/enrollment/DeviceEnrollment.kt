@@ -1,5 +1,6 @@
 package com.goldeniptv.player.core.enrollment
 
+import com.goldeniptv.player.data.network.withWajedUserAgent
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -22,7 +23,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
 object DeviceEnrollment {
-    private val http = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+    private val http = OkHttpClient.Builder().withWajedUserAgent().followRedirects(false).followSslRedirects(false)
         .callTimeout(10, TimeUnit.SECONDS).build()
     private fun prefs(context: Context) = context.getSharedPreferences("wajed_remote_v1", Context.MODE_PRIVATE)
     private fun hash(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray())

@@ -1,5 +1,6 @@
 package com.goldeniptv.player.ui.viewmodel
 
+import com.goldeniptv.player.data.network.withWajedUserAgent
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -129,7 +130,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
     }
     private val favoriteMutationMutex = Mutex()
     private val favoriteKeyCache = android.util.LruCache<String, String>(2048)
-    private val goldenPanelClient = OkHttpClient.Builder()
+    private val goldenPanelClient = OkHttpClient.Builder().withWajedUserAgent()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .callTimeout(20, TimeUnit.SECONDS)

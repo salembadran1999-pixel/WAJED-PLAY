@@ -7,6 +7,10 @@ import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.decoder.ffmpeg.FfmpegLibrary
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import com.goldeniptv.player.data.network.WAJED_USER_AGENT
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -34,7 +38,10 @@ internal fun createWajedLocalPlayer(context: Context, live: Boolean = false): Ex
             3_500
         )
         .build()
+    val http = DefaultHttpDataSource.Factory().setUserAgent(WAJED_USER_AGENT)
+    val dataSource = DefaultDataSource.Factory(app, http)
     return ExoPlayer.Builder(app, renderers)
+        .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource))
         .setLoadControl(loadControl)
         .setAudioAttributes(audio, true)
         .setHandleAudioBecomingNoisy(true)

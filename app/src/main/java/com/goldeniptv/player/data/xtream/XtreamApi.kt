@@ -1,5 +1,6 @@
 package com.goldeniptv.player.data.xtream
 
+import com.goldeniptv.player.data.network.WAJED_USER_AGENT
 import com.goldeniptv.player.data.model.ProviderLinks
 import com.goldeniptv.player.data.model.MediaItem
 import com.goldeniptv.player.data.model.MediaKind
@@ -294,7 +295,7 @@ class XtreamApi(
             .addQueryParameter("username", credentials.username)
             .addQueryParameter("password", credentials.password)
         params.forEach { (key, value) -> builder.addQueryParameter(key, value) }
-        val request = Request.Builder().url(builder.build()).header("User-Agent", "GOLDEN-PLAYER-VIP/1.0 Android").get().build()
+        val request = Request.Builder().url(builder.build()).header("User-Agent", WAJED_USER_AGENT).get().build()
         return client.newCall(request).consumeCancellable { response ->
             if (!response.isSuccessful) throw IOException("Xtream server returned HTTP ${response.code}")
             response.body?.string()?.takeIf { it.isNotBlank() }

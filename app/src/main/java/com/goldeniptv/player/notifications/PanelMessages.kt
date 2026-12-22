@@ -98,21 +98,30 @@ internal object PanelMessages {
     }
 
     data class TmdbResult(val index: Int, val status: String, val providers: List<String>)
-    data class TmdbBatch(val region: String, val algorithm: Int, val items: List<TmdbResult>)
+    data class TmdbBatch(val region: String, val algorithm: Int, val items: List<TmdbResult>, val logos: Map<String, String>)
 
     suspend fun tmdbMatch(context: Context, items: List<PlatformCatalogue.TmdbIdentity>): TmdbBatch {
-        check(items.size <= 20 && hasManagedSession(context))
+        check(items.size <= 40 && hasManagedSession(context))
         val data = JSONArray()
         for (item in items) {
             data.put(JSONObject().put("title", item.title).put("year", item.year).put("kind",item.kind)
                 .put("tmdb_id",item.tmdbId).put("imdb_id",item.imdbId).put("original_title",item.originalTitle))
         }
-        val response = post(context, "tmdb-match.php", JSONObject().put("items", data))
+        val response = post(context, "tmdb-match.php", JSONObject().put("algorithm",3).put("items", data))
         if (!response.optBoolean("ok")) throw IOException("TMDB unavailable")
         val results = response.optJSONArray("items") ?: throw IOException("Invalid TMDB response")
         val region = response.optString("region")
         val algorithm = response.optInt("algorithm", 0)
-        if (!Regex("[A-Z]{2}").matches(region) || algorithm != 2) throw IOException("TMDB panel update required")
+        if (!(region == "ALL" || Regex("[A-Z]{2}").matches(region)) || algorithm != 3) throw IOException("TMDB panel update required")
+        val paths = response.optJSONObject("logo_paths") ?: JSONObject()
+        val logos = buildMap {
+            val names = paths.keys()
+            while (names.hasNext()) {
+                val name = names.next()
+                val path = paths.optString(name)
+                if (name.length <= 200 && Regex("""/[A-Za-z0-9_-]{1,128}\.(?:png|jpg|jpeg|webp)""", RegexOption.IGNORE_CASE).matches(path)) put(name, path)
+            }
+        }
         return TmdbBatch(region, algorithm, (0 until results.length()).mapNotNull { i ->
             val r = results.optJSONObject(i) ?: return@mapNotNull null
             val index = r.optInt("index", -1)
@@ -121,7 +130,7 @@ internal object PanelMessages {
             TmdbResult(index, r.optString("status"), (0 until providers.length()).mapNotNull { j ->
                 providers.optString(j).takeIf { it.isNotBlank() }
             })
-        })
+        }, logos)
     }
 
     data class ContentRequest(val id: Int, val title: String, val type: String, val status: String,

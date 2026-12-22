@@ -18,13 +18,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import org.json.JSONObject
 import java.security.MessageDigest
 
 internal data class TmdbCatalogueState(
     val verified: Map<String, List<String>> = emptyMap(),
     val region: String = "",
     val syncing: Boolean = false,
-    val unavailable: Boolean = false
+    val unavailable: Boolean = false,
+    val logoPaths: Map<String, String> = emptyMap()
 )
 
 private data class CachedMatch(val status: String, val providers: List<String>)
@@ -99,40 +101,60 @@ internal fun rememberTmdbCatalogue(library: List<MediaItem>, enabled: Boolean, p
             }
             if(candidates.isEmpty())return@repeatOnLifecycle
             val store = TmdbMatchCache.get(context)
-            val prefs = context.getSharedPreferences("wajed_tmdb_v2",Context.MODE_PRIVATE)
+            val prefs = context.getSharedPreferences("wajed_tmdb_v3",Context.MODE_PRIVATE)
+            val previousPrefs = context.getSharedPreferences("wajed_tmdb_v2",Context.MODE_PRIVATE)
+            var region = prefs.getString("region","ALL").orEmpty().ifBlank { "ALL" }
+            var logos = withContext(Dispatchers.IO) {
+                runCatching {
+                    val json = JSONObject(prefs.getString("logos","{}").orEmpty())
+                    buildMap { val iter=json.keys();while(iter.hasNext()){val name=iter.next();put(name,json.optString(name))} }
+                }.getOrDefault(emptyMap<String,String>())
+            }.toMutableMap()
+            var legacy = emptyMap<String,CachedMatch>()
             fun verifiedMap(rows: Map<String,CachedMatch>): Map<String,List<String>> = buildMap {
                 for (candidate in candidates) {
-                    val row=rows[candidate.hash] ?: continue
+                    val row=rows[candidate.hash] ?: legacy[candidate.hash] ?: continue
                     if(row.status=="matched") candidate.items.forEach { put(it,row.providers) }
                     else if(row.status=="unresolved") candidate.items.forEach { put(it,emptyList()) }
                 }
             }
-            var region = prefs.getString("region","").orEmpty()
-            var matches = mutableMapOf<String,CachedMatch>()
-            if (region.isNotBlank()) {
-                matches = withContext(Dispatchers.IO) { runCatching { store.load(region) }.getOrDefault(emptyMap()) }.toMutableMap()
-                state = TmdbCatalogueState(withContext(Dispatchers.Default) { verifiedMap(matches) },region)
+            suspend fun loadScope(scope: String): MutableMap<String,CachedMatch> = withContext(Dispatchers.IO) {
+                val previous = if(scope=="ALL") previousPrefs.getString("region","").orEmpty() else scope
+                legacy = if(previous.isNotBlank()) runCatching { store.load(previous).filterValues { it.status=="matched" && it.providers.isNotEmpty() } }.getOrDefault(emptyMap()) else emptyMap()
+                runCatching { store.load("v3:"+scope) }.getOrDefault(emptyMap()).toMutableMap()
             }
-            delay(1500)
+            var matches = loadScope(region)
+            suspend fun publish(syncing: Boolean, unavailable: Boolean = false) {
+                state=TmdbCatalogueState(withContext(Dispatchers.Default) { verifiedMap(matches) },region,syncing,unavailable,logos.toMap())
+            }
+            suspend fun mergeLogos(paths: Map<String,String>) {
+                if(paths.any { logos[it.key]!=it.value }) {
+                    logos.putAll(paths)
+                    withContext(Dispatchers.IO) { prefs.edit().putString("logos",JSONObject(logos.toMap()).toString()).apply() }
+                }
+            }
+            publish(candidates.any { it.hash !in matches })
+            delay(600)
             try {
                 while(true) {
                     if(!PanelMessages.hasManagedSession(context)) {
-                        state=state.copy(syncing=false,unavailable=true);delay(30000);continue
+                        publish(false,true);delay(30000);continue
                     }
                     try {
                         val info=PanelMessages.tmdbMatch(context,emptyList())
                         if(info.region!=region) {
                             region=info.region
                             prefs.edit().putString("region",region).apply()
-                            matches=withContext(Dispatchers.IO) { runCatching { store.load(region) }.getOrDefault(emptyMap()) }.toMutableMap()
+                            matches=loadScope(region)
                         }
-                        state=TmdbCatalogueState(withContext(Dispatchers.Default) { verifiedMap(matches) },region,
-                            candidates.any { it.hash !in matches })
-                        // Submit unseen works first; poll queued works on the following pass.
+                        mergeLogos(info.logos)
+                        publish(candidates.any { it.hash !in matches })
+                        // Submit larger batches to make the server queue fill sooner.
                         var batches=0
-                        for(batch in candidates.asSequence().filter { it.hash !in matches }.chunked(20)) {
+                        for(batch in candidates.asSequence().filter { it.hash !in matches }.chunked(40)) {
                             val response=PanelMessages.tmdbMatch(context,batch.map { it.identity })
                             if(response.region!=region) throw IllegalStateException("TMDB region changed")
+                            mergeLogos(response.logos)
                             val newRows=mutableMapOf<String,CachedMatch>()
                             for(result in response.items) {
                                 if(result.status=="matched" || result.status=="unresolved") {
@@ -141,19 +163,17 @@ internal fun rememberTmdbCatalogue(library: List<MediaItem>, enabled: Boolean, p
                             }
                             if(newRows.isNotEmpty()){
                                 matches.putAll(newRows)
-                                withContext(Dispatchers.IO) { runCatching { store.save(region,newRows) } }
+                                withContext(Dispatchers.IO) { runCatching { store.save("v3:"+region,newRows) } }
                             }
-                            if(++batches%4==0)state=TmdbCatalogueState(withContext(Dispatchers.Default) { verifiedMap(matches) },region,true)
-                            delay(4500)
+                            if(++batches==1||batches%2==0)publish(true)
+                            delay(3500) // below the panel's per-device 20 requests/minute limit
                         }
-                        state=TmdbCatalogueState(withContext(Dispatchers.Default) { verifiedMap(matches) },region,
-                            candidates.any { it.hash !in matches })
-                        delay(if(state.syncing) 25_000L else 120_000L)
-                        // Reload persisted, unexpired results so long sessions renew expired matches.
-                        matches=withContext(Dispatchers.IO) { runCatching { store.load(region) }.getOrDefault(emptyMap()) }.toMutableMap()
+                        publish(candidates.any { it.hash !in matches })
+                        delay(if(state.syncing) 12_000L else 120_000L)
+                        matches=loadScope(region)
                     } catch(e: CancellationException){throw e}
                     catch(_: Exception) {
-                        state=TmdbCatalogueState(withContext(Dispatchers.Default) { verifiedMap(matches) },region,false,true)
+                        publish(false,true)
                         delay(60_000L)
                     }
                 }

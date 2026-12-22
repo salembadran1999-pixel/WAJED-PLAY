@@ -291,6 +291,7 @@ private fun ReferenceTile(
     val accent = when {
         live -> WajedInk.focus
         icon == Icons.Rounded.PostAdd -> Color(0xFFFFA9C7)
+        icon == Icons.Rounded.Apps -> WajedInk.amber
         icon == Icons.Rounded.Tv -> Color(0xFFA6D9FF)
         icon == null -> Color(0xFF9AEAD7)
         control -> WajedInk.text
@@ -316,6 +317,8 @@ private fun ReferenceTile(
                 if (live) {
                     Image(painterResource(R.drawable.wajed_premium_live_icon), null,
                         Modifier.size(fittedIcon), contentScale = ContentScale.Fit)
+                } else if (icon == Icons.Rounded.Apps) {
+                    WajedPlatformsGlyph(Modifier.size(fittedIcon))
                 } else {
                     Box(Modifier.size(fittedIcon).background(Brush.radialGradient(listOf(
                         accent.copy(alpha = if (focused) .27f else .16f), Color.Transparent

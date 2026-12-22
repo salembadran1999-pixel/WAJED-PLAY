@@ -7,11 +7,11 @@ internal data class WajedPlatform(val key: String, val label: String, val aliase
 internal object PlatformCatalogue {
     val platforms = listOf(
         WajedPlatform("netflix", "Netflix", listOf("netflix", "نتفليكس", "نت فليكس", "نتفلكس")),
-        WajedPlatform("shahid", "شاهد", listOf("shahid", "shahid vip", "شاهد", "شاهد vip")),
+        WajedPlatform("shahid", "شاهد", listOf("shahid", "shahid vip", "shahid vip plus", "شاهد", "شاهد vip")),
         WajedPlatform("osn", "OSN+", listOf("osn", "osnplus", "osn plus")),
         WajedPlatform("disney", "Disney+", listOf("disney+", "disney plus", "disneyplus", "ديزني بلس")),
-        WajedPlatform("prime", "Prime Video", listOf("prime video", "amazon prime", "primevideo", "امازون برايم", "برايم فيديو")),
-        WajedPlatform("apple", "Apple TV+", listOf("apple tv+", "apple tv plus", "appletv+", "apple tv", "ابل تي في")),
+        WajedPlatform("prime", "Prime Video", listOf("prime video", "amazon prime", "amazon prime video", "primevideo", "امازون برايم", "برايم فيديو")),
+        WajedPlatform("apple", "Apple TV+", listOf("apple tv+", "apple tv plus", "appletv+", "apple tv plus", "apple tv", "ابل تي في")),
         WajedPlatform("watchit", "WATCH IT", listOf("watch it", "watchit", "واتش ات", "واتش ايت")),
         WajedPlatform("starz", "STARZPLAY", listOf("starzplay", "starz play", "ستارز بلاي")),
         WajedPlatform("tod", "TOD", listOf("tod", "تود")),
@@ -102,6 +102,18 @@ internal object PlatformCatalogue {
             val key = providerKey(name)
             if (key.startsWith("tmdb:")) WajedPlatform(key, name, emptyList()) else null
         }.sortedBy { it.label }
+
+    fun availablePlatforms(grouped: Map<String,List<MediaItem>>, verified: Map<String,List<String>>): List<WajedPlatform> =
+        (platforms + verifiedPlatforms(verified)).filter { grouped[it.key]?.isNotEmpty() == true }
+
+    fun logoPathsByPlatform(logos: Map<String,String>): Map<String,String> = buildMap {
+        val knownLabels=platforms.associate { it.key to normalized(it.label) }
+        // Prefer a logo whose provider label is exactly the brand rather than a plan variant.
+        logos.entries.sortedBy { (name,_) -> normalized(name) == knownLabels[providerKey(name)] }.forEach { (name,path) ->
+            if(Regex("""/[A-Za-z0-9_-]{1,128}\.(?:png|jpg|jpeg|webp)""", RegexOption.IGNORE_CASE).matches(path))
+                put(providerKey(name),path)
+        }
+    }
 
     fun group(items: List<MediaItem>, verified: Map<String, List<String>> = emptyMap(), strict: Boolean = false): Map<String, List<MediaItem>> {
         val out = linkedMapOf<String, MutableList<MediaItem>>()

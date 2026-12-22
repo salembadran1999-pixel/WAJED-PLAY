@@ -45,6 +45,13 @@ class PlatformCatalogueTest {
         assertEquals("tmdb:apple tv channel",PlatformCatalogue.providerKey("Apple TV Channel"))
         assertEquals("netflix",PlatformCatalogue.providerKey("Netflix Standard with Ads"))
     }
+    @Test fun onlyNonemptyPlatformsAreDisplayed() {
+        val item=movie()
+        val verified=mapOf(PlatformCatalogue.itemKey(item) to listOf("Netflix","New Stream"))
+        val groups=PlatformCatalogue.group(listOf(item),verified,strict=true)
+        assertEquals(listOf("netflix","tmdb:new stream"),PlatformCatalogue.availablePlatforms(groups,verified).map { it.key })
+        assertEquals(mapOf("netflix" to "/brand.png"),PlatformCatalogue.logoPathsByPlatform(mapOf("Netflix" to "/brand.png","Netflix Standard with Ads" to "/variant.png","Other" to "https://unsafe.example/a.png")))
+    }
     @Test fun allKindsExceptVodExcluded() {
         assertEquals(emptyMap<String, List<MediaItem>>(), PlatformCatalogue.group(listOf(movie().copy(kind = MediaKind.LIVE))))
     }

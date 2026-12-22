@@ -52,6 +52,7 @@ class MainActivity : ComponentActivity() {
 
     }
 
+    private var lastRegistrationAttempt = 0L
     private val pendingNotice = mutableIntStateOf(0)
     private fun readNotice(intent: Intent?) {
         pendingNotice.intValue = intent?.getStringExtra("notification_id")?.toIntOrNull()?.takeIf { it > 0 } ?: 0
@@ -112,6 +113,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     runCatching { initializeGoldenNotifications() }
+                    lastRegistrationAttempt = android.os.SystemClock.elapsedRealtime()
                     withContext(Dispatchers.IO) {
                         runCatching { GoldenDeviceRegistrar.registerForActiveProfile(applicationContext) }
                     }
@@ -123,6 +125,13 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         uiSounds?.resume()
+        // Retry registration when a TV returns from standby; do not request the
+        // permission again on every resume.
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (viewModel.uiState.value.startupReady && (lastRegistrationAttempt == 0L || now - lastRegistrationAttempt >= 60_000L)) {
+            lastRegistrationAttempt = now
+            runCatching { GoldenDeviceRegistrar.registerForActiveProfile(applicationContext) }
+        }
     }
 
     override fun onDestroy() {

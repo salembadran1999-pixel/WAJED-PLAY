@@ -23,6 +23,7 @@ import androidx.compose.foundation.border
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -165,6 +166,10 @@ internal fun PlayerScreen(
     val tv = WajedRemoteMode()
     val transportFocus = remember { FocusRequester() }
     val retryFocus = remember { FocusRequester() }
+    val resizeFocus = remember { FocusRequester() }
+    val timelineFocus = remember { FocusRequester() }
+    val topControlsFocus = remember { FocusRequester() }
+    val unlockFocus = remember { FocusRequester() }
     var nativePlayerView by remember { mutableStateOf<PlayerView?>(null) }
     var remoteActivity by remember { mutableStateOf(0L) }
     val preferences = remember(context) { PlayerPreferences.read(context) }
@@ -750,9 +755,10 @@ internal fun PlayerScreen(
     }
 
     LaunchedEffect(tv, controlsVisible, controlsLocked, showResumePrompt, showNextEpisodePrompt, playbackError, quickMenuOpen) {
-        if (tv && !quickMenuOpen && !controlsLocked && !showResumePrompt && !showNextEpisodePrompt) {
+        if (tv && !quickMenuOpen && !showResumePrompt && !showNextEpisodePrompt) {
             delay(60L) // Allow the native video view to regain focus after closing the rail.
             when {
+                controlsLocked -> runCatching { unlockFocus.requestFocus() }
                 playbackError -> runCatching { retryFocus.requestFocus() }
                 controlsVisible -> runCatching { transportFocus.requestFocus() }
                 else -> nativePlayerView?.requestFocus()
@@ -761,7 +767,7 @@ internal fun PlayerScreen(
     }
     LaunchedEffect(controlsVisible, isPlaying, controlsLocked, scrubPosition != null, resizeMenuExpanded, remoteActivity) {
         if (controlsVisible && isPlaying && !controlsLocked && scrubPosition == null && !resizeMenuExpanded) {
-            delay(if (tv) 8_000L else 5_500L)
+            delay(if (tv) 15_000L else 5_500L)
             controlsVisible = false
         }
     }
@@ -799,9 +805,11 @@ internal fun PlayerScreen(
                 update = { playerView ->
                     playerView.player = playback.player
                     playerView.setResizeMode(if (quickMenuOpen) AspectRatioFrameLayout.RESIZE_MODE_FIT else selectedResizeMode)
-                    if (quickMenuOpen && playerView.hasFocus()) playerView.clearFocus()
-                    playerView.isFocusableInTouchMode = !quickMenuOpen
-                    playerView.isFocusable = !quickMenuOpen
+                    val videoCanFocus = !quickMenuOpen && (!tv || (!controlsVisible && !controlsLocked && !playbackError && !showResumePrompt && !showNextEpisodePrompt))
+                    if (!videoCanFocus && playerView.hasFocus()) playerView.clearFocus()
+                    playerView.isFocusableInTouchMode = videoCanFocus
+                    playerView.isFocusable = videoCanFocus
+                    playerView.descendantFocusability = if (videoCanFocus) android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS else android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
                     playerView.setOnKeyListener { _, keyCode, event ->
                         if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
                         if (quickMenuOpen) return@setOnKeyListener handleQuickKey(event)
@@ -920,7 +928,7 @@ internal fun PlayerScreen(
                     resolution = videoSize.takeIf { it.width > 0 && it.height > 0 }?.let { "${it.width}×${it.height}" },
                     volume = if (muted) 0f else volumePercent / 100f, brightness = brightness,
                     volumeEnabled = !audioManager.isVolumeFixed, brightnessEnabled = !tv && activity != null,
-                    transportFocus = transportFocus,
+                    transportFocus = transportFocus, resizeFocus = resizeFocus,
                     onKey = { event -> if (tv) remoteActivity++; handleQuickKey(event) },
                     onInteraction = { remoteActivity++ },
                     onBrowse = ::showQuickMenu, onFavorite = onFavorite,
@@ -948,7 +956,7 @@ internal fun PlayerScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        IconButton(onClick = { if (isLive) showQuickMenu() else onBack() }) {
+                        IconButton(modifier = Modifier.focusRequester(topControlsFocus).focusProperties { down = transportFocus }, onClick = { if (isLive) showQuickMenu() else onBack() }) {
                             Icon(Icons.Rounded.ArrowBack, contentDescription = stringResource(R.string.back), tint = Color.White)
                         }
                         Column(Modifier.weight(1f)) {
@@ -986,14 +994,14 @@ internal fun PlayerScreen(
                         IconButton(
                             onClick = { if (isLive) onZap(-1) else seekBy(-10_000L) },
                             enabled = isLive || player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM),
-                            modifier = Modifier.size(58.dp).transportSurface()
+                            modifier = Modifier.size(58.dp).focusProperties { up = topControlsFocus; down = if (durationMs > 0L && player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) timelineFocus else resizeFocus }.transportSurface()
                         ) {
                             Icon(if (isLive) Icons.Rounded.SkipPrevious else Icons.Rounded.FastRewind, contentDescription = if (isLive) "القناة السابقة" else stringResource(R.string.rewind_10), tint = Color.White, modifier = Modifier.size(30.dp))
                         }
                         Spacer(Modifier.width(34.dp))
                         IconButton(
                             onClick = { togglePlayback() },
-                            modifier = Modifier.size(76.dp).focusRequester(transportFocus).transportSurface(primary = true)
+                            modifier = Modifier.size(76.dp).focusRequester(transportFocus).focusProperties { up = topControlsFocus; down = if (durationMs > 0L && player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) timelineFocus else resizeFocus }.transportSurface(primary = true)
                         ) {
                             Icon(
                                 if (wantsPlayback) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
@@ -1006,7 +1014,7 @@ internal fun PlayerScreen(
                         IconButton(
                             onClick = { if (isLive) onZap(1) else seekBy(10_000L) },
                             enabled = isLive || player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM),
-                            modifier = Modifier.size(58.dp).transportSurface()
+                            modifier = Modifier.size(58.dp).focusProperties { up = topControlsFocus; down = if (durationMs > 0L && player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) timelineFocus else resizeFocus }.transportSurface()
                         ) {
                             Icon(if (isLive) Icons.Rounded.SkipNext else Icons.Rounded.FastForward, contentDescription = if (isLive) "القناة التالية" else stringResource(R.string.forward_10), tint = Color.White, modifier = Modifier.size(30.dp))
                         }
@@ -1040,7 +1048,7 @@ internal fun PlayerScreen(
                                     scrubPosition = null
                                 },
                                 modifier = Modifier.weight(1f).padding(horizontal = 10.dp)
-                                    .onFocusChanged { timelineFocused = it.isFocused },
+                                    .focusRequester(timelineFocus).focusProperties { up = transportFocus; down = resizeFocus }.onFocusChanged { timelineFocused = it.isFocused },
                                 enabled = durationMs > 0L && player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM),
                                 colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = WajedInk.amber),
                                 thumb = {
@@ -1067,7 +1075,7 @@ internal fun PlayerScreen(
                             }) {
                                 Icon(if (controlsLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen, contentDescription = stringResource(R.string.lock_controls), tint = PlayerGold)
                             }
-                            IconButton(onClick = ::cycleResize) {
+                            IconButton(onClick = ::cycleResize, modifier = Modifier.focusRequester(resizeFocus).focusProperties { up = if (durationMs > 0L && player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) timelineFocus else transportFocus }.transportSurface()) {
                                 Icon(Icons.Rounded.AspectRatio,
                                     contentDescription = "حجم الشاشة: ${PlaybackBufferPolicy.resizeLabel(resizeMode)}", tint = PlayerGold)
                             }
@@ -1090,7 +1098,7 @@ internal fun PlayerScreen(
             } else if (controlsLocked) {
                 IconButton(
                     onClick = { controlsLocked = false; controlsVisible = true },
-                    modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).background(PlayerPanel, CircleShape)
+                    modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).focusRequester(unlockFocus).transportSurface()
                 ) {
                     Icon(Icons.Rounded.Lock, contentDescription = stringResource(R.string.controls_locked), tint = PlayerGold)
                 }

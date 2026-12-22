@@ -373,7 +373,7 @@ internal fun PremiumHomeConfirmation(action: HomeConfirmationAction, onDismiss: 
     val message = when (action) {
         HomeConfirmationAction.EXIT -> "هل تريد الخروج من التطبيق؟ ستظل حساباتك وبيانات اشتراكك محفوظة."
         HomeConfirmationAction.LOGOUT -> "هل تريد تسجيل الخروج من اشتراكك الحالي؟"
-        HomeConfirmationAction.RESTART -> "سيتم إعادة تحميل اشتراكك الحالي والتحقق من بياناته."
+        HomeConfirmationAction.RESTART -> "سيتم تحديث القنوات والأفلام والمسلسلات من مصدر اشتراكك الحالي دون تسجيل الخروج."
     }
     val cancelFocus = remember { FocusRequester() }
     val tv = WajedRemoteMode()

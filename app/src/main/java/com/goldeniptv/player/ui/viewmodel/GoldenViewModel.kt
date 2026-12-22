@@ -1188,7 +1188,9 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
         val snapshot = uiState.value
         if (!snapshot.connected || snapshot.isLoading) return
         val credentials = activeXtreamCredentials
-        val playlist = if (credentials == null) snapshot.items.firstOrNull()?.sourceKey.orEmpty() else ""
+        val playlist = if (credentials == null) (snapshot.items.firstOrNull()?.sourceKey
+            ?: snapshot.savedSources.firstOrNull { it.id == snapshot.activeSourceId }?.playlistUrl).orEmpty() else ""
+        val generation = deliveryGeneration
         if (credentials == null && !playlist.startsWith("http://") && !playlist.startsWith("https://")) {
             uiState.value = snapshot.copy(catalogueRefreshStatus = "لا يوجد مصدر متاح للتحديث")
             return
@@ -1198,15 +1200,21 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
             fun sameSession(): Boolean {
                 val current = uiState.value
                 return current.connected && current.activeProfileId == snapshot.activeProfileId &&
-                    activeXtreamCredentials == credentials && current.items === snapshot.items
+                    activeXtreamCredentials == credentials && generation == deliveryGeneration
             }
             try {
-                val items = if (credentials != null) repository.connectXtream(credentials) else repository.connectM3u(playlist)
+                var missing = emptyList<MediaKind>()
+                val items = if (credentials != null) {
+                    repository.testXtream(credentials)
+                    val downloaded = repository.loadXtreamLibraryAfterPanelAuthentication(credentials) { missing = it }
+                    withContext(Dispatchers.Default) { downloaded + snapshot.items.filter { it.kind in missing } }
+                } else repository.connectM3u(playlist)
                 if (sameSession()) {
                     uiState.value = if (items.isEmpty() && snapshot.items.isNotEmpty())
                         uiState.value.copy(isLoading = false, catalogueRefreshStatus = "المصدر أعاد قائمة فارغة؛ تم الاحتفاظ بالقوائم الحالية")
                     else uiState.value.copy(
-                        items = items, isLoading = false, catalogueRefreshStatus = "تم تحديث القوائم: ${items.size} عنصر"
+                        items = items, isLoading = false, catalogueRefreshStatus = if (missing.isEmpty())
+                            "تم تحديث القوائم: ${items.size} عنصر" else "تم تحديث الأقسام المتاحة والاحتفاظ بالأقسام التي تعذر تحميلها"
                     )
                 }
             } catch (cancelled: CancellationException) {
@@ -1226,21 +1234,9 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    /** Revalidate the selected subscription using the existing GOLDEN path. */
+    /** Reload the active provider without logging out or deleting the current catalogue. */
     fun restartSession() {
-        if (directSession) {
-            refreshSettingsCatalogue()
-            return
-        }
-        val snapshot = uiState.value
-        if (snapshot.isLoading) return
-        val profile = snapshot.profiles.firstOrNull { it.id == snapshot.activeProfileId }
-        disconnect()
-        if (profile != null && profile.username.isNotBlank() &&
-            profile.password.isNotBlank() && profile.activationCode.isNotBlank()
-        ) {
-            connectGolden(profile.username, profile.password, profile.activationCode)
-        }
+        refreshSettingsCatalogue()
     }
 
     fun disconnect() {

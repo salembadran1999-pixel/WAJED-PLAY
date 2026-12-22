@@ -18,6 +18,14 @@ import android.app.Activity
 import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.goldeniptv.player.notifications.PanelNotice
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.systemBars
@@ -117,6 +125,46 @@ fun GoldenApp(viewModel: GoldenViewModel, pendingNoticeId: Int = 0, onNoticeCons
     val tv = context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK) ||
         (configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION
     val playing = state.selectedItem != null
+    // TV firmware may not render Android system notification banners. Keep the
+    // authenticated inbox available even while the player or settings is open.
+    val outsideHome = playing || state.selectedSeries != null ||
+        state.activeTab in setOf("EPG", "HISTORY", "PROFILES", "SETTINGS")
+    var tvNotice by remember(state.activeProfileId) { mutableStateOf<PanelNotice?>(null) }
+    val noticeLifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(tv, state.connected, outsideHome, state.activeProfileId, noticeLifecycle) {
+        tvNotice = null
+        if (!tv || !state.connected || !outsideHome) return@LaunchedEffect
+        val seen = context.getSharedPreferences("wajed_panel_seen_" + state.activeProfileId, android.content.Context.MODE_PRIVATE)
+        noticeLifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                try {
+                    val notice = PanelMessages.notices(context).firstOrNull {
+                        (it.popup || it.requestFulfilled) && !seen.getBoolean("notice_" + it.id, false) &&
+                            !seen.getBoolean("tv_preview_" + it.id, false)
+                    }
+                    if (notice != null) {
+                        seen.edit().putBoolean("tv_preview_" + notice.id, true).apply()
+                        tvNotice = notice
+                        delay(6_000L)
+                        tvNotice = null
+                    }
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { /* Network failure: retry without interrupting playback. */ }
+                delay(15_000L)
+            }
+        }
+    }
+    var refreshBanner by remember(state.activeProfileId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(state.catalogueRefreshStatus, state.activeTab, state.connected) {
+        refreshBanner = null
+        if (state.connected && state.activeTab == "HOME") {
+            refreshBanner = state.catalogueRefreshStatus
+            if (refreshBanner != null && !state.isLoading) {
+                delay(5_000L)
+                refreshBanner = null
+            }
+        }
+    }
     val entry = entryLoading(state.startupReady, state.connected, state.isLoading)
     val startupLoading = entry != EntryLoading.NONE
     val catalogueState = key(state.activeProfileId, state.connected) { rememberSaveableStateHolder() }
@@ -494,7 +542,37 @@ fun GoldenApp(viewModel: GoldenViewModel, pendingNoticeId: Int = 0, onNoticeCons
     }
 
     }
-
+        refreshBanner?.takeIf { !playing && state.activeTab == "HOME" }?.let { message ->
+            Surface(
+                modifier = Modifier.align(Alignment.BottomCenter).padding(18.dp).widthIn(max = 440.dp),
+                color = Color(0xF0261636), shape = RoundedCornerShape(14.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, WajedInk.amber)
+            ) {
+                androidx.compose.foundation.layout.Row(
+                    Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (state.isLoading) {
+                        androidx.compose.material3.CircularProgressIndicator(
+                            modifier = Modifier.padding(end = 10.dp), color = WajedInk.amber, strokeWidth = 2.dp
+                        )
+                    }
+                    Text(message, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                }
+            }
+        }
+        tvNotice?.let { notice ->
+            Surface(
+                modifier = Modifier.align(Alignment.TopEnd).padding(20.dp).widthIn(max = 360.dp),
+                color = Color(0xF0261636), shape = RoundedCornerShape(14.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, WajedInk.amber)
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("WAJED PLAY · إشعار جديد", color = WajedInk.amber, fontSize = 12.sp)
+                    Text(notice.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 2)
+                    Text(notice.body, color = Color.White.copy(alpha = .85f), fontSize = 13.sp, maxLines = 3)
+                }
+            }
+        }
     }
     } // Live player handoff provider
 

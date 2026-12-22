@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -38,7 +39,7 @@ internal fun LiveStudioControls(
     item: MediaItem, programs: List<EpgProgram>, now: Long,
     playing: Boolean, favorite: Boolean, resolution: String?, bufferedMs: Long = 0L,
     volume: Float, brightness: Float, volumeEnabled: Boolean, brightnessEnabled: Boolean,
-    transportFocus: FocusRequester, onKey: (KeyEvent) -> Boolean, onInteraction: () -> Unit,
+    transportFocus: FocusRequester, resizeFocus: FocusRequester, onKey: (KeyEvent) -> Boolean, onInteraction: () -> Unit,
     onBrowse: () -> Unit, onFavorite: () -> Unit, onLock: () -> Unit,
     onAudio: () -> Unit, onSubtitles: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit,
     onToggle: () -> Unit, onVolume: (Float) -> Unit, onBrightness: (Float) -> Unit,
@@ -67,7 +68,7 @@ internal fun LiveStudioControls(
                 StudioButton(Icons.Rounded.GraphicEq, "مسار الصوت", onAudio, buttonSize)
                 StudioButton(Icons.Rounded.Subtitles, "الترجمة", onSubtitles, buttonSize)
                 StudioButton(Icons.Rounded.AspectRatio, "حجم الشاشة: ${PlaybackBufferPolicy.resizeLabel(resizeMode)}",
-                    onResize, buttonSize)
+                    onResize, buttonSize, Modifier.focusRequester(resizeFocus).focusProperties { down = transportFocus })
                 Box {
                     StudioButton(Icons.Rounded.MoreVert, "المزيد", { onMoreOpen(true) }, buttonSize)
                     DropdownMenu(expanded = moreOpen, onDismissRequest = { onMoreOpen(false) }) {
@@ -84,11 +85,11 @@ internal fun LiveStudioControls(
 
             Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(if (wide) 22.dp else 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                StudioButton(Icons.Rounded.SkipPrevious, "القناة السابقة", onPrevious, if (short || !wide) 45.dp else 58.dp)
+                StudioButton(Icons.Rounded.SkipPrevious, "القناة السابقة", onPrevious, if (short || !wide) 45.dp else 58.dp, Modifier.focusProperties { up = resizeFocus })
                 StudioButton(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "تشغيل أو إيقاف",
                     { onInteraction(); onToggle() }, if (short || !wide) 56.dp else 72.dp,
-                    Modifier.focusRequester(transportFocus), primary = true)
-                StudioButton(Icons.Rounded.SkipNext, "القناة التالية", onNext, if (short || !wide) 45.dp else 58.dp)
+                    Modifier.focusRequester(transportFocus).focusProperties { up = resizeFocus }, primary = true)
+                StudioButton(Icons.Rounded.SkipNext, "القناة التالية", onNext, if (short || !wide) 45.dp else 58.dp, Modifier.focusProperties { up = resizeFocus })
             }
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF0100818))))

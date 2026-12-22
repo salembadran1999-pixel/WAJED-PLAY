@@ -210,19 +210,19 @@ internal fun HomeScreen(
             try {
                 notices = PanelMessages.notices(panelContext)
                 noticeError = false
-                val next = notices.firstOrNull { it.popup && !seen.getBoolean("notice_" + it.id,false) }
+                val next = notices.firstOrNull { (it.popup || it.requestFulfilled) && !seen.getBoolean("notice_" + it.id,false) }
                 if (popup == null && next != null) {
                     popup = next
                     seen.edit().putBoolean("notice_" + next.id,true).apply()
                 }
             } catch (e: CancellationException) { throw e } catch (_: Exception) { notices = emptyList(); noticeError = true }
-            if (ticks++ % 5 == 0 && pendingUpdate == null) {
+            if (ticks++ % 15 == 0 && pendingUpdate == null) {
                 try {
                     val update = PanelMessages.update(panelContext)
                     if (update != null && !seen.getBoolean("update_" + update.code,false)) pendingUpdate = update
                 } catch (e: CancellationException) { throw e } catch (_: Exception) { }
             }
-            delay(60_000L)
+            delay(20_000L)
         }
     }
     var currentTimeMs by remember { mutableStateOf(System.currentTimeMillis()) }
@@ -304,7 +304,10 @@ internal fun HomeScreen(
                 onSelect = onSelect,
                 onLogout = onLogout,
                 onRestart = onRestart,
-                onNotifications = { showNotifications = true },
+                onNotifications = { showNotifications = true; panelScope.launch {
+                    try { notices = PanelMessages.notices(panelContext); noticeError = false }
+                    catch (e: CancellationException) { throw e } catch (_: Exception) { noticeError = true }
+                } },
                 interfaceSettings = panelInterface,
                 onParental = if (parentalEnabled) ({
                     if (parentalUnlocked) onLockParental() else showPinDialog = true

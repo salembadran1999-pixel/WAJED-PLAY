@@ -31,6 +31,20 @@ class PlatformCatalogueTest {
         assertEquals("Sample (2024)", PlatformCatalogue.cleanTitle("[Netflix] Sample (2024)"))
         assertEquals("[Unknown] Sample", PlatformCatalogue.cleanTitle("[Unknown] Sample"))
     }
+    @Test fun strictModeDoesNotGuessFromWrongCategory() {
+        val item = movie(category = "Netflix")
+        assertEquals(listOf(item),PlatformCatalogue.group(listOf(item),strict=true)["unknown"])
+        assertEquals(null,PlatformCatalogue.group(listOf(item),strict=true)["netflix"])
+        assertEquals(listOf(item),PlatformCatalogue.group(listOf(item),mapOf(PlatformCatalogue.itemKey(item) to emptyList()))["unknown"])
+    }
+    @Test fun identityPreservesYearAndProviderIds() {
+        val item=movie("[Netflix] Sample (2024) [4K]").copy(details=MediaDetails(tmdbId=123,imdbId="tt1234567",originalTitle="Sample"))
+        assertEquals(PlatformCatalogue.TmdbIdentity("Sample",2024,"movie",123,"tt1234567","Sample"),PlatformCatalogue.identity(item))
+    }
+    @Test fun verifiedProviderNamesDoNotTreatChannelsAsSubscription() {
+        assertEquals("tmdb:apple tv channel",PlatformCatalogue.providerKey("Apple TV Channel"))
+        assertEquals("netflix",PlatformCatalogue.providerKey("Netflix Standard with Ads"))
+    }
     @Test fun allKindsExceptVodExcluded() {
         assertEquals(emptyMap<String, List<MediaItem>>(), PlatformCatalogue.group(listOf(movie().copy(kind = MediaKind.LIVE))))
     }

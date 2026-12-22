@@ -98,22 +98,22 @@ internal object PanelMessages {
     }
 
     data class TmdbResult(val index: Int, val status: String, val providers: List<String>)
+    data class TmdbBatch(val region: String, val algorithm: Int, val items: List<TmdbResult>)
 
-    suspend fun tmdbMatch(context: Context, items: List<MediaItem>): List<TmdbResult> {
+    suspend fun tmdbMatch(context: Context, items: List<PlatformCatalogue.TmdbIdentity>): TmdbBatch {
         check(items.size <= 20 && hasManagedSession(context))
         val data = JSONArray()
         for (item in items) {
-            val cleaned = PlatformCatalogue.cleanTitle(item.title)
-            val suffix = Regex("""\s*[(\[]((?:18|19|20)\d{2})[)\]]\s*$""").find(cleaned)
-            val year = (item.details.year.take(4).toIntOrNull() ?: suffix?.groupValues?.get(1)?.toIntOrNull() ?: 0).takeIf { it in 1880..2100 } ?: 0
-            val title = if (suffix == null) cleaned else cleaned.substring(0, suffix.range.first).trim()
-            data.put(JSONObject().put("title", title.takeIf { it.toByteArray(Charsets.UTF_8).size <= 480 }.orEmpty()).put("year", year)
-                .put("kind", if (item.kind == MediaKind.MOVIE) "movie" else "tv"))
+            data.put(JSONObject().put("title", item.title).put("year", item.year).put("kind",item.kind)
+                .put("tmdb_id",item.tmdbId).put("imdb_id",item.imdbId).put("original_title",item.originalTitle))
         }
         val response = post(context, "tmdb-match.php", JSONObject().put("items", data))
         if (!response.optBoolean("ok")) throw IOException("TMDB unavailable")
         val results = response.optJSONArray("items") ?: throw IOException("Invalid TMDB response")
-        return (0 until results.length()).mapNotNull { i ->
+        val region = response.optString("region")
+        val algorithm = response.optInt("algorithm", 0)
+        if (!Regex("[A-Z]{2}").matches(region) || algorithm != 2) throw IOException("TMDB panel update required")
+        return TmdbBatch(region, algorithm, (0 until results.length()).mapNotNull { i ->
             val r = results.optJSONObject(i) ?: return@mapNotNull null
             val index = r.optInt("index", -1)
             if (index !in items.indices) return@mapNotNull null
@@ -121,7 +121,7 @@ internal object PanelMessages {
             TmdbResult(index, r.optString("status"), (0 until providers.length()).mapNotNull { j ->
                 providers.optString(j).takeIf { it.isNotBlank() }
             })
-        }
+        })
     }
 
     data class ContentRequest(val id: Int, val title: String, val type: String, val status: String,

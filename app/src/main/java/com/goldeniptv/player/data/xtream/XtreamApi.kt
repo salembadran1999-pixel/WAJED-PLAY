@@ -274,7 +274,10 @@ class XtreamApi(
             plot = value("plot", "description").take(4000), cast = value("cast", "actors").take(500),
             genre = value("genre").take(150), year = value("year", "release_date", "releasedate").take(10),
             rating = value("rating", "rating_5based").take(15), duration = value("duration", "episode_run_time").take(30),
-            poster = value("movie_image", "cover", "stream_icon").take(2000)
+            poster = value("movie_image", "cover", "stream_icon").take(2000),
+            tmdbId = value("tmdb_id", "tmdb", "tmdbId").toIntOrNull()?.takeIf { it > 0 },
+            imdbId = value("imdb_id", "imdb", "imdbId").takeIf { Regex("tt[0-9]{5,12}").matches(it) }.orEmpty(),
+            originalTitle = value("original_title", "original_name").take(120)
         )
     }
 
@@ -341,3 +344,4 @@ class XtreamApi(
 
     private fun String.toHttpUrlOrNullCompat(): HttpUrl? = this.toHttpUrlOrNull()
 }
+

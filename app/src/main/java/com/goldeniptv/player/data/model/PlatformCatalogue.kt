@@ -63,22 +63,38 @@ internal object PlatformCatalogue {
     fun cleanTitle(title: String): String {
         fun knownMarker(value: String) = platforms.any { platform ->
             platform.aliases.any { normalized(it) == normalized(value) }
-        }
+        } || normalized(value) in setOf("4k", "uhd", "fhd", "hd", "sd", "1080p", "720p", "2160p", "hevc")
         var result = title.trim()
-        val leading = Regex("""^\[([^]]+)]\s*""").find(result)
-        if (leading != null && knownMarker(leading.groupValues[1])) result = result.substring(leading.range.last + 1).trim()
-        val trailing = Regex("""\s*\[([^]]+)]$""").find(result)
-        if (trailing != null && knownMarker(trailing.groupValues[1])) result = result.substring(0, trailing.range.first).trim()
-        if ('|' in result && knownMarker(result.substringBefore('|'))) result = result.substringAfter('|').trim()
+        repeat(5) {
+            val leading = Regex("""^\[([^]]+)]\s*""").find(result)
+            if (leading != null && knownMarker(leading.groupValues[1])) result = result.substring(leading.range.last + 1).trim()
+            val trailing = Regex("""\s*\[([^]]+)]$""").find(result)
+            if (trailing != null && knownMarker(trailing.groupValues[1])) result = result.substring(0, trailing.range.first).trim()
+            if ('|' in result && knownMarker(result.substringBefore('|'))) result = result.substringAfter('|').trim()
+            if ('|' in result && knownMarker(result.substringAfterLast('|'))) result = result.substringBeforeLast('|').trim()
+        }
         return result
+    }
+
+    data class TmdbIdentity(val title: String, val year: Int, val kind: String, val tmdbId: Int, val imdbId: String, val originalTitle: String)
+    fun identity(item: MediaItem): TmdbIdentity {
+        val cleaned = cleanTitle(item.title)
+        val suffix = Regex("""\s*[(\[]((?:18|19|20)\d{2})[)\]]\s*$""").find(cleaned)
+        val year = (item.details.year.take(4).toIntOrNull() ?: suffix?.groupValues?.get(1)?.toIntOrNull() ?: 0).takeIf { it in 1880..2100 } ?: 0
+        val title = if (suffix == null) cleaned else cleaned.substring(0,suffix.range.first).trim()
+        return TmdbIdentity(title.takeIf { it.toByteArray(Charsets.UTF_8).size <= 480 }.orEmpty(),year,
+            if (item.kind == MediaKind.MOVIE) "movie" else "tv",item.details.tmdbId ?: 0,item.details.imdbId,
+            item.details.originalTitle.takeIf { it.toByteArray(Charsets.UTF_8).size <= 480 }.orEmpty())
     }
 
     fun itemKey(item: MediaItem) = "${item.sourceKey}:${item.kind}:${item.id}"
 
     fun providerKey(name: String): String {
         val n = normalized(name)
-        return patterns.entries.firstOrNull { (_, rules) -> rules.any { it.containsMatchIn(n) } }?.key
-            ?: "tmdb:" + n
+        val exact = platforms.firstOrNull { p -> p.aliases.any { normalized(it) == n } }
+        if (exact != null) return exact.key
+        val plan = n.replace(Regex("""\s+(standard with ads|with ads|basic with ads|premium|ads|ad supported)$"""), "")
+        return platforms.firstOrNull { p -> p.aliases.any { normalized(it) == plan } }?.key ?: "tmdb:" + n
     }
 
     fun verifiedPlatforms(verified: Map<String, List<String>>): List<WajedPlatform> =
@@ -87,11 +103,13 @@ internal object PlatformCatalogue {
             if (key.startsWith("tmdb:")) WajedPlatform(key, name, emptyList()) else null
         }.sortedBy { it.label }
 
-    fun group(items: List<MediaItem>, verified: Map<String, List<String>> = emptyMap()): Map<String, List<MediaItem>> {
+    fun group(items: List<MediaItem>, verified: Map<String, List<String>> = emptyMap(), strict: Boolean = false): Map<String, List<MediaItem>> {
         val out = linkedMapOf<String, MutableList<MediaItem>>()
         for (item in items) {
             if (item.kind != MediaKind.MOVIE && item.kind != MediaKind.SERIES) continue
-            val keys = verified[itemKey(item)].orEmpty().filter { it.isNotBlank() }.map(::providerKey).toSet().ifEmpty { keys(item) }.ifEmpty { setOf("unknown") }
+            val confirmed = verified[itemKey(item)]
+            val keys = if (confirmed != null) confirmed.filter { it.isNotBlank() }.map(::providerKey).toSet().ifEmpty { setOf("unknown") }
+                else if (strict) setOf("unknown") else keys(item).ifEmpty { setOf("unknown") }
             keys.forEach { out.getOrPut(it) { mutableListOf() }.add(item) }
         }
         return out

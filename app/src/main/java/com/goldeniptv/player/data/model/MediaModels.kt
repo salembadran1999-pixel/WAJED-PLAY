@@ -36,12 +36,14 @@ data class MediaItem(
 data class MediaDetails(
     val plot: String = "", val cast: String = "", val genre: String = "",
     val year: String = "", val rating: String = "", val duration: String = "",
-    val poster: String = ""
+    val poster: String = "", val tmdbId: Int? = null, val imdbId: String = "",
+    val originalTitle: String = ""
 ) {
     fun withFallback(other: MediaDetails) = MediaDetails(
         plot.ifBlank { other.plot }, cast.ifBlank { other.cast }, genre.ifBlank { other.genre },
         year.ifBlank { other.year }, rating.ifBlank { other.rating }, duration.ifBlank { other.duration },
-        poster.ifBlank { other.poster }
+        poster.ifBlank { other.poster }, tmdbId ?: other.tmdbId,
+        imdbId.ifBlank { other.imdbId }, originalTitle.ifBlank { other.originalTitle }
     )
 }
 
@@ -110,3 +112,4 @@ data class WatchHistoryEntry(
 internal fun List<MediaItem>.inPlaybackOrder(): List<MediaItem> =
     sortedWith(compareBy<MediaItem> { it.seasonNumber ?: Int.MAX_VALUE }
         .thenBy { it.episodeNumber ?: Int.MAX_VALUE })
+

@@ -293,6 +293,10 @@ fun GoldenApp(viewModel: GoldenViewModel, pendingNoticeId: Int = 0, onNoticeCons
         }
     }
     val prepared = catalogueSlot.value
+    val tmdb = rememberTmdbCatalogue(prepared?.visible.orEmpty(),
+        state.connected && !state.isLoading && state.selectedItem == null && state.selectedSeries == null &&
+            movieDetails == null && (state.activeTab == "HOME" || state.activeTab == "PLATFORMS"),
+        state.activeProfileId)
     val liveHandoff = remember(state.activeProfileId, state.connected) { LivePlayerHandoff() }
     val liveSound = remember(state.activeProfileId, state.connected) { PlayerSoundState() }
     DisposableEffect(liveHandoff) { onDispose { liveHandoff.clear() } }
@@ -454,7 +458,7 @@ fun GoldenApp(viewModel: GoldenViewModel, pendingNoticeId: Int = 0, onNoticeCons
         state.connected && state.activeTab == "PLATFORMS" -> {
             if (prepared == null) WajedStartupScreen(message = null)
             else catalogueState.SaveableStateProvider("PLATFORMS") {
-                PlatformsScreen(prepared.visible, onOpen = { item ->
+                PlatformsScreen(prepared.visible, tmdb, onOpen = { item ->
                     if (item.kind == MediaKind.SERIES && item.streamUrl.isBlank()) viewModel.openSeries(item)
                     else if (item.kind == MediaKind.MOVIE) movieDetails = item
                     else viewModel.play(item)
@@ -621,3 +625,4 @@ fun GoldenApp(viewModel: GoldenViewModel, pendingNoticeId: Int = 0, onNoticeCons
         )
     }
 }
+

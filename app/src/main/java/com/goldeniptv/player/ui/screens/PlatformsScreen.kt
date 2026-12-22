@@ -76,8 +76,8 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
     val localIndex by produceState<PlatformCatalogue.CategoryIndex?>(null,library) {
         value=withContext(Dispatchers.Default){PlatformCatalogue.categoryIndex(library)}
     }
-    val grouped by produceState<Map<String,List<MediaItem>>?>(null,localIndex,verified) {
-        value=localIndex?.let { index -> withContext(Dispatchers.Default){PlatformCatalogue.categoryFirst(index,verified)} }
+    val grouped by produceState<Map<String,List<MediaItem>>?>(null,localIndex,verified,tmdb.manualKeys) {
+        value=localIndex?.let { index -> withContext(Dispatchers.Default){PlatformCatalogue.categoryFirst(index,verified,tmdb.manualKeys)} }
     }
     val available by produceState<List<WajedPlatform>>(emptyList(), grouped, verified) {
         value = withContext(Dispatchers.Default) { PlatformCatalogue.featuredPlatforms(grouped.orEmpty()) }

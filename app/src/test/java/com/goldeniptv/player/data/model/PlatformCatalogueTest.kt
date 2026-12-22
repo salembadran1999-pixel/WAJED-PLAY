@@ -87,5 +87,15 @@ class PlatformCatalogueTest {
         assertEquals(listOf(updated,fresh),list.recent)
         assertEquals(listOf(old,future),list.remaining)
     }
+    @Test fun manualPlatformOverridesWrongCategoryAndCanHideAnItem() {
+        val item=movie(category="NETFLIX")
+        val key=PlatformCatalogue.itemKey(item)
+        val index=PlatformCatalogue.categoryIndex(listOf(item))
+        val moved=PlatformCatalogue.categoryFirst(index,mapOf(key to listOf("Shahid")),setOf(key))
+        assertEquals(emptyList<MediaItem>(),moved["netflix"])
+        assertEquals(listOf(item),moved["shahid"])
+        val hidden=PlatformCatalogue.categoryFirst(index,mapOf(key to emptyList()),setOf(key))
+        assertEquals(emptyList<MediaItem>(),hidden["netflix"])
+    }
 }
 

@@ -153,9 +153,9 @@ internal object PlatformCatalogue {
     }
 
     /** Verified external data supplements direct category assignments; never drops a direct assignment. */
-    fun categoryFirst(index: CategoryIndex,verified: Map<String,List<String>>): Map<String,List<MediaItem>> {
+    fun categoryFirst(index: CategoryIndex,verified: Map<String,List<String>>, manualKeys: Set<String> = emptySet()): Map<String,List<MediaItem>> {
         val out=linkedMapOf<String,LinkedHashMap<String,MediaItem>>()
-        index.groups.forEach { (key,items) -> out[key]=LinkedHashMap<String,MediaItem>().apply { items.forEach { put(itemKey(it),it) } } }
+        index.groups.forEach { (key,items) -> out[key]=LinkedHashMap<String,MediaItem>().apply { items.filterNot { itemKey(it) in manualKeys }.forEach { put(itemKey(it),it) } } }
         index.items.forEach { item ->
             verified[itemKey(item)].orEmpty().filter { it.isNotBlank() }.map(::providerKey).distinct().forEach { key ->
                 out.getOrPut(key){linkedMapOf()}.getOrPut(itemKey(item)){item}

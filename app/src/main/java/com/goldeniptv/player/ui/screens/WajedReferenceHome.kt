@@ -15,8 +15,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,6 +34,9 @@ import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Tv
@@ -49,10 +55,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -61,8 +69,12 @@ import coil.compose.AsyncImage
 import com.goldeniptv.player.BuildConfig
 import com.goldeniptv.player.R
 import com.goldeniptv.player.data.model.MediaItem
+import com.goldeniptv.player.data.model.MediaKind
+import com.goldeniptv.player.data.model.CatalogueSearch
 import com.goldeniptv.player.ui.viewmodel.GoldenUiState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private val HomeAccent = WajedInk.violet
 private val HomeText = WajedInk.text
@@ -86,7 +98,7 @@ internal fun WajedReferenceHome(
     interfaceSettings: com.goldeniptv.player.notifications.PanelInterface = com.goldeniptv.player.notifications.PanelInterface()
 ) {
     var searchOpen by remember { mutableStateOf(false) }
-    var confirmation by remember { mutableStateOf<String?>(null) }
+    var confirmation by remember { mutableStateOf<HomeConfirmationAction?>(null) }
     var ads by remember { mutableStateOf<List<GoldenAd>>(emptyList()) }
     var adIndex by remember { mutableIntStateOf(0) }
     var adFocused by remember { mutableStateOf(false) }
@@ -154,8 +166,8 @@ internal fun WajedReferenceHome(
                             ReferenceAd(ads, adIndex, { adFocused = it }, Modifier.weight(.70f).fillMaxWidth())
                             Row(Modifier.weight(.30f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                                 ReferenceTile("الإعدادات", Icons.Rounded.Settings, Modifier.weight(1f).fillMaxHeight(), if (short) 17.dp else if (compact) 21.dp else 31.dp, if (compact) 10 else 14, control = true) { onTab("SETTINGS") }
-                                ReferenceTile("إعادة التشغيل", Icons.Rounded.Refresh, Modifier.weight(1f).fillMaxHeight(), if (short) 17.dp else if (compact) 21.dp else 31.dp, if (compact) 10 else 14, control = true) { confirmation = "restart" }
-                                ReferenceTile("تسجيل الخروج", Icons.Rounded.Logout, Modifier.weight(1f).fillMaxHeight(), if (short) 17.dp else if (compact) 21.dp else 31.dp, if (compact) 10 else 14, control = true) { confirmation = "logout" }
+                                ReferenceTile("إعادة التشغيل", Icons.Rounded.Refresh, Modifier.weight(1f).fillMaxHeight(), if (short) 17.dp else if (compact) 21.dp else 31.dp, if (compact) 10 else 14, control = true) { confirmation = HomeConfirmationAction.RESTART }
+                                ReferenceTile("تسجيل الخروج", Icons.Rounded.Logout, Modifier.weight(1f).fillMaxHeight(), if (short) 17.dp else if (compact) 21.dp else 31.dp, if (compact) 10 else 14, control = true) { confirmation = HomeConfirmationAction.LOGOUT }
                             }
                         }
                     }
@@ -177,8 +189,8 @@ internal fun WajedReferenceHome(
                     ReferenceAd(ads, adIndex, { adFocused = it }, Modifier.fillMaxWidth().aspectRatio(2.15f))
                     Row(Modifier.fillMaxWidth().height(72.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ReferenceTile("الإعدادات", Icons.Rounded.Settings, Modifier.weight(1f).fillMaxHeight(), 24.dp, 12, control = true) { onTab("SETTINGS") }
-                        ReferenceTile("إعادة التشغيل", Icons.Rounded.Refresh, Modifier.weight(1f).fillMaxHeight(), 24.dp, 12, control = true) { confirmation = "restart" }
-                        ReferenceTile("تسجيل الخروج", Icons.Rounded.Logout, Modifier.weight(1f).fillMaxHeight(), 24.dp, 12, control = true) { confirmation = "logout" }
+                        ReferenceTile("إعادة التشغيل", Icons.Rounded.Refresh, Modifier.weight(1f).fillMaxHeight(), 24.dp, 12, control = true) { confirmation = HomeConfirmationAction.RESTART }
+                        ReferenceTile("تسجيل الخروج", Icons.Rounded.Logout, Modifier.weight(1f).fillMaxHeight(), 24.dp, 12, control = true) { confirmation = HomeConfirmationAction.LOGOUT }
                     }
                     ReferenceFooter(Modifier.fillMaxWidth().height(footerHeight))
                 }
@@ -188,13 +200,12 @@ internal fun WajedReferenceHome(
 
     if (searchOpen) ReferenceSearch(items, { searchOpen = false }) { searchOpen = false; onSelect(it) }
     confirmation?.let { action ->
-        val restarting = action == "restart"
         PremiumHomeConfirmation(
-            restarting = restarting,
+            action = action,
             onDismiss = { confirmation = null },
             onConfirm = {
                 confirmation = null
-                if (restarting) onRestart() else onLogout()
+                if (action == HomeConfirmationAction.RESTART) onRestart() else onLogout()
             }
         )
     }
@@ -367,52 +378,218 @@ private fun ReferenceFooter(modifier: Modifier) {
     }
 }
 
+/** Global catalogue search retains partial title/category matching, unlike content request checks. */
 @Composable
 private fun ReferenceSearch(items: List<MediaItem>, onDismiss: () -> Unit, onSelect: (MediaItem) -> Unit) {
     var query by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf<MediaKind?>(null) }
     val term = query.trim()
-    // Reset results for each query; old background searches cannot publish into a newer query.
-    var result by remember(items, term) { mutableStateOf<List<MediaItem>?>(null) }
-    LaunchedEffect(items, term) {
+    var result by remember(items, term, filter) { mutableStateOf<List<MediaItem>?>(null) }
+    LaunchedEffect(items, term, filter) {
         if (term.isBlank()) { result = emptyList(); return@LaunchedEffect }
-        delay(120L)
-        result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            com.goldeniptv.player.data.model.CatalogueSearch.filter(items, term, category = true, limit = 100)
+        delay(140L)
+        result = withContext(Dispatchers.Default) {
+            CatalogueSearch.filter(items, term, category = true, limit = 100, kind = filter)
         }
     }
     val found = result.orEmpty()
     val searchFocus = remember { FocusRequester() }
     val remote = WajedRemoteMode()
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("البحث") },
-        text = {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                WajedInitialFocus(searchFocus, remote)
-                OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth().focusRequester(searchFocus),
-                    label = { Text("ابحث عن قناة أو فيلم أو مسلسل") }, singleLine = true,
-                    leadingIcon = { Icon(Icons.Rounded.Search, null) })
-                if (term.isNotBlank() && result == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (term.isNotBlank() && result?.isEmpty() == true) Text("لا توجد نتائج")
-                if (found.isNotEmpty()) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 245.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    items(found, key = { "${it.sourceKey}:${it.kind}:${it.id}" }) { item ->
-                        Card(onClick = { onSelect(item) }, modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = HomePanel)) {
-                            Column(Modifier.fillMaxWidth().padding(10.dp)) {
-                                Text(item.title, color = WajedInk.text, fontSize = 15.sp, lineHeight = 20.sp)
-                                Text(item.category, color = HomeMuted, fontSize = 12.sp, lineHeight = 16.sp)
+    val keyboard = LocalSoftwareKeyboardController.current
+    val shape = RoundedCornerShape(22.dp)
+    val filters = listOf(null to "الكل", MediaKind.LIVE to "مباشر", MediaKind.MOVIE to "أفلام", MediaKind.SERIES to "مسلسلات")
+
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            WajedInitialFocus(searchFocus, remote)
+            BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center) {
+                val wide = maxWidth >= 620.dp && maxWidth > maxHeight
+                val short = maxHeight < 410.dp
+                val keyboardCompact = maxHeight < 235.dp
+                val padding = if (short) 12.dp else 20.dp
+                val panelWidth = (if (wide) maxWidth * .94f else maxWidth).coerceAtMost(920.dp)
+                Column(
+                    Modifier.width(panelWidth).height(maxHeight.coerceAtMost(580.dp))
+                        .shadow(10.dp, shape, clip = false, ambientColor = WajedInk.magenta, spotColor = WajedInk.magenta)
+                        .clip(shape)
+                        .background(Brush.linearGradient(listOf(Color(0xFF291139), Color(0xFF180C27), Color(0xFF0F0918))))
+                        .border(1.5.dp, Brush.horizontalGradient(listOf(WajedInk.magenta, WajedInk.violet, Color(0xFF7E498E))), shape)
+                        .padding(padding),
+                    verticalArrangement = Arrangement.spacedBy(if (short) 7.dp else 12.dp)
+                ) {
+                    if (!keyboardCompact) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(Modifier.size(if (short) 37.dp else 49.dp).clip(RoundedCornerShape(12.dp))
+                            .background(Brush.linearGradient(listOf(Color(0xFF623078), Color(0xFF35164C)))),
+                            contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Search, null, tint = WajedInk.violet, modifier = Modifier.size(if (short) 24.dp else 30.dp))
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text("البحث", color = Color.White, fontSize = if (short) 21.sp else 27.sp, fontWeight = FontWeight.Bold)
+                            Text("القنوات والأفلام والمسلسلات", color = HomeMuted, fontSize = if (short) 11.sp else 13.sp,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        SearchIconControl(Icons.Rounded.Close, "إغلاق البحث", onDismiss)
+                    }
+                    OutlinedTextField(
+                        value = query, onValueChange = { query = it.take(180) },
+                        modifier = Modifier.fillMaxWidth().focusRequester(searchFocus),
+                        placeholder = { Text("اكتب اسم القناة أو الفيلم أو المسلسل", color = HomeMuted, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        singleLine = true,
+                        leadingIcon = { Icon(Icons.Rounded.Search, null, tint = WajedInk.violet) },
+                        trailingIcon = {
+                            if (query.isNotEmpty()) SearchIconControl(Icons.Rounded.Close, "مسح البحث") { query = "" }
+                            else if (keyboardCompact) SearchIconControl(Icons.Rounded.Close, "إغلاق البحث", onDismiss)
+                        },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+                        shape = RoundedCornerShape(12.dp),
+                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = if (short) 15.sp else 17.sp, color = Color.White),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                            focusedBorderColor = WajedInk.focus, unfocusedBorderColor = Color(0xFF604674),
+                            focusedContainerColor = Color(0xFF24152F), unfocusedContainerColor = Color(0xFF20122D),
+                            cursorColor = WajedInk.violet
+                        )
+                    )
+                    if (!keyboardCompact) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        filters.forEach { (kind, label) ->
+                            SearchFilterChip(label, filter == kind, Modifier.weight(1f)) { filter = kind }
+                        }
+                    }
+                    if (term.isNotBlank() && result != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("نتائج البحث", color = Color.White, fontSize = if (short) 14.sp else 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text(if (found.size == 100) "أول 100 نتيجة" else "${found.size} نتيجة",
+                            color = HomeMuted, fontSize = 12.sp)
+                    }
+                    when {
+                        term.isBlank() -> SearchEmptyState(
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            icon = Icons.Rounded.Search, title = "اعثر على محتواك",
+                            subtitle = "اكتب الاسم في خانة البحث واختر القسم المطلوب"
+                        )
+                        result == null -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                CircularProgressIndicator(Modifier.size(29.dp), color = WajedInk.violet, strokeWidth = 3.dp)
+                                Text("جارٍ البحث...", color = HomeMuted, fontSize = 13.sp)
+                            }
+                        }
+                        found.isEmpty() -> SearchEmptyState(
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            icon = Icons.Rounded.SearchOff, title = "لا توجد نتائج",
+                            subtitle = "جرّب اسمًا آخر أو اختر قسمًا مختلفًا"
+                        )
+                        else -> key(term, filter) {
+                            LazyVerticalGrid(columns = GridCells.Fixed(if (wide) 2 else 1),
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 5.dp)) {
+                                items(found) { item -> SearchResultTile(item, short) { keyboard?.hide(); onSelect(item) } }
                             }
                         }
                     }
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("إغلاق") } }
-    )
+        }
+    }
 }
+
+@Composable
+private fun SearchIconControl(icon: ImageVector, description: String, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(10.dp)
+    IconButton(onClick = onClick, modifier = Modifier.size(40.dp).onFocusChanged { focused = it.isFocused }
+        .clip(shape).background(if (focused) Color(0xFF573368) else Color(0xFF2E1D3D))
+        .border(if (focused) 2.dp else 1.dp, if (focused) WajedInk.focus else Color(0xFF594067), shape)) {
+        Icon(icon, description, tint = Color.White, modifier = Modifier.size(19.dp))
+    }
+}
+
+@Composable
+private fun SearchFilterChip(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(10.dp)
+    Surface(onClick = onClick, modifier = modifier.height(37.dp).onFocusChanged { focused = it.isFocused },
+        shape = shape, color = if (selected) Color(0xFF512264) else Color(0xFF22172D),
+        border = BorderStroke(if (focused || selected) 2.dp else 1.dp, when {
+            focused -> WajedInk.focus
+            selected -> WajedInk.violet
+            else -> Color(0xFF54365F)
+        })) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(label, color = Color.White, fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun SearchEmptyState(modifier: Modifier, icon: ImageVector, title: String, subtitle: String) {
+    Box(modifier.clip(RoundedCornerShape(13.dp)).background(Color(0xFF180F23))
+        .border(1.dp, Color(0xFF442C51), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
+        Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Icon(icon, null, tint = WajedInk.violet, modifier = Modifier.size(30.dp))
+            Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Text(subtitle, color = HomeMuted, fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 2)
+        }
+    }
+}
+
+@Composable
+private fun SearchResultTile(item: MediaItem, compact: Boolean, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(12.dp)
+    val mediaIcon = when (item.kind) {
+        MediaKind.LIVE -> Icons.Rounded.LiveTv
+        MediaKind.MOVIE -> Icons.Rounded.Movie
+        else -> Icons.Rounded.Tv
+    }
+    val typeLabel = when (item.kind) {
+        MediaKind.LIVE -> "مباشر"
+        MediaKind.MOVIE -> "فيلم"
+        MediaKind.SERIES -> "مسلسل"
+        MediaKind.EPISODE -> "حلقة"
+    }
+    Card(onClick = onClick, modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
+        shape = shape, colors = CardDefaults.cardColors(containerColor = if (focused) Color(0xFF4A235D) else Color(0xFF2A1936)),
+        border = BorderStroke(if (focused) 2.dp else 1.dp, if (focused) WajedInk.focus else Color(0xFF584066))) {
+        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Box(Modifier.size(if (compact) 49.dp else 65.dp, if (compact) 58.dp else 80.dp)
+                .clip(RoundedCornerShape(8.dp)).background(Color(0xFF3D284D)), contentAlignment = Alignment.Center) {
+                Icon(mediaIcon, null, tint = WajedInk.violet, modifier = Modifier.size(27.dp))
+                val artwork = item.posterUrl.ifBlank { item.logoUrl }
+                if (artwork.isNotBlank()) AsyncImage(artwork, null, Modifier.fillMaxSize(),
+                    contentScale = if (item.kind == MediaKind.LIVE) ContentScale.Fit else ContentScale.Crop)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(typeLabel, color = WajedInk.violet, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(item.title, color = Color.White, fontSize = if (compact) 14.sp else 16.sp,
+                    fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (item.category.isNotBlank()) Text(item.category, color = HomeMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Icon(Icons.Rounded.PlayArrow, if (item.kind == MediaKind.SERIES) "فتح الحلقات" else "تشغيل", tint = if (focused) WajedInk.focus else WajedInk.violet,
+                modifier = Modifier.size(23.dp))
+        }
+    }
+}
+
+internal enum class HomeConfirmationAction { EXIT, LOGOUT, RESTART }
 
 /** Focus defaults to Cancel, not the destructive action. */
 @Composable
-private fun PremiumHomeConfirmation(restarting: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+internal fun PremiumHomeConfirmation(action: HomeConfirmationAction, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    val title = when (action) {
+        HomeConfirmationAction.EXIT -> "الخروج من التطبيق"
+        HomeConfirmationAction.LOGOUT -> "تسجيل الخروج"
+        HomeConfirmationAction.RESTART -> "إعادة التشغيل"
+    }
+    val message = when (action) {
+        HomeConfirmationAction.EXIT -> "هل تريد الخروج من التطبيق؟ ستظل حساباتك وبيانات اشتراكك محفوظة."
+        HomeConfirmationAction.LOGOUT -> "هل تريد تسجيل الخروج من اشتراكك الحالي؟"
+        HomeConfirmationAction.RESTART -> "سيتم إعادة تحميل اشتراكك الحالي والتحقق من بياناته."
+    }
     val cancelFocus = remember { FocusRequester() }
     val tv = WajedRemoteMode()
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -432,16 +609,16 @@ private fun PremiumHomeConfirmation(restarting: Boolean, onDismiss: () -> Unit, 
                         .border(2.dp, WajedInk.amber, CircleShape)
                         .background(Brush.radialGradient(listOf(Color(0x594E2938), Color.Transparent)), CircleShape),
                         contentAlignment = Alignment.Center) {
-                        Icon(if (restarting) Icons.Rounded.Refresh else Icons.Rounded.Logout, null,
+                        Icon(if (action == HomeConfirmationAction.RESTART) Icons.Rounded.Refresh else Icons.Rounded.Logout, null,
                             Modifier.size(if (compact) 30.dp else 39.dp), tint = WajedInk.violet)
                     }
-                    Text(if (restarting) "إعادة التشغيل" else "تسجيل الخروج",
+                    Text(title,
                         color = WajedInk.text, fontSize = if (compact) 24.sp else 29.sp, fontWeight = FontWeight.Bold)
-                    Text(if (restarting) "سيتم إعادة تحميل اشتراكك الحالي والتحقق من بياناته." else "هل تريد تسجيل الخروج من اشتراكك الحالي؟",
+                    Text(message,
                         textAlign = TextAlign.Center, color = WajedInk.muted, fontSize = if (compact) 14.sp else 17.sp)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                        PremiumConfirmButton("إلغاء", false, Modifier.weight(1f).focusRequester(cancelFocus), onDismiss)
-                        PremiumConfirmButton(if (restarting) "إعادة التشغيل" else "تسجيل الخروج", true,
+                        PremiumConfirmButton(if (action == HomeConfirmationAction.EXIT) "البقاء في التطبيق" else "إلغاء", false, Modifier.weight(1f).focusRequester(cancelFocus), onDismiss)
+                        PremiumConfirmButton(if (action == HomeConfirmationAction.EXIT) "خروج" else title, true,
                             Modifier.weight(1f), onConfirm)
                     }
                 }

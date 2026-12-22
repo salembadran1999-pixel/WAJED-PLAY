@@ -33,12 +33,9 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.activity.compose.BackHandler
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -502,24 +499,12 @@ fun GoldenApp(viewModel: GoldenViewModel, pendingNoticeId: Int = 0, onNoticeCons
     } // Live player handoff provider
 
     if (showExitDialog) {
-        AlertDialog(
-            onDismissRequest = { showExitDialog = false },
-            shape = RoundedCornerShape(22.dp),
-            containerColor = WajedInk.panel,
-            titleContentColor = WajedInk.violet,
-            textContentColor = WajedInk.text,
-            title = { Text(stringResource(R.string.app_name), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) },
-            text = { Text("هل تريد الخروج من التطبيق؟ ستظل حساباتك وبيانات اشتراكك محفوظة.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    showExitDialog = false
-                    (context as? Activity)?.finish()
-                }) { Text("خروج", color = WajedInk.violet) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showExitDialog = false }) {
-                    Text("البقاء في التطبيق", color = Color.White)
-                }
+        PremiumHomeConfirmation(
+            action = HomeConfirmationAction.EXIT,
+            onDismiss = { showExitDialog = false },
+            onConfirm = {
+                showExitDialog = false
+                (context as? Activity)?.finish()
             }
         )
     }

@@ -17,6 +17,13 @@ class CatalogueSearchTest {
         assertSame(items, CatalogueSearch.filter(items, " ", false))
         assertEquals(listOf("2"), CatalogueSearch.filter(items, "alpha", false, 1).map { it.id })
     }
+    @Test fun filterKindBeforeLimitingResults() = runBlocking {
+        assertEquals(listOf("3"), CatalogueSearch.filter(items, "alpha", false, 1, MediaKind.SERIES).map { it.id })
+        assertEquals(listOf("2"), CatalogueSearch.filter(items, "alpha", false, kind = MediaKind.MOVIE).map { it.id })
+        assertEquals(listOf("1"), CatalogueSearch.filter(items, "news", true, kind = MediaKind.LIVE).map { it.id })
+        assertTrue(CatalogueSearch.filter(items, "news", true, kind = MediaKind.SERIES).isEmpty())
+        assertEquals(listOf("2"), CatalogueSearch.filter(items, "", false, kind = MediaKind.MOVIE).map { it.id })
+    }
     @Test fun stableSortWithEqualTitles() {
         assertEquals(listOf("2", "3", "1"), CatalogueSearch.byName(items).map { it.id })
         assertEquals(listOf("1", "2", "3"), CatalogueSearch.byName(items, true).map { it.id })

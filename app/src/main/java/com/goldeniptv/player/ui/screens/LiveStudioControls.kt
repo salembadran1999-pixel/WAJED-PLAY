@@ -36,7 +36,7 @@ import com.goldeniptv.player.ui.theme.WajedInk
 @Composable
 internal fun LiveStudioControls(
     item: MediaItem, programs: List<EpgProgram>, now: Long,
-    playing: Boolean, favorite: Boolean, resolution: String?,
+    playing: Boolean, favorite: Boolean, resolution: String?, bufferedMs: Long = 0L,
     volume: Float, brightness: Float, volumeEnabled: Boolean, brightnessEnabled: Boolean,
     transportFocus: FocusRequester, onKey: (KeyEvent) -> Boolean, onInteraction: () -> Unit,
     onBrowse: () -> Unit, onFavorite: () -> Unit, onLock: () -> Unit,
@@ -92,9 +92,11 @@ internal fun LiveStudioControls(
                     Modifier.focusRequester(transportFocus), primary = true)
                 StudioButton(Icons.Rounded.SkipNext, "القناة التالية", onNext, if (short || !wide) 45.dp else 58.dp)
             }
-            Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF0100818))))
-                .padding(horizontal = 12.dp, vertical = 9.dp),
+                .padding(horizontal = 12.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+              LiveBufferMeter(bufferedMs)
+              Row(Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 ChannelLogo(item, Modifier.size(if (short) 38.dp else 54.dp, if (short) 30.dp else 42.dp))
                 Column(Modifier.weight(1f)) {
@@ -109,6 +111,7 @@ internal fun LiveStudioControls(
                     Text(if (resolution == null) "LIVE" else "LIVE · $resolution",
                         color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
+              }
             }
         }
     }

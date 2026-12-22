@@ -76,6 +76,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -93,6 +94,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -133,7 +136,7 @@ private val PlayerGold = WajedInk.amber
 internal class PlayerSoundState(var muted: Boolean = false)
 private val PlayerPanel = Color(0xE6101422)
 
-@OptIn(UnstableApi::class)
+@OptIn(UnstableApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 internal fun PlayerScreen(
     item: MediaItem,
@@ -239,6 +242,8 @@ internal fun PlayerScreen(
     }
     var positionMs by remember(player) { mutableStateOf(0L) }
     var durationMs by remember(player) { mutableStateOf(0L) }
+    var bufferedPositionMs by remember(player) { mutableStateOf(0L) }
+    var liveBufferMs by remember(player) { mutableStateOf(0L) }
     var scrubPosition by remember(player) { mutableStateOf<Long?>(null) }
     val latestNextEpisode by rememberUpdatedState(nextEpisode)
     val latestOnProgress by rememberUpdatedState(onProgress)
@@ -691,6 +696,8 @@ internal fun PlayerScreen(
         while (isActive) {
             if (scrubPosition == null) positionMs = player.currentPosition.coerceAtLeast(0L)
             durationMs = player.duration.takeIf { it > 0L } ?: 0L
+            if (isLive) liveBufferMs = player.totalBufferedDuration.coerceAtLeast(0L)
+            else bufferedPositionMs = player.bufferedPosition.coerceAtLeast(0L)
             delay(if (isLive) 1_000L else 500L)
         }
     }
@@ -879,7 +886,7 @@ internal fun PlayerScreen(
             if (isLive && controlsVisible && !controlsLocked && !quickMenuOpen) {
                 LiveStudioControls(
                     item = item, programs = channelPrograms, now = programNow,
-                    playing = wantsPlayback, favorite = favorite,
+                    playing = wantsPlayback, favorite = favorite, bufferedMs = liveBufferMs,
                     resolution = videoSize.takeIf { it.width > 0 && it.height > 0 }?.let { "${it.width}×${it.height}" },
                     volume = if (muted) 0f else volumePercent / 100f, brightness = brightness,
                     volumeEnabled = !audioManager.isVolumeFixed, brightnessEnabled = !tv && activity != null,
@@ -980,10 +987,11 @@ internal fun PlayerScreen(
                             .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF0070B15))))
                             .padding(horizontal = 18.dp, vertical = 8.dp)
                     ) {
-                        if (!isLive) Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(formatTime(scrubPosition ?: positionMs), color = Color.White, fontSize = 10.sp)
+                        if (!isLive) CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                          Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(formatTime(scrubPosition ?: positionMs), color = Color.White, fontSize = 11.sp)
                             Slider(
-                                value = if (durationMs > 0L) ((scrubPosition ?: positionMs).toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f,
+                                value = PlaybackBufferPolicy.fraction(scrubPosition ?: positionMs, durationMs),
                                 onValueChange = { fraction ->
                                     if (durationMs > 0L) {
                                         val target = (durationMs * fraction).toLong()
@@ -995,14 +1003,24 @@ internal fun PlayerScreen(
                                         if (player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) {
                                             player.seekTo(target)
                                             positionMs = target
+                                            // Drop stale pre-seek buffer display; the next real sample updates it.
+                                            bufferedPositionMs = player.bufferedPosition.coerceAtLeast(0L)
                                         }
                                     }
                                     scrubPosition = null
                                 },
                                 modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
-                                enabled = durationMs > 0L && player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
+                                enabled = durationMs > 0L && player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM),
+                                colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = WajedInk.amber),
+                                track = { state ->
+                                    PlaybackBufferedTrack(
+                                        played = state.value.coerceIn(0f, 1f),
+                                        loaded = PlaybackBufferPolicy.fraction(bufferedPositionMs, durationMs)
+                                    )
+                                }
                             )
-                            Text(formatTime(durationMs), color = Color.White, fontSize = 10.sp)
+                            Text(formatTime(durationMs), color = Color.White, fontSize = 11.sp)
+                          }
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),

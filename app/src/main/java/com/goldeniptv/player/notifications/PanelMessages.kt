@@ -97,22 +97,22 @@ internal object PanelMessages {
                 .getString("registered_profile_id",null) == vault.activeProfileId()
     }
 
-    data class TmdbResult(val index: Int, val status: String, val providers: List<String>, val latestDate: String = "", val manual: Boolean = false)
-    data class TmdbBatch(val region: String, val algorithm: Int, val items: List<TmdbResult>, val logos: Map<String, String>, val revision: Long = 0L)
+    data class TmdbResult(val index: Int, val status: String, val providers: List<String>, val latestDate: String = "", val manual: Boolean = false, val cacheKey: String = "")
+    data class TmdbBatch(val region: String, val algorithm: Int, val items: List<TmdbResult>, val logos: Map<String, String>, val revision: Long = 0L, val catalogueRevision: Long = 0L, val serviceEnabled: Boolean = true, val workerActive: Boolean = false, val backgroundSupported: Boolean = false)
 
-    suspend fun tmdbMatch(context: Context, items: List<PlatformCatalogue.TmdbIdentity>, bulk: Boolean = true): TmdbBatch {
-        check(items.size <= (if(bulk) 600 else 40) && hasManagedSession(context))
+    suspend fun tmdbMatch(context: Context, items: List<PlatformCatalogue.TmdbIdentity>, bulk: Boolean = true, keys: List<String> = emptyList()): TmdbBatch {
+        check(items.size <= (if(bulk) 600 else 40) && keys.size <= (if(bulk) 1000 else 40) && (keys.isEmpty() || items.isEmpty()) && hasManagedSession(context))
         val data = JSONArray()
         for (item in items) {
             data.put(JSONObject().put("title", item.title).put("year", item.year).put("kind",item.kind)
                 .put("tmdb_id",item.tmdbId).put("imdb_id",item.imdbId).put("original_title",item.originalTitle))
         }
-        val response = post(context, "tmdb-match.php", JSONObject().put("algorithm",5).put("mode",if(bulk) "sync" else "work").put("items", data))
+        val response = post(context, "tmdb-match.php", JSONObject().put("algorithm",6).put("mode",if(keys.isNotEmpty()) (if(bulk) "keys" else "workKeys") else if(bulk) "sync" else "work").put("items", data).put("keys",JSONArray(keys)))
         if (!response.optBoolean("ok")) throw IOException("TMDB unavailable")
         val results = response.optJSONArray("items") ?: throw IOException("Invalid TMDB response")
         val region = response.optString("region")
         val algorithm = response.optInt("algorithm", 0)
-        if (!(region == "ALL" || Regex("[A-Z]{2}").matches(region)) || algorithm != 5) throw IOException("TMDB panel update required")
+        if (!(region == "ALL" || Regex("[A-Z]{2}").matches(region)) || algorithm != 6) throw IOException("TMDB panel update required")
         val paths = response.optJSONObject("logo_paths") ?: JSONObject()
         val logos = buildMap {
             val names = paths.keys()
@@ -125,12 +125,12 @@ internal object PanelMessages {
         return TmdbBatch(region, algorithm, (0 until results.length()).mapNotNull { i ->
             val r = results.optJSONObject(i) ?: return@mapNotNull null
             val index = r.optInt("index", -1)
-            if (index !in items.indices) return@mapNotNull null
+            if (index !in 0 until (if(keys.isNotEmpty()) keys.size else items.size)) return@mapNotNull null
             val providers = r.optJSONArray("providers") ?: JSONArray()
             TmdbResult(index, r.optString("status"), (0 until providers.length()).mapNotNull { j ->
                 providers.optString(j).takeIf { it.isNotBlank() }
-            }, r.optString("latest_date").takeIf { Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}").matches(it) }.orEmpty(), r.optBoolean("manual"))
-        }, logos, response.optLong("revision",0L))
+            }, r.optString("latest_date").takeIf { Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}").matches(it) }.orEmpty(), r.optBoolean("manual"), r.optString("cache_key").takeIf { Regex("[a-f0-9]{64}").matches(it) }.orEmpty())
+        }, logos, response.optLong("revision",0L), response.optLong("catalogue_revision",0L),response.optBoolean("service_enabled",true), response.optBoolean("worker_active"),response.optBoolean("background_supported"))
     }
 
     data class ContentRequest(val id: Int, val title: String, val type: String, val status: String,

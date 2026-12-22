@@ -28,29 +28,32 @@ internal data class TmdbCatalogueState(
     val unavailable: Boolean = false,
     val logoPaths: Map<String, String> = emptyMap(),
     val activityDates: Map<String,String> = emptyMap(),
-    val manualKeys: Set<String> = emptySet()
+    val manualKeys: Set<String> = emptySet(),
+    val groups: Map<String,List<MediaItem>>? = null,
+    val listings: Map<String,PlatformCatalogue.RecentListing> = emptyMap()
 )
 
-private data class CachedMatch(val status: String, val providers: List<String>, val latestDate: String = "", val manual: Boolean = false, val expiresAt: Long = 0L)
+private data class CachedMatch(val status: String, val providers: List<String>, val latestDate: String = "", val manual: Boolean = false, val expiresAt: Long = 0L, val serverKey: String = "")
 
-private class TmdbMatchCache(context: Context) : SQLiteOpenHelper(context, "wajed_tmdb_v2.db", null, 3) {
+private class TmdbMatchCache(context: Context) : SQLiteOpenHelper(context, "wajed_tmdb_v2.db", null, 4) {
     override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE matches (region TEXT NOT NULL, item_key TEXT NOT NULL, status TEXT NOT NULL, providers TEXT NOT NULL, expires INTEGER NOT NULL, latest_date TEXT NOT NULL DEFAULT '', manual INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(region,item_key))")
+        db.execSQL("CREATE TABLE matches (region TEXT NOT NULL, item_key TEXT NOT NULL, status TEXT NOT NULL, providers TEXT NOT NULL, expires INTEGER NOT NULL, latest_date TEXT NOT NULL DEFAULT '', manual INTEGER NOT NULL DEFAULT 0, server_key TEXT NOT NULL DEFAULT '', PRIMARY KEY(region,item_key))")
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if(oldVersion < 2) db.execSQL("ALTER TABLE matches ADD COLUMN latest_date TEXT NOT NULL DEFAULT ''")
         if(oldVersion < 3) db.execSQL("ALTER TABLE matches ADD COLUMN manual INTEGER NOT NULL DEFAULT 0")
+        if(oldVersion < 4) db.execSQL("ALTER TABLE matches ADD COLUMN server_key TEXT NOT NULL DEFAULT ''")
     }
     fun load(region: String): Map<String, CachedMatch> {
         val db = writableDatabase
         return buildMap {
-            db.rawQuery("SELECT item_key,status,providers,latest_date,manual,expires FROM matches WHERE region=?", arrayOf(region)).use { c ->
+            db.rawQuery("SELECT item_key,status,providers,latest_date,manual,expires,server_key FROM matches WHERE region=?", arrayOf(region)).use { c ->
                 while(c.moveToNext()) {
                     val providers = runCatching {
                         val json = JSONArray(c.getString(2))
                         (0 until json.length()).mapNotNull { json.optString(it).takeIf(String::isNotBlank) }
                     }.getOrNull() ?: continue
-                    put(c.getString(0), CachedMatch(c.getString(1),providers,c.getString(3),c.getInt(4)!=0,c.getLong(5)))
+                    put(c.getString(0), CachedMatch(c.getString(1),providers,c.getString(3),c.getInt(4)!=0,c.getLong(5),c.getString(6)))
                 }
             }
         }
@@ -63,7 +66,7 @@ private class TmdbMatchCache(context: Context) : SQLiteOpenHelper(context, "waje
             for ((key,row) in rows) {
                 val values = ContentValues().apply {
                     put("region",region);put("item_key",key);put("status",row.status)
-                    put("manual",if(row.manual)1 else 0);put("latest_date",row.latestDate);put("providers",JSONArray(row.providers).toString());put("expires",row.expiresAt)
+                    put("server_key",row.serverKey);put("manual",if(row.manual)1 else 0);put("latest_date",row.latestDate);put("providers",JSONArray(row.providers).toString());put("expires",row.expiresAt)
                 }
                 db.insertWithOnConflict("matches",null,values,SQLiteDatabase.CONFLICT_REPLACE)
             }
@@ -82,7 +85,8 @@ private data class MatchCandidate(val identity: PlatformCatalogue.TmdbIdentity, 
 
 private fun identityHash(id: PlatformCatalogue.TmdbIdentity): String {
     val bytes = JSONArray(listOf(id.kind,id.title,id.year,id.tmdbId,id.imdbId,id.originalTitle)).toString().toByteArray(Charsets.UTF_8)
-    return MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    val hex="0123456789abcdef"
+    return buildString(64) { for(b in MessageDigest.getInstance("SHA-256").digest(bytes)) { val n=b.toInt() and 255;append(hex[n ushr 4]);append(hex[n and 15]) } }
 }
 
 /** Foreground home and platform browsing only; stop all enrichment while video plays. */
@@ -91,9 +95,19 @@ internal fun rememberTmdbCatalogue(library: List<MediaItem>, enabled: Boolean, p
     val context = LocalContext.current.applicationContext
     val owner = LocalLifecycleOwner.current
     var state by remember(library,profile) { mutableStateOf(TmdbCatalogueState()) }
-    LaunchedEffect(library,profile,enabled,owner) {
-        if(!enabled || library.isEmpty()){state=state.copy(syncing=false);return@LaunchedEffect}
+    val indexSlot = remember(library,profile) { mutableStateOf<PlatformCatalogue.CategoryIndex?>(null) }
+    LaunchedEffect(library,profile) {
+        if(library.isNotEmpty()) indexSlot.value=withContext(Dispatchers.Default){PlatformCatalogue.categoryIndex(library)}
+    }
+    val index = indexSlot.value
+    LaunchedEffect(library,profile,enabled,owner,index) {
+        if(!enabled || library.isEmpty() || index==null){state=state.copy(syncing=false);return@LaunchedEffect}
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            if(state.groups==null) {
+                val direct=withContext(Dispatchers.Default){PlatformCatalogue.featuredGroups(index,emptyMap(),emptySet())}
+                val listings=withContext(Dispatchers.Default){direct.mapValues{PlatformCatalogue.recentListing(it.value,emptyMap())}}
+                state=state.copy(groups=direct,listings=listings)
+            }
             val candidates = withContext(Dispatchers.Default) {
                 library.asSequence().filter { it.kind==MediaKind.MOVIE || it.kind==MediaKind.SERIES }
                     .sortedByDescending { it.catalogueTimestampMs }
@@ -134,7 +148,11 @@ internal fun rememberTmdbCatalogue(library: List<MediaItem>, enabled: Boolean, p
                     }
                 } }
                 val manualKeys = withContext(Dispatchers.Default) { buildSet<String> { for(candidate in candidates) if(matches[candidate.hash]?.manual==true) addAll(candidate.items) } }
-                state=TmdbCatalogueState(withContext(Dispatchers.Default) { verifiedMap(matches) },region,syncing,unavailable,logos.toMap(),dates,manualKeys)
+                val verified = withContext(Dispatchers.Default) { verifiedMap(matches) }
+                val unchanged=state.groups!=null && state.verified==verified && state.manualKeys==manualKeys && state.activityDates==dates
+                val groups=if(unchanged)state.groups!! else withContext(Dispatchers.Default){PlatformCatalogue.featuredGroups(index,verified,manualKeys)}
+                val listings=if(unchanged)state.listings else withContext(Dispatchers.Default){groups.mapValues{PlatformCatalogue.recentListing(it.value,dates)}}
+                state=TmdbCatalogueState(verified,region,syncing,unavailable,logos.toMap(),dates,manualKeys,groups,listings)
             }
             suspend fun mergeLogos(paths: Map<String,String>) {
                 if(paths.any { logos[it.key]!=it.value }) {
@@ -158,43 +176,60 @@ internal fun rememberTmdbCatalogue(library: List<MediaItem>, enabled: Boolean, p
                         }
                         mergeLogos(info.logos)
                         publish(candidates.any { matches[it.hash]?.status !in setOf("matched","unresolved") })
-                        val revisionKey="manual_revision:"+region
-                        val fullRefresh=prefs.getLong(revisionKey,-1L)!=info.revision
+                        val revisionKey="manual_revision_v6:"+region
+                        val catalogueKey="catalogue_revision_v6:"+region
+                        val manualChanged=prefs.getLong(revisionKey,-1L)!=info.revision
+                        val catalogueChanged=prefs.getLong(catalogueKey,-1L)!=info.catalogueRevision
                         val now=System.currentTimeMillis()
-                        val needed=candidates.filter { fullRefresh || (matches[it.hash]?.expiresAt ?: 0L)<=now }
                         suspend fun accept(batch:List<MatchCandidate>, response:PanelMessages.TmdbBatch) {
-                            if(response.region!=region || response.revision!=info.revision)throw IllegalStateException("TMDB catalogue changed")
+                            if(response.region!=region) throw IllegalStateException("TMDB scope changed")
                             mergeLogos(response.logos)
                             val newRows=mutableMapOf<String,CachedMatch>()
                             for(result in response.items) {
+                                val candidate=batch[result.index]
+                                val old=matches[candidate.hash]
                                 if(result.status=="matched" || result.status=="unresolved") {
-                                    val ttl=if(result.status=="matched") 24L*60*60*1000 else 60L*60*1000
-                                    newRows[batch[result.index].hash]=CachedMatch(result.status,result.providers,result.latestDate,result.manual,System.currentTimeMillis()+ttl)
-                                } else if(result.status=="pending" && matches[batch[result.index].hash]?.manual==true) {
-                                    // An administrator explicitly removed a manual assignment.
-                                    newRows[batch[result.index].hash]=CachedMatch("pending",emptyList())
+                                    val ttl=if(result.status=="matched") 24L*60*60*1000 else 10L*60*1000
+                                    newRows[candidate.hash]=CachedMatch(result.status,result.providers,result.latestDate,result.manual,System.currentTimeMillis()+ttl,result.cacheKey)
+                                } else if(result.cacheKey.isNotEmpty()) {
+                                    // Persist the queue acknowledgement; never resubmit this title.
+                                    newRows[candidate.hash]=CachedMatch("pending",emptyList(),serverKey=result.cacheKey)
+                                } else if(old!=null) {
+                                    // Server cache reset or invalidated key, requeue once next pass.
+                                    newRows[candidate.hash]=old.copy(serverKey="",expiresAt=0L)
                                 }
                             }
                             if(newRows.isNotEmpty()){
                                 matches.putAll(newRows)
-                                withContext(Dispatchers.IO) { runCatching { store.save("v4:"+region,newRows) } }
+                                withContext(Dispatchers.IO){runCatching{store.save("v4:"+region,newRows)}}
                             }
                         }
-                        // Fast shared database read; no TMDB network calls on this endpoint.
+                        val unregistered=candidates.filter { matches[it.hash]?.serverKey.isNullOrEmpty() && (manualChanged || (matches[it.hash]?.expiresAt ?: 0L)<=now) }
                         var batches=0
-                        for(batch in needed.chunked(600)) {
-                            accept(batch,PanelMessages.tmdbMatch(context,batch.map { it.identity }))
-                            if(++batches==1||batches%4==0)publish(true)
+                        for(batch in unregistered.chunked(600)) {
+                            accept(batch,PanelMessages.tmdbMatch(context,batch.map{it.identity}))
+                            if(++batches==1||batches%8==0)publish(true)
                             delay(750)
                         }
-                        prefs.edit().putLong(revisionKey,info.revision).apply()
-                        // The scheduled worker processes all queued titles. A small fallback
-                        // batch also advances new requests when the worker isn't configured.
-                        val pending=candidates.filter { matches[it.hash]?.status !in setOf("matched","unresolved") }.take(40)
-                        if(pending.isNotEmpty())accept(pending,PanelMessages.tmdbMatch(context,pending.map { it.identity },bulk=false))
+                        // Fast key-only reads: existing titles do not leave the device again.
+                        val lookup=candidates.filter {
+                            val row=matches[it.hash]
+                            row!=null && row.serverKey.isNotEmpty() &&
+                                (manualChanged || (row.status=="pending" && catalogueChanged) || (row.status!="pending" && row.expiresAt<=now))
+                        }
+                        for(batch in lookup.chunked(1000)) {
+                            accept(batch,PanelMessages.tmdbMatch(context,emptyList(),keys=batch.map{matches.getValue(it.hash).serverKey}))
+                            if(++batches%8==0)publish(true)
+                            delay(750)
+                        }
+                        prefs.edit().putLong(revisionKey,info.revision).putLong(catalogueKey,info.catalogueRevision).apply()
+                        // Server worker handles the queue independently. This fallback runs at
+                        // most once per minute without blocking display on hosts without cron.
+                        val pending=candidates.filter { matches[it.hash]?.status=="pending" && !matches[it.hash]?.serverKey.isNullOrEmpty() }.take(40)
+                        if(info.serviceEnabled&&!info.workerActive&&!info.backgroundSupported&&pending.isNotEmpty() && !catalogueChanged)
+                            accept(pending,PanelMessages.tmdbMatch(context,emptyList(),bulk=false,keys=pending.map{matches.getValue(it.hash).serverKey}))
                         publish(candidates.any { matches[it.hash]?.status !in setOf("matched","unresolved") })
-                        delay(if(state.syncing) 20_000L else 60_000L)
-                        matches=loadScope(region)
+                        delay(60_000L)
                     } catch(e: CancellationException){throw e}
                     catch(_: Exception) {
                         publish(false,true)

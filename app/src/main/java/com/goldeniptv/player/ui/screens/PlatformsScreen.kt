@@ -72,16 +72,9 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
     var credits by remember { mutableStateOf(false) }
     var platformSearch by rememberSaveable { mutableStateOf(false) }
     var platformQuery by rememberSaveable { mutableStateOf("") }
-    val verified = tmdb.verified
-    val localIndex by produceState<PlatformCatalogue.CategoryIndex?>(null,library) {
-        value=withContext(Dispatchers.Default){PlatformCatalogue.categoryIndex(library)}
-    }
-    val grouped by produceState<Map<String,List<MediaItem>>?>(null,localIndex,verified,tmdb.manualKeys) {
-        value=localIndex?.let { index -> withContext(Dispatchers.Default){PlatformCatalogue.categoryFirst(index,verified,tmdb.manualKeys)} }
-    }
-    val available by produceState<List<WajedPlatform>>(emptyList(), grouped, verified) {
-        value = withContext(Dispatchers.Default) { PlatformCatalogue.featuredPlatforms(grouped.orEmpty()) }
-    }
+    // Precomputed above the tab state holder: opening the screen never scans the library.
+    val grouped = tmdb.groups
+    val available = remember(grouped){PlatformCatalogue.featuredPlatforms(grouped.orEmpty())}
     val shownPlatforms=remember(available,platformQuery){available.filter { p ->
         platformQuery.isBlank() || p.label.contains(platformQuery.trim(),ignoreCase=true) ||
             p.aliases.any { it.contains(platformQuery.trim(),ignoreCase=true) }
@@ -91,16 +84,17 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
     }
     val filtered by produceState<List<MediaItem>?>(null, library, grouped, selected, type, query) {
         val index = grouped
-        value = if (index == null || selected.isBlank()) null else withContext(Dispatchers.Default) {
+        value = if (index == null || selected.isBlank() || (type=="all" && query.isBlank())) null else withContext(Dispatchers.Default) {
             val base = if (selected == "all") library else index[selected].orEmpty()
             base.filter { (it.kind == MediaKind.MOVIE || it.kind == MediaKind.SERIES) &&
                 (type == "all" || (type == "movie" && it.kind == MediaKind.MOVIE) || (type == "series" && it.kind == MediaKind.SERIES)) &&
                 (query.isBlank() || it.title.contains(query.trim(), ignoreCase = true)) }
         }
     }
-    val listing by produceState<PlatformCatalogue.RecentListing?>(null, filtered, tmdb.activityDates) {
-        value = filtered?.let { items -> withContext(Dispatchers.Default) { PlatformCatalogue.recentListing(items,tmdb.activityDates) } }
+    val filteredListing by produceState<PlatformCatalogue.RecentListing?>(null, filtered, tmdb.activityDates, selected, type, query) {
+        value = if(type=="all" && query.isBlank()) null else filtered?.let { items -> withContext(Dispatchers.Default) { PlatformCatalogue.recentListing(items,tmdb.activityDates) } }
     }
+    val listing = if(type=="all" && query.isBlank()) tmdb.listings[selected] ?: grouped?.let{PlatformCatalogue.RecentListing(emptyList(),it[selected].orEmpty(),emptyMap())} else filteredListing
     val first = remember { FocusRequester() }
     val firstTile=remember { FocusRequester() }
     val remote=WajedRemoteMode()
@@ -160,9 +154,9 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
                     if(shownPlatforms.isEmpty()){
                         Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){
                             Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)){
-                                if(tmdb.syncing || grouped==null)CircularProgressIndicator(color=WajedInk.amber)
+                                if(grouped==null)CircularProgressIndicator(color=WajedInk.amber)
                                 else WajedPlatformsGlyph(Modifier.size(54.dp))
-                                Text(if(platformQuery.isNotBlank())"لا توجد منصة مطابقة" else if(tmdb.syncing||grouped==null) "جاري تجهيز المنصات" else "لا توجد منصات متاحة في مكتبتك",color=Color.White,fontWeight=FontWeight.SemiBold)
+                                Text(if(platformQuery.isNotBlank())"لا توجد منصة مطابقة" else if(tmdb.unavailable) "تعذر الاتصال بقاعدة المنصات" else if(grouped==null) "جاري تجهيز المكتبة" else if(tmdb.syncing) "لم تصل مطابقات بعد — يتم تحديثها في الخلفية" else "لا توجد منصات متاحة في مكتبتك",color=Color.White,fontWeight=FontWeight.SemiBold)
                             }
                         }
                     }else LazyVerticalGrid(columns=GridCells.Fixed(if(portrait)2 else 3),modifier=Modifier.weight(1f).fillMaxWidth(),
@@ -174,7 +168,7 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
                     }
                     Row(Modifier.fillMaxWidth().height(footerHeight),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
                         if(!portrait){Text("اختيار",color=Color.White,fontSize=12.sp);Text("OK",color=WajedInk.amber,fontSize=12.sp,modifier=Modifier.border(1.dp,WajedInk.amber,RoundedCornerShape(7.dp)).padding(horizontal=6.dp,vertical=2.dp));Text("• رجوع",color=Color.White,fontSize=12.sp)}
-                        if(tmdb.syncing)CircularProgressIndicator(Modifier.size(13.dp),strokeWidth=2.dp,color=WajedInk.amber)
+                        if(tmdb.syncing)Text("تحديث الخلفية",fontSize=10.sp,color=WajedInk.muted)
                         Spacer(Modifier.weight(1f))
                         TextButton(onClick={credits=true}){Text("TMDB · JustWatch",fontSize=10.sp,color=WajedInk.muted)}
                     }

@@ -97,5 +97,14 @@ class PlatformCatalogueTest {
         val hidden=PlatformCatalogue.categoryFirst(index,mapOf(key to emptyList()),setOf(key))
         assertEquals(emptyList<MediaItem>(),hidden["netflix"])
     }
+    @Test fun featuredGroupingSkipsUnrelatedProvidersAndHonorsManualOverride() {
+        val primary=movie(category="NETFLIX")
+        val unrelated=movie().copy(id="2")
+        val key=PlatformCatalogue.itemKey(primary)
+        val index=PlatformCatalogue.categoryIndex(listOf(primary,unrelated))
+        val groups=PlatformCatalogue.featuredGroups(index,mapOf(key to listOf("Shahid","Other Service"),PlatformCatalogue.itemKey(unrelated) to listOf("OSN+")),setOf(key))
+        assertEquals(setOf("shahid"),groups.keys)
+        assertEquals(listOf(primary),groups["shahid"])
+    }
 }
 

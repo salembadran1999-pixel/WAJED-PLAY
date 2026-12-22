@@ -89,12 +89,13 @@ internal object PlatformCatalogue {
 
     fun itemKey(item: MediaItem) = "${item.sourceKey}:${item.kind}:${item.id}"
 
+    private val providerAliases by lazy {
+        buildMap<String,String> { for(platform in platforms) for(alias in platform.aliases) put(normalized(alias),platform.key) }
+    }
+    private val planSuffix = Regex("""\s+(standard with ads|with ads|basic with ads|premium|ads|ad supported)$""")
     fun providerKey(name: String): String {
         val n = normalized(name)
-        val exact = platforms.firstOrNull { p -> p.aliases.any { normalized(it) == n } }
-        if (exact != null) return exact.key
-        val plan = n.replace(Regex("""\s+(standard with ads|with ads|basic with ads|premium|ads|ad supported)$"""), "")
-        return platforms.firstOrNull { p -> p.aliases.any { normalized(it) == plan } }?.key ?: "tmdb:" + n
+        return providerAliases[n] ?: providerAliases[n.replace(planSuffix,"")] ?: "tmdb:" + n
     }
 
     fun verifiedPlatforms(verified: Map<String, List<String>>): List<WajedPlatform> =
@@ -173,6 +174,26 @@ internal object PlatformCatalogue {
     fun featuredPlatforms(grouped: Map<String,List<MediaItem>>): List<WajedPlatform> =
         featuredKeys.mapNotNull { key -> platforms.firstOrNull { it.key == key && grouped[key]?.isNotEmpty() == true } }
 
+    // Build only the six requested groups, never allocate unrelated providers' lists.
+    fun featuredGroups(index: CategoryIndex, verified: Map<String,List<String>>, manualKeys: Set<String>): Map<String,List<MediaItem>> {
+        val out=linkedMapOf<String,LinkedHashMap<String,MediaItem>>()
+        val featured=featuredKeys.toSet()
+        for(key in featuredKeys) {
+            val group=linkedMapOf<String,MediaItem>()
+            for(item in index.groups[key].orEmpty()) { val id=itemKey(item);if(id !in manualKeys)group[id]=item }
+            if(group.isNotEmpty())out[key]=group
+        }
+        val mapped=HashMap<String,String>()
+        for(item in index.items) {
+            val id=itemKey(item)
+            for(name in verified[id].orEmpty()) {
+                val key=mapped.getOrPut(name){providerKey(name)}
+                if(key in featured)out.getOrPut(key){linkedMapOf()}[id]=item
+            }
+        }
+        return out.mapValues { it.value.values.toList() }
+    }
+
     data class RecentListing(val recent: List<MediaItem>, val remaining: List<MediaItem>, val badges: Map<String,String>)
 
     /** New releases/episodes (90 days) and recent local library updates (30 days). */
@@ -185,11 +206,13 @@ internal object PlatformCatalogue {
         val dates = mutableMapOf<String,Long>()
         val badges = linkedMapOf<String,String>()
         val unique = items.distinctBy(::itemKey)
+        val parsedDates = HashMap<String,Long>()
+        val datePattern = Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")
         for (item in unique) {
             val key = itemKey(item)
             val date = activityDates[key].orEmpty()
-            val release = if (Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}").matches(date))
-                runCatching { formatter.parse(date)?.time ?: 0L }.getOrDefault(0L) else 0L
+            val release = parsedDates.getOrPut(date) { if (datePattern.matches(date))
+                runCatching { formatter.parse(date)?.time ?: 0L }.getOrDefault(0L) else 0L }
             val local = item.catalogueTimestampMs.takeIf { it in 1..now } ?: 0L
             val recentRelease = release in (now - 90*day)..now
             val recentLocal = local in (now - 30*day)..now

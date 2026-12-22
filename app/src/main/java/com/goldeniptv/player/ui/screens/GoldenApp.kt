@@ -295,7 +295,7 @@ fun GoldenApp(viewModel: GoldenViewModel, pendingNoticeId: Int = 0, onNoticeCons
     val prepared = catalogueSlot.value
     val tmdb = rememberTmdbCatalogue(prepared?.visible.orEmpty(),
         state.connected && !state.isLoading && state.selectedItem == null && state.selectedSeries == null &&
-            movieDetails == null && (state.activeTab == "HOME" || state.activeTab == "PLATFORMS"),
+            movieDetails == null && state.activeTab != "LIVE",
         state.activeProfileId)
     val liveHandoff = remember(state.activeProfileId, state.connected) { LivePlayerHandoff() }
     val liveSound = remember(state.activeProfileId, state.connected) { PlayerSoundState() }
@@ -625,4 +625,5 @@ fun GoldenApp(viewModel: GoldenViewModel, pendingNoticeId: Int = 0, onNoticeCons
         )
     }
 }
+
 

@@ -45,6 +45,9 @@ import coil.compose.AsyncImage
 import com.goldeniptv.player.data.model.MediaItem
 import com.goldeniptv.player.data.model.MediaKind
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
 
 private val LatestMuted = WajedInk.muted
 private val LatestAccent = WajedInk.amber
@@ -62,18 +65,22 @@ internal fun WajedLatestScreen(
     onNotifications: () -> Unit, onParental: (() -> Unit)?
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    val shelves = remember(library, query) {
-        val dated = library.asSequence().filter {
-            (it.kind == MediaKind.MOVIE || it.kind == MediaKind.SERIES) && it.catalogueTimestampMs > 0L &&
-                (query.isBlank() || it.title.contains(query.trim(), true) || it.category.contains(query.trim(), true))
-        }.distinctBy(::latestKey).toList()
-        // GoldenViewModel supplies newest-first items; filtering preserves that order.
-        val recent = dated
-        listOf(
-            LatestShelf("أحدث الإضافات", "all", recent),
-            LatestShelf("أحدث الأفلام", "movies", recent.filter { it.kind == MediaKind.MOVIE }),
-            LatestShelf("أحدث المسلسلات", "series", recent.filter { it.kind == MediaKind.SERIES })
-        )
+    // A large library must not be scanned or deduplicated on the Compose UI thread.
+    var shelves by remember(library, query) { mutableStateOf<List<LatestShelf>?>(null) }
+    LaunchedEffect(library, query) {
+        val term = query.trim()
+        if (term.isNotBlank()) delay(120L)
+        shelves = withContext(Dispatchers.Default) {
+            val recent = library.asSequence().filter {
+                (it.kind == MediaKind.MOVIE || it.kind == MediaKind.SERIES) && it.catalogueTimestampMs > 0L &&
+                    (term.isBlank() || it.title.contains(term, true) || it.category.contains(term, true))
+            }.distinctBy(::latestKey).toList()
+            listOf(
+                LatestShelf("أحدث الإضافات", "all", recent),
+                LatestShelf("أحدث الأفلام", "movies", recent.filter { it.kind == MediaKind.MOVIE }),
+                LatestShelf("أحدث المسلسلات", "series", recent.filter { it.kind == MediaKind.SERIES })
+            )
+        }
     }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -98,7 +105,7 @@ internal fun WajedLatestScreen(
             val widthBySpace = if (wide) available / 3.6f else available / 2.25f
             val widthByHeight = ((maxHeight - 100.dp) * .65f).coerceIn(104.dp, 204.dp)
             val cardWidth = minOf(widthBySpace, widthByHeight).coerceIn(108.dp, 204.dp)
-            WajedInitialFocus(rowFocus[0], remote)
+            WajedInitialFocus(rowFocus[0], remote && shelves?.firstOrNull()?.items?.isNotEmpty() == true)
             Column(Modifier.fillMaxSize().padding(horizontal = 9.dp, vertical = 5.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 CatalogTopBar("LATEST", query, { query = it }, onTab, onNotifications, onParental, wide)
@@ -108,7 +115,12 @@ internal fun WajedLatestScreen(
                         state = listState, verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 18.dp),
                         contentPadding = PaddingValues(bottom = 10.dp)
                     ) {
-                        itemsIndexed(shelves, key = { _, shelf -> shelf.id }) { index, shelf ->
+                        if (shelves == null) item {
+                            Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(color = LatestAccent)
+                            }
+                        }
+                        itemsIndexed(shelves.orEmpty(), key = { _, shelf -> shelf.id }) { index, shelf ->
                             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text(shelf.items.size.toString(), fontSize = 11.sp, color = LatestMuted)

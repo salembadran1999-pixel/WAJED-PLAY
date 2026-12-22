@@ -35,3 +35,13 @@ internal class LiveFormatRetry(private val channel: Channel) {
         return true
     }
 }
+
+/** Connectivity and transient upstream failures; no retry loop for expired or invalid subscriptions. */
+@OptIn(UnstableApi::class)
+internal fun isTransientPlaybackError(error: PlaybackException): Boolean {
+    if (error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+        error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT) return true
+    val status = generateSequence<Throwable>(error) { it.cause }
+        .filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
+    return status != null && UniversalPlaybackPolicy.transientHttpStatus(status)
+}

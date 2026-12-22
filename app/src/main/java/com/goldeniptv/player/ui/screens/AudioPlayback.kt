@@ -30,15 +30,16 @@ internal fun createWajedLocalPlayer(context: Context, live: Boolean = false): Ex
         .build()
     // Start promptly, but keep a useful rolling buffer to absorb short network stalls.
     val lowRam = (app.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.isLowRamDevice == true
+    val buffer = UniversalPlaybackPolicy.bufferProfile(lowRam, live)
     val loadControl = DefaultLoadControl.Builder()
-        .setBufferDurationsMs(
-            if (lowRam) (if (live) 8_000 else 12_000) else (if (live) 12_000 else 15_000),
-            if (lowRam) (if (live) 20_000 else 32_000) else (if (live) 30_000 else 45_000),
-            if (live) 850 else 1_200,
-            3_500
-        )
+        .setBufferDurationsMs(buffer.min, buffer.max, buffer.start, buffer.rebuffer)
+        .apply { if (buffer.targetBytes > 0) setTargetBufferBytes(buffer.targetBytes) }
+        .setPrioritizeTimeOverSizeThresholds(false)
         .build()
-    val http = DefaultHttpDataSource.Factory().setUserAgent(WAJED_USER_AGENT)
+    val http = DefaultHttpDataSource.Factory()
+        .setUserAgent(WAJED_USER_AGENT)
+        .setConnectTimeoutMs(10_000)
+        .setReadTimeoutMs(15_000)
     val dataSource = DefaultDataSource.Factory(app, http)
     return ExoPlayer.Builder(app, renderers)
         .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource))

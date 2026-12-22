@@ -36,6 +36,9 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.goldeniptv.player.data.model.MediaItem
 import com.goldeniptv.player.data.model.EpgProgram
 import com.goldeniptv.player.core.settings.PlayerPreferences
@@ -190,15 +193,53 @@ internal fun StreamPreview(
     var buffering by remember(player) { mutableStateOf(true) }
     var audioWarning by remember(player) { mutableStateOf<String?>(null) }
     LaunchedEffect(player, muted) { player.volume = if (muted) 0f else 1f }
+    val scope = rememberCoroutineScope()
     DisposableEffect(player, owner, slot) {
         val formats = LiveFormatRetry(channel)
+        var reconnect: Job? = null
+        var stable: Job? = null
+        var attempts = 0
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
-                failed = !formats.retry(player, error)
-                buffering = !failed
+                if (formats.retry(player, error)) {
+                    failed = false
+                    buffering = true
+                    return
+                }
+                val behind = error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW
+                val wait = UniversalPlaybackPolicy.reconnectDelayMs(attempts)
+                if (wait != null && player.playWhenReady && (behind || isTransientPlaybackError(error))) {
+                    attempts++
+                    failed = false
+                    buffering = true
+                    reconnect?.cancel()
+                    reconnect = scope.launch {
+                        delay(wait)
+                        if (player.playerError != error) return@launch
+                        if (!player.playWhenReady || !owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                            failed = true
+                            buffering = false
+                            return@launch
+                        }
+                        if (behind) player.seekToDefaultPosition()
+                        player.prepare()
+                    }
+                } else {
+                    failed = true
+                    buffering = false
+                }
+            }
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                stable?.cancel()
+                if (isPlaying) stable = scope.launch {
+                    delay(15_000L)
+                    if (player.isPlaying) attempts = 0
+                }
             }
             override fun onPlaybackStateChanged(playbackState: Int) {
-                buffering = playbackState == Player.STATE_BUFFERING
+                buffering = playbackState == Player.STATE_BUFFERING ||
+                    (playbackState == Player.STATE_IDLE && reconnect?.isActive == true && !failed)
+                if (playbackState == Player.STATE_READY) failed = false
                 audioWarning = currentAudioWarning(player)
             }
             override fun onTracksChanged(tracks: Tracks) { audioWarning = currentAudioWarning(player) }
@@ -227,6 +268,8 @@ internal fun StreamPreview(
         if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) player.play()
         owner.lifecycle.addObserver(observer)
         onDispose {
+            reconnect?.cancel()
+            stable?.cancel()
             owner.lifecycle.removeObserver(observer)
             player.removeListener(listener)
             if (slot == null) player.release() else slot.releaseAfterDetach(player)

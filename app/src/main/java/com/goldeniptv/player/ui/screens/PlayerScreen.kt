@@ -546,9 +546,9 @@ internal fun PlayerScreen(
         }
     }
 
-    // Media3 handles normal load retries itself. After those are exhausted,
-    // reconnect live streams at most twice without starting a second decoder.
-    // The managed backup-server pilot owns its own network recovery.
+    // Media3 handles normal load retries first. After exhaustion, allow two
+    // reconnects on the same decoder, preserving on-demand playback position.
+    // The managed backup-server pilot owns live network recovery.
     DisposableEffect(player, item.id) {
         val formats = LiveFormatRetry(item)
         var reconnectJob: Job? = null
@@ -561,23 +561,34 @@ internal fun PlayerScreen(
                     return
                 }
                 val behindLiveWindow = error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW
-                val transientNetwork = error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
-                    error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+                val transientNetwork = isTransientPlaybackError(error)
+                val managedNetworkRecovery = pilot &&
+                    (error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                        error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT)
                 val retryDelay = UniversalPlaybackPolicy.reconnectDelayMs(reconnectAttempts)
-                if (isLive && player.playWhenReady && player.deviceInfo.playbackType == 0 &&
-                    (behindLiveWindow || (transientNetwork && !pilot)) && retryDelay != null) {
+                if (player.playWhenReady && player.deviceInfo.playbackType == 0 &&
+                    ((isLive && behindLiveWindow) || (transientNetwork && !managedNetworkRecovery)) && retryDelay != null) {
                     reconnectAttempts++
                     reconnectJob?.cancel()
+                    playbackError = false
+                    isBuffering = true
                     reconnectJob = scope.launch {
                         delay(retryDelay)
-                        if (player.playerError != error || !player.playWhenReady ||
-                            player.deviceInfo.playbackType != 0 || !view.isAttachedToWindow ||
-                            !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return@launch
-                        playbackError = false
-                        if (behindLiveWindow) player.seekToDefaultPosition()
+                        if (player.playerError != error) return@launch
+                        if (!player.playWhenReady || player.deviceInfo.playbackType != 0 ||
+                            !view.isAttachedToWindow ||
+                            !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+                            playbackError = true
+                            isBuffering = false
+                            return@launch
+                        }
+                        if (isLive && behindLiveWindow) player.seekToDefaultPosition()
+                        // prepare() after an error retains the current media and VOD position.
                         player.prepare()
                     }
+                    return
                 }
+                isBuffering = false
                 playbackError = true
                 controlsVisible = true
             }
@@ -590,7 +601,7 @@ internal fun PlayerScreen(
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
                 stableJob?.cancel()
-                if (playing && isLive) {
+                if (playing) {
                     stableJob = scope.launch {
                         delay(15_000L)
                         // Reset the retry allowance only after sustained playback.
@@ -600,7 +611,8 @@ internal fun PlayerScreen(
                 if (!playing && !isLive) controlsVisible = true
             }
             override fun onPlaybackStateChanged(playbackState: Int) {
-                isBuffering = playbackState == Player.STATE_BUFFERING
+                isBuffering = playbackState == Player.STATE_BUFFERING ||
+                    (playbackState == Player.STATE_IDLE && reconnectJob?.isActive == true && !playbackError)
                 audioWarning = currentAudioWarning(player)
                 if (playbackState == Player.STATE_READY) {
                     if (player.currentPosition < player.duration) playbackCompleted = false
@@ -624,7 +636,43 @@ internal fun PlayerScreen(
             }
         }
         player.addListener(listener)
+        // Some providers leave a connection open while delivering no bytes. Detect
+        // a genuine no-progress buffering stall, not a user pause or an active download.
+        val stallWatch = scope.launch {
+            var lastProgressAt = android.os.SystemClock.elapsedRealtime()
+            var lastPosition = Long.MIN_VALUE
+            var lastBuffered = Long.MIN_VALUE
+            while (isActive) {
+                delay(4_000L)
+                val now = android.os.SystemClock.elapsedRealtime()
+                val position = player.currentPosition
+                val buffered = player.bufferedPosition
+                val eligible = !pilot && !busy && player.deviceInfo.playbackType == 0 &&
+                    player.playWhenReady && player.playerError == null &&
+                    player.playbackState == Player.STATE_BUFFERING && view.isAttachedToWindow &&
+                    lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
+                if (!eligible || position != lastPosition || buffered != lastBuffered) {
+                    lastProgressAt = now
+                } else if (now - lastProgressAt >= 30_000L) {
+                    lastProgressAt = now
+                    if (UniversalPlaybackPolicy.reconnectDelayMs(reconnectAttempts) != null) {
+                        reconnectAttempts++
+                        player.stop()
+                        if (isLive) player.seekToDefaultPosition() else player.seekTo(position.coerceAtLeast(0L))
+                        player.prepare()
+                    } else {
+                        player.stop()
+                        isBuffering = false
+                        playbackError = true
+                        controlsVisible = true
+                    }
+                }
+                lastPosition = position
+                lastBuffered = buffered
+            }
+        }
         onDispose {
+            stallWatch.cancel()
             reconnectJob?.cancel()
             stableJob?.cancel()
             val duration = runCatching { player.duration }.getOrDefault(0L)
@@ -648,9 +696,11 @@ internal fun PlayerScreen(
     }
 
     LaunchedEffect(player, item.streamUrl) {
+        if (isLive) return@LaunchedEffect
+        // Save periodically and on exit; avoid rewriting the UI state every five seconds.
         while (isActive) {
-            delay(if (isLive) 30_000L else 5_000L)
-            if (!isLive && !playbackCompleted && !showResumePrompt && player.playbackState != Player.STATE_ENDED &&
+            delay(15_000L)
+            if (!playbackCompleted && !showResumePrompt && player.playbackState != Player.STATE_ENDED &&
                 player.isPlaying && player.duration > 0L) latestOnProgress(player.currentPosition, player.duration)
         }
     }

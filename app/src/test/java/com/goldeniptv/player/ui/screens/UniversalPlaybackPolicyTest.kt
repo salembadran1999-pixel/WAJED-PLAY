@@ -21,6 +21,20 @@ class UniversalPlaybackPolicyTest {
         assertNull(UniversalPlaybackPolicy.reconnectDelayMs(2))
         assertNull(UniversalPlaybackPolicy.reconnectDelayMs(100))
     }
+    @Test fun transientHttpFailuresAreLimited() {
+        for (code in listOf(408, 500, 502, 503, 504)) assertTrue(UniversalPlaybackPolicy.transientHttpStatus(code))
+        for (code in listOf(400, 401, 403, 404, 410, 429)) assertFalse(UniversalPlaybackPolicy.transientHttpStatus(code))
+    }
+    @Test fun bufferProfilesAreValidAndLowRamIsBounded() {
+        for (lowRam in listOf(false, true)) for (live in listOf(false, true)) {
+            val p = UniversalPlaybackPolicy.bufferProfile(lowRam, live)
+            assertTrue(p.start > 0 && p.start <= p.rebuffer)
+            assertTrue(p.rebuffer <= p.min && p.min <= p.max)
+            if (lowRam) assertTrue(p.targetBytes in 1..(64 * 1024 * 1024))
+        }
+        assertTrue(UniversalPlaybackPolicy.bufferProfile(false, false).max >
+            UniversalPlaybackPolicy.bufferProfile(false, true).max)
+    }
     @Test fun actualExtensionOverridesStaleHint() {
         assertEquals("mkv", UniversalPlaybackPolicy.extension("https://test.invalid/a.MKV?token=0", "mp4"))
         assertEquals("m3u8", UniversalPlaybackPolicy.extension("https://test.invalid/a.m3u8#x", "ts"))

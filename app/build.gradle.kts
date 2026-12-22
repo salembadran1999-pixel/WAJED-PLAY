@@ -24,8 +24,8 @@ android {
             }
         }
         buildConfigField("boolean", "WAJED_DIRECT_UPDATES", wajedDirectUpdates.toString())
-        versionCode = 58
-        versionName = "2.3.4-platforms"
+        versionCode = 59
+        versionName = "2.3.5-platforms"
         buildConfigField(
             "String",
             "GOLDEN_PANEL_API",
@@ -193,4 +193,5 @@ val verifySmartAudioNative by tasks.registering {
     }
 }
 tasks.named("preBuild") { dependsOn(verifySmartAudioNative) }
+
 

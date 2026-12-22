@@ -69,4 +69,23 @@ class PlatformCatalogueTest {
     @Test fun allKindsExceptVodExcluded() {
         assertEquals(emptyMap<String, List<MediaItem>>(), PlatformCatalogue.group(listOf(movie().copy(kind = MediaKind.LIVE))))
     }
+    @Test fun featuredPlatformsOnlyShowSixNonemptyBrands() {
+        val item=movie()
+        val groups=mapOf("netflix" to listOf(item),"yango" to listOf(item),"osn" to listOf(item),"shahid" to emptyList())
+        assertEquals(listOf("netflix","yango"),PlatformCatalogue.featuredPlatforms(groups).map { it.key })
+    }
+    @Test fun recentListingKeepsOnlyLocalItemsAndNoDuplicates() {
+        val now=java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.ROOT).apply {
+            timeZone=java.util.TimeZone.getTimeZone("UTC")
+        }.parse("2026-12-22")!!.time
+        val old=movie().copy(id="old")
+        val fresh=movie().copy(id="fresh")
+        val updated=movie().copy(id="updated",catalogueTimestampMs=now-86_400_000L)
+        val future=movie().copy(id="future")
+        val list=PlatformCatalogue.recentListing(listOf(old,fresh,updated,fresh,future),
+            mapOf(PlatformCatalogue.itemKey(fresh) to "2026-12-01",PlatformCatalogue.itemKey(future) to "2027-01-01","not-local" to "2026-12-21"),now)
+        assertEquals(listOf(updated,fresh),list.recent)
+        assertEquals(listOf(old,future),list.remaining)
+    }
 }
+

@@ -9,10 +9,10 @@ internal object PlatformCatalogue {
         WajedPlatform("netflix", "Netflix", listOf("netflix", "نتفليكس", "نت فليكس", "نتفلكس")),
         WajedPlatform("shahid", "شاهد", listOf("shahid", "shahid vip", "shahid vip plus", "شاهد", "شاهد vip")),
         WajedPlatform("osn", "OSN+", listOf("osn", "osnplus", "osn plus")),
-        WajedPlatform("disney", "Disney+", listOf("disney+", "disney plus", "disneyplus", "ديزني بلس")),
+        WajedPlatform("disney", "Disney+", listOf("disney+", "disney plus", "disneyplus", "ديزني بلس", "ديزني")),
         WajedPlatform("prime", "Prime Video", listOf("prime video", "amazon prime", "amazon prime video", "primevideo", "امازون برايم", "برايم فيديو")),
         WajedPlatform("apple", "Apple TV+", listOf("apple tv+", "apple tv plus", "appletv+", "apple tv plus", "apple tv", "ابل تي في")),
-        WajedPlatform("watchit", "WATCH IT", listOf("watch it", "watchit", "واتش ات", "واتش ايت")),
+        WajedPlatform("watchit", "WATCH IT", listOf("watch it", "watchit", "واتش ات", "واتش ايت", "واتشد", "watch it!")),
         WajedPlatform("starz", "STARZPLAY", listOf("starzplay", "starz play", "ستارز بلاي")),
         WajedPlatform("tod", "TOD", listOf("tod", "تود")),
         WajedPlatform("max", "HBO Max", listOf("hbo max", "hbomax", "hbo", "اتش بي او")),
@@ -24,7 +24,7 @@ internal object PlatformCatalogue {
         WajedPlatform("weyyak", "وياك", listOf("weyyak", "وياك")),
         WajedPlatform("jawwy", "جوي TV", listOf("jawwy", "jawwy tv", "جوي تي في")),
         WajedPlatform("stctv", "stc tv", listOf("stc tv", "stctv")),
-        WajedPlatform("yango", "Yango Play", listOf("yango play", "yangoplay", "يانغو بلاي")),
+        WajedPlatform("yango", "Yango Play", listOf("yango play", "yangoplay", "يانغو بلاي", "يانجو بلاي", "يناجو بلاي", "يانغو")),
         WajedPlatform("discovery", "discovery+", listOf("discovery+", "discovery plus")),
         WajedPlatform("mgm", "MGM+", listOf("mgm+", "mgm plus")),
         WajedPlatform("bbc", "BBC iPlayer", listOf("bbc iplayer", "iplayer")),
@@ -168,6 +168,40 @@ internal object PlatformCatalogue {
         (platforms + verifiedPlatforms(verified)).filter { grouped[it.key]?.isNotEmpty() == true }
             .sortedBy { listOf("shahid","osn","netflix","watchit","starz","apple","disney","prime").indexOf(it.key).let { rank -> if(rank < 0) Int.MAX_VALUE else rank } }
 
+    private val featuredKeys = listOf("shahid","netflix","watchit","starz","disney","yango")
+
+    fun featuredPlatforms(grouped: Map<String,List<MediaItem>>): List<WajedPlatform> =
+        featuredKeys.mapNotNull { key -> platforms.firstOrNull { it.key == key && grouped[key]?.isNotEmpty() == true } }
+
+    data class RecentListing(val recent: List<MediaItem>, val remaining: List<MediaItem>, val badges: Map<String,String>)
+
+    /** New releases/episodes (90 days) and recent local library updates (30 days). */
+    fun recentListing(items: List<MediaItem>, activityDates: Map<String,String>, now: Long = System.currentTimeMillis()): RecentListing {
+        val formatter = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply {
+            isLenient = false
+            timeZone = java.util.TimeZone.getTimeZone("UTC")
+        }
+        val day = 86_400_000L
+        val dates = mutableMapOf<String,Long>()
+        val badges = linkedMapOf<String,String>()
+        val unique = items.distinctBy(::itemKey)
+        for (item in unique) {
+            val key = itemKey(item)
+            val date = activityDates[key].orEmpty()
+            val release = if (Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}").matches(date))
+                runCatching { formatter.parse(date)?.time ?: 0L }.getOrDefault(0L) else 0L
+            val local = item.catalogueTimestampMs.takeIf { it in 1..now } ?: 0L
+            val recentRelease = release in (now - 90*day)..now
+            val recentLocal = local in (now - 30*day)..now
+            if (recentRelease || recentLocal) {
+                dates[key] = maxOf(if(recentRelease) release else 0L, if(recentLocal) local else 0L)
+                badges[key] = if (recentRelease) (if(item.kind==MediaKind.SERIES) "عرض حديث" else "إصدار حديث") else "تحديث حديث"
+            }
+        }
+        return RecentListing(unique.filter { itemKey(it) in dates }.sortedByDescending { dates[itemKey(it)] ?: 0L },
+            unique.filter { itemKey(it) !in dates }, badges)
+    }
+
     fun logoPathsByPlatform(logos: Map<String,String>): Map<String,String> = buildMap {
         val knownLabels=platforms.associate { it.key to normalized(it.label) }
         // Prefer a logo whose provider label is exactly the brand rather than a plan variant.
@@ -189,4 +223,5 @@ internal object PlatformCatalogue {
         return out
     }
 }
+
 

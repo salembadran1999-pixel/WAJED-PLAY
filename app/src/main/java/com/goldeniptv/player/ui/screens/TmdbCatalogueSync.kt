@@ -26,28 +26,31 @@ internal data class TmdbCatalogueState(
     val region: String = "",
     val syncing: Boolean = false,
     val unavailable: Boolean = false,
-    val logoPaths: Map<String, String> = emptyMap()
+    val logoPaths: Map<String, String> = emptyMap(),
+    val activityDates: Map<String,String> = emptyMap()
 )
 
-private data class CachedMatch(val status: String, val providers: List<String>)
+private data class CachedMatch(val status: String, val providers: List<String>, val latestDate: String = "")
 
-private class TmdbMatchCache(context: Context) : SQLiteOpenHelper(context, "wajed_tmdb_v2.db", null, 1) {
+private class TmdbMatchCache(context: Context) : SQLiteOpenHelper(context, "wajed_tmdb_v2.db", null, 2) {
     override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE matches (region TEXT NOT NULL, item_key TEXT NOT NULL, status TEXT NOT NULL, providers TEXT NOT NULL, expires INTEGER NOT NULL, PRIMARY KEY(region,item_key))")
+        db.execSQL("CREATE TABLE matches (region TEXT NOT NULL, item_key TEXT NOT NULL, status TEXT NOT NULL, providers TEXT NOT NULL, expires INTEGER NOT NULL, latest_date TEXT NOT NULL DEFAULT '', PRIMARY KEY(region,item_key))")
     }
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if(oldVersion < 2) db.execSQL("ALTER TABLE matches ADD COLUMN latest_date TEXT NOT NULL DEFAULT ''")
+    }
     fun load(region: String): Map<String, CachedMatch> {
         val db = writableDatabase
         val now = System.currentTimeMillis()
         db.delete("matches","expires<=?",arrayOf(now.toString()))
         return buildMap {
-            db.rawQuery("SELECT item_key,status,providers FROM matches WHERE region=? AND expires>?", arrayOf(region,now.toString())).use { c ->
+            db.rawQuery("SELECT item_key,status,providers,latest_date FROM matches WHERE region=? AND expires>?", arrayOf(region,now.toString())).use { c ->
                 while(c.moveToNext()) {
                     val providers = runCatching {
                         val json = JSONArray(c.getString(2))
                         (0 until json.length()).mapNotNull { json.optString(it).takeIf(String::isNotBlank) }
                     }.getOrNull() ?: continue
-                    put(c.getString(0), CachedMatch(c.getString(1),providers))
+                    put(c.getString(0), CachedMatch(c.getString(1),providers,c.getString(3)))
                 }
             }
         }
@@ -61,7 +64,7 @@ private class TmdbMatchCache(context: Context) : SQLiteOpenHelper(context, "waje
                 val duration = if(row.status=="matched") 6L * 24*60*60*1000 else 20L * 60*60*1000
                 val values = ContentValues().apply {
                     put("region",region);put("item_key",key);put("status",row.status)
-                    put("providers",JSONArray(row.providers).toString());put("expires",System.currentTimeMillis()+duration)
+                    put("latest_date",row.latestDate);put("providers",JSONArray(row.providers).toString());put("expires",System.currentTimeMillis()+duration)
                 }
                 db.insertWithOnConflict("matches",null,values,SQLiteDatabase.CONFLICT_REPLACE)
             }
@@ -76,7 +79,7 @@ private class TmdbMatchCache(context: Context) : SQLiteOpenHelper(context, "waje
     }
 }
 
-private data class MatchCandidate(val identity: PlatformCatalogue.TmdbIdentity, val hash: String, val items: List<String>)
+private data class MatchCandidate(val identity: PlatformCatalogue.TmdbIdentity, val hash: String, val items: List<String>, val newest: Long)
 
 private fun identityHash(id: PlatformCatalogue.TmdbIdentity): String {
     val bytes = JSONArray(listOf(id.kind,id.title,id.year,id.tmdbId,id.imdbId,id.originalTitle)).toString().toByteArray(Charsets.UTF_8)
@@ -96,8 +99,8 @@ internal fun rememberTmdbCatalogue(library: List<MediaItem>, enabled: Boolean, p
                 library.asSequence().filter { it.kind==MediaKind.MOVIE || it.kind==MediaKind.SERIES }
                     .sortedByDescending { it.catalogueTimestampMs }
                     .groupBy(PlatformCatalogue::identity).map { (identity,items) ->
-                        MatchCandidate(identity,identityHash(identity),items.map(PlatformCatalogue::itemKey))
-                    }.filter { it.identity.title.isNotBlank() }
+                        MatchCandidate(identity,identityHash(identity),items.map(PlatformCatalogue::itemKey),items.maxOf { it.catalogueTimestampMs })
+                    }.filter { it.identity.title.isNotBlank() }.sortedWith(compareByDescending<MatchCandidate> { it.identity.year }.thenByDescending { it.newest })
             }
             if(candidates.isEmpty())return@repeatOnLifecycle
             val store = TmdbMatchCache.get(context)
@@ -121,11 +124,17 @@ internal fun rememberTmdbCatalogue(library: List<MediaItem>, enabled: Boolean, p
             suspend fun loadScope(scope: String): MutableMap<String,CachedMatch> = withContext(Dispatchers.IO) {
                 val previous = if(scope=="ALL") previousPrefs.getString("region","").orEmpty() else scope
                 legacy = if(previous.isNotBlank()) runCatching { store.load(previous).filterValues { it.status=="matched" && it.providers.isNotEmpty() } }.getOrDefault(emptyMap()) else emptyMap()
-                runCatching { store.load("v3:"+scope) }.getOrDefault(emptyMap()).toMutableMap()
+                legacy = legacy + runCatching { store.load("v3:"+scope).filterValues { it.status=="matched" && it.providers.isNotEmpty() } }.getOrDefault(emptyMap())
+                runCatching { store.load("v4:"+scope) }.getOrDefault(emptyMap()).toMutableMap()
             }
             var matches = loadScope(region)
             suspend fun publish(syncing: Boolean, unavailable: Boolean = false) {
-                state=TmdbCatalogueState(withContext(Dispatchers.Default) { verifiedMap(matches) },region,syncing,unavailable,logos.toMap())
+                val dates = withContext(Dispatchers.Default) { buildMap<String,String> {
+                    for(candidate in candidates) { val row=matches[candidate.hash] ?: continue
+                        if(row.status=="matched" && row.latestDate.isNotBlank()) candidate.items.forEach { put(it,row.latestDate) }
+                    }
+                } }
+                state=TmdbCatalogueState(withContext(Dispatchers.Default) { verifiedMap(matches) },region,syncing,unavailable,logos.toMap(),dates)
             }
             suspend fun mergeLogos(paths: Map<String,String>) {
                 if(paths.any { logos[it.key]!=it.value }) {
@@ -158,12 +167,12 @@ internal fun rememberTmdbCatalogue(library: List<MediaItem>, enabled: Boolean, p
                             val newRows=mutableMapOf<String,CachedMatch>()
                             for(result in response.items) {
                                 if(result.status=="matched" || result.status=="unresolved") {
-                                    newRows[batch[result.index].hash]=CachedMatch(result.status,result.providers)
+                                    newRows[batch[result.index].hash]=CachedMatch(result.status,result.providers,result.latestDate)
                                 }
                             }
                             if(newRows.isNotEmpty()){
                                 matches.putAll(newRows)
-                                withContext(Dispatchers.IO) { runCatching { store.save("v3:"+region,newRows) } }
+                                withContext(Dispatchers.IO) { runCatching { store.save("v4:"+region,newRows) } }
                             }
                             if(++batches==1||batches%2==0)publish(true)
                             delay(3500) // below the panel's per-device 20 requests/minute limit
@@ -182,3 +191,4 @@ internal fun rememberTmdbCatalogue(library: List<MediaItem>, enabled: Boolean, p
     }
     return state
 }
+

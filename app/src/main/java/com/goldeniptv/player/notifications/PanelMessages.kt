@@ -97,7 +97,7 @@ internal object PanelMessages {
                 .getString("registered_profile_id",null) == vault.activeProfileId()
     }
 
-    data class TmdbResult(val index: Int, val status: String, val providers: List<String>)
+    data class TmdbResult(val index: Int, val status: String, val providers: List<String>, val latestDate: String = "")
     data class TmdbBatch(val region: String, val algorithm: Int, val items: List<TmdbResult>, val logos: Map<String, String>)
 
     suspend fun tmdbMatch(context: Context, items: List<PlatformCatalogue.TmdbIdentity>): TmdbBatch {
@@ -107,12 +107,12 @@ internal object PanelMessages {
             data.put(JSONObject().put("title", item.title).put("year", item.year).put("kind",item.kind)
                 .put("tmdb_id",item.tmdbId).put("imdb_id",item.imdbId).put("original_title",item.originalTitle))
         }
-        val response = post(context, "tmdb-match.php", JSONObject().put("algorithm",3).put("items", data))
+        val response = post(context, "tmdb-match.php", JSONObject().put("algorithm",4).put("items", data))
         if (!response.optBoolean("ok")) throw IOException("TMDB unavailable")
         val results = response.optJSONArray("items") ?: throw IOException("Invalid TMDB response")
         val region = response.optString("region")
         val algorithm = response.optInt("algorithm", 0)
-        if (!(region == "ALL" || Regex("[A-Z]{2}").matches(region)) || algorithm != 3) throw IOException("TMDB panel update required")
+        if (!(region == "ALL" || Regex("[A-Z]{2}").matches(region)) || algorithm != 4) throw IOException("TMDB panel update required")
         val paths = response.optJSONObject("logo_paths") ?: JSONObject()
         val logos = buildMap {
             val names = paths.keys()
@@ -129,7 +129,7 @@ internal object PanelMessages {
             val providers = r.optJSONArray("providers") ?: JSONArray()
             TmdbResult(index, r.optString("status"), (0 until providers.length()).mapNotNull { j ->
                 providers.optString(j).takeIf { it.isNotBlank() }
-            })
+            }, r.optString("latest_date").takeIf { Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}").matches(it) }.orEmpty())
         }, logos)
     }
 
@@ -341,4 +341,5 @@ internal object PanelMessages {
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }
+
 

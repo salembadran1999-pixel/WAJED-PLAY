@@ -6,6 +6,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -79,7 +80,7 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
         value=localIndex?.let { index -> withContext(Dispatchers.Default){PlatformCatalogue.categoryFirst(index,verified)} }
     }
     val available by produceState<List<WajedPlatform>>(emptyList(), grouped, verified) {
-        value = withContext(Dispatchers.Default) { PlatformCatalogue.availablePlatforms(grouped.orEmpty(),verified) }
+        value = withContext(Dispatchers.Default) { PlatformCatalogue.featuredPlatforms(grouped.orEmpty()) }
     }
     val shownPlatforms=remember(available,platformQuery){available.filter { p ->
         platformQuery.isBlank() || p.label.contains(platformQuery.trim(),ignoreCase=true) ||
@@ -96,6 +97,9 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
                 (type == "all" || (type == "movie" && it.kind == MediaKind.MOVIE) || (type == "series" && it.kind == MediaKind.SERIES)) &&
                 (query.isBlank() || it.title.contains(query.trim(), ignoreCase = true)) }
         }
+    }
+    val listing by produceState<PlatformCatalogue.RecentListing?>(null, filtered, tmdb.activityDates) {
+        value = filtered?.let { items -> withContext(Dispatchers.Default) { PlatformCatalogue.recentListing(items,tmdb.activityDates) } }
     }
     val first = remember { FocusRequester() }
     val firstTile=remember { FocusRequester() }
@@ -161,7 +165,7 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
                                 Text(if(platformQuery.isNotBlank())"لا توجد منصة مطابقة" else if(tmdb.syncing||grouped==null) "جاري تجهيز المنصات" else "لا توجد منصات متاحة في مكتبتك",color=Color.White,fontWeight=FontWeight.SemiBold)
                             }
                         }
-                    }else LazyVerticalGrid(columns=GridCells.Fixed(if(portrait)2 else 4),modifier=Modifier.weight(1f).fillMaxWidth(),
+                    }else LazyVerticalGrid(columns=GridCells.Fixed(if(portrait)2 else 3),modifier=Modifier.weight(1f).fillMaxWidth(),
                         horizontalArrangement=Arrangement.spacedBy(if(portrait) 8.dp else 12.dp),verticalArrangement=Arrangement.spacedBy(10.dp),contentPadding=PaddingValues(vertical=3.dp)){
                         items(shownPlatforms,key={it.key}){ platform ->
                             PlatformTile(platform.key,platform.label,logos[platform.key],tileHeight,
@@ -188,22 +192,20 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
                     if(portrait) OutlinedTextField(query,{query=it.take(180)},Modifier.fillMaxWidth(),singleLine=true,
                         placeholder={Text("ابحث بالاسم",maxLines=1)},leadingIcon={Icon(Icons.Rounded.Search,null)})
                     if(selected=="unknown")Text("أعمال قيد الفحص أو لا تتوفر لها منصة مؤكدة.",color=WajedInk.muted,fontSize=12.sp)
-                    val results=filtered
+                    val results=listing
                     if(results==null)Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){CircularProgressIndicator(color=WajedInk.amber)}
-                    else if(results.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){Text("لا يوجد محتوى مطابق",color=WajedInk.muted)}
+                    else if(results.recent.isEmpty() && results.remaining.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){Text("لا يوجد محتوى مطابق",color=WajedInk.muted)}
                     else LazyVerticalGrid(columns=GridCells.Adaptive(if(portrait) 105.dp else 120.dp),modifier=Modifier.fillMaxWidth().weight(1f),
                         horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                        items(results,key={"${it.sourceKey}:${it.kind}:${it.id}"}){item ->
-                            var focused by remember { mutableStateOf(false) }
-                            Card(onClick={onOpen(item)},modifier=Modifier.onFocusChanged{focused=it.isFocused},
-                                shape=RoundedCornerShape(12.dp),border=BorderStroke(if(focused) 3.dp else 1.dp,if(focused)WajedInk.amber else Color(0xFF493652)),
-                                colors=CardDefaults.cardColors(containerColor=Color(0xFF21162B))){
-                                Box(Modifier.fillMaxWidth().aspectRatio(.70f).background(Color(0xFF302038)),contentAlignment=Alignment.Center){
-                                    Icon(if(item.kind==MediaKind.SERIES)Icons.Rounded.Tv else Icons.Rounded.Movie,null,tint=WajedInk.muted)
-                                    if(item.posterUrl.isNotBlank())AsyncImage(item.posterUrl,item.title,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
-                                }
-                                Text(item.title,color=Color.White,fontSize=12.sp,maxLines=3,modifier=Modifier.fillMaxWidth().padding(8.dp),fontWeight=FontWeight.SemiBold)
+                        if(results.recent.isNotEmpty()) {
+                            item(span={GridItemSpan(maxLineSpan)},key="recent_header"){ PlatformSectionTitle("الأحدث") }
+                            items(results.recent,key=PlatformCatalogue::itemKey){ item ->
+                                PlatformPoster(item,results.badges[PlatformCatalogue.itemKey(item)],onOpen)
                             }
+                        }
+                        if(results.remaining.isNotEmpty()) {
+                            item(span={GridItemSpan(maxLineSpan)},key="remaining_header"){ PlatformSectionTitle(if(results.recent.isEmpty())"المحتوى المتاح" else "باقي المحتوى") }
+                            items(results.remaining,key=PlatformCatalogue::itemKey){ item -> PlatformPoster(item,null,onOpen) }
                         }
                     }
                 }
@@ -262,5 +264,29 @@ private fun PlatformChip(label: String, selected: Boolean, click: () -> Unit) {
         border = BorderStroke(if (focused) 2.dp else 1.dp, if (focused || selected) WajedInk.amber else Color(0xFF493652))) {
         Text(label, color = if (selected) WajedInk.amber else Color.White, fontWeight = FontWeight.SemiBold,
             fontSize = 13.sp, modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp))
+    }
+}
+
+
+
+@Composable
+private fun PlatformSectionTitle(title:String) {
+    Text(title,color=WajedInk.amber,fontSize=18.sp,fontWeight=FontWeight.Bold,
+        modifier=Modifier.fillMaxWidth().padding(vertical=5.dp))
+}
+
+@Composable
+private fun PlatformPoster(item:MediaItem,badge:String?,onOpen:(MediaItem)->Unit) {
+    var focused by remember { mutableStateOf(false) }
+    Card(onClick={onOpen(item)},modifier=Modifier.onFocusChanged{focused=it.isFocused},
+        shape=RoundedCornerShape(12.dp),border=BorderStroke(if(focused) 3.dp else 1.dp,if(focused)WajedInk.amber else Color(0xFF493652)),
+        colors=CardDefaults.cardColors(containerColor=Color(0xFF21162B))){
+        Box(Modifier.fillMaxWidth().aspectRatio(.70f).background(Color(0xFF302038)),contentAlignment=Alignment.Center){
+            Icon(if(item.kind==MediaKind.SERIES)Icons.Rounded.Tv else Icons.Rounded.Movie,null,tint=WajedInk.muted)
+            if(item.posterUrl.isNotBlank())AsyncImage(item.posterUrl,item.title,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
+            if(badge!=null)Text(badge,color=Color(0xFF21162B),fontWeight=FontWeight.Bold,fontSize=10.sp,
+                modifier=Modifier.align(Alignment.TopEnd).padding(5.dp).background(WajedInk.amber,RoundedCornerShape(6.dp)).padding(horizontal=5.dp,vertical=3.dp))
+        }
+        Text(item.title,color=Color.White,fontSize=12.sp,maxLines=3,modifier=Modifier.fillMaxWidth().padding(8.dp),fontWeight=FontWeight.SemiBold)
     }
 }

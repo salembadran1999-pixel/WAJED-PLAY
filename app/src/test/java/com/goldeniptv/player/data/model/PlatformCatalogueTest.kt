@@ -52,6 +52,20 @@ class PlatformCatalogueTest {
         assertEquals(listOf("netflix","tmdb:new stream"),PlatformCatalogue.availablePlatforms(groups,verified).map { it.key })
         assertEquals(mapOf("netflix" to "/brand.png"),PlatformCatalogue.logoPathsByPlatform(mapOf("Netflix" to "/brand.png","Netflix Standard with Ads" to "/variant.png","Other" to "https://unsafe.example/a.png")))
     }
+    @Test fun categoryFirstPreservesPrimaryAndAddsVerifiedWithoutDuplicates() {
+        val primary=movie(category="AR | NETFLIX | أفلام")
+        val secondary=movie().copy(id="2",secondaryCategories=listOf("NETFLIX SERIES","NETFLIX"))
+        val tmdb=movie().copy(id="3")
+        val unverified=movie(category="شاهد مؤخراً").copy(id="4")
+        val index=PlatformCatalogue.categoryIndex(listOf(secondary,tmdb,primary,unverified))
+        val groups=PlatformCatalogue.categoryFirst(index,mapOf(PlatformCatalogue.itemKey(primary) to listOf("Netflix","Shahid"),PlatformCatalogue.itemKey(tmdb) to listOf("Netflix")))
+        assertEquals(listOf(primary,secondary,tmdb),groups["netflix"])
+        assertEquals(listOf(primary),groups["shahid"])
+        assertEquals(emptySet<String>(),PlatformCatalogue.categoryKeys("شاهد مؤخراً"))
+        assertEquals(emptySet<String>(),PlatformCatalogue.categoryKeys("Netflix vs Disney+"))
+        assertEquals(setOf("shahid"),PlatformCatalogue.categoryKeys("مسلسلات شاهد VIP"))
+        assertEquals(listOf("shahid","netflix"),PlatformCatalogue.availablePlatforms(groups,emptyMap()).map { it.key })
+    }
     @Test fun allKindsExceptVodExcluded() {
         assertEquals(emptyMap<String, List<MediaItem>>(), PlatformCatalogue.group(listOf(movie().copy(kind = MediaKind.LIVE))))
     }

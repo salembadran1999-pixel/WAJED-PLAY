@@ -103,8 +103,70 @@ internal object PlatformCatalogue {
             if (key.startsWith("tmdb:")) WajedPlatform(key, name, emptyList()) else null
         }.sortedBy { it.label }
 
+    // Only explicit category labels qualify. Avoid phrases such as "شاهد مؤخراً",
+    // "Netflix vs Disney" and arbitrary title similarities.
+    private val categoryWords = setOf(
+        "ar","en","uk","us","kw","eg","sa","ae","qa","om","bh","tr","fr","de","es","it","in","pk","br","lat","eu","asia","arab","arabic","english","turkish","hindi","korean","indian","foreign","international",
+        "movies","movie","films","film","series","tv","shows","show","vod","original","originals","exclusive","exclusives","new","latest","dubbed","subbed","subtitles","multi","hd","fhd","uhd","4k","8k","sd","1080p","720p","2160p","platform","platforms",
+        "افلام","فيلم","مسلسلات","مسلسل","محتوى","منصة","منصات","عربي","عربية","العربية","اجنبي","اجنبية","الاجنبية","انجليزي","انجليزية","تركي","تركية","هندي","هندية","كوري","كورية","مترجم","مترجمة","مدبلج","مدبلجة","حصري","حصريات","الجديدة","جديد","جديدة","الاصلية","اصلي","خليجي","خليجية","مصرية","مصري","عالمية","عالمي","اسيوية","اسيوي","اوروبية","اوروبي","امريكية","امريكي"
+    )
+
+    private val categoryAliases = platforms.flatMap { p -> p.aliases.map { normalized(it) to p.key } }
+        .distinct().sortedByDescending { it.first.length }
+    private val categorySeparators = Regex("""[|/:;»«•·–—\[\]{}()_-]+""")
+    private val categoryTokens = Regex("""[\p{L}\p{N}]+""")
+    private val categoryCache = object : LinkedHashMap<String,Set<String>>(2048, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String,Set<String>>?) = size > 2048
+    }
+
+    fun categoryKeys(category: String): Set<String> {
+        val text=normalized(category)
+        if(text.isBlank()) return emptySet()
+        synchronized(categoryCache) { categoryCache[text] }?.let { return it }
+        fun classify(): Set<String> {
+            val found=patterns.filterValues { rules -> rules.any { it.containsMatchIn(text) } }.keys
+            if(found.size!=1)return emptySet()
+            val key=found.single()
+            val aliases=categoryAliases.filter { it.second==key }.map { it.first }
+            // A distinct branded segment in a decorated provider category is explicit.
+            val segments=text.split(categorySeparators).map { it.trim() }.filter { it.isNotBlank() }
+            if(key!="shahid" && segments.size>1 && segments.any { it in aliases })return setOf(key)
+            var residual=text
+            for(alias in aliases)residual=residual.replace(Regex("(?<![\\p{L}\\p{N}])"+Regex.escape(alias)+"(?![\\p{L}\\p{N}])")," ")
+            val tokens=categoryTokens.findAll(residual).map { it.value }.toList()
+            if(tokens.all { it in categoryWords || it.toIntOrNull()?.let { year -> year in 1900..2100 }==true })return setOf(key)
+            return emptySet()
+        }
+        return classify().also { synchronized(categoryCache) { categoryCache[text]=it } }
+    }
+
+    data class CategoryIndex(val items: List<MediaItem>,val groups: Map<String,List<MediaItem>>)
+
+    /** First pass the primary category; then explicit secondary categories, preserving order. */
+    fun categoryIndex(items: List<MediaItem>): CategoryIndex {
+        val vod=items.filter { it.kind==MediaKind.MOVIE || it.kind==MediaKind.SERIES }.distinctBy(::itemKey)
+        val groups=linkedMapOf<String,LinkedHashMap<String,MediaItem>>()
+        fun add(item:MediaItem,keys:Set<String>){keys.forEach { key -> groups.getOrPut(key){linkedMapOf()}.getOrPut(itemKey(item)){item} }}
+        vod.forEach { item -> add(item,categoryKeys(item.category)) }
+        vod.forEach { item -> add(item,item.secondaryCategories.flatMap(::categoryKeys).toSet()) }
+        return CategoryIndex(vod,groups.mapValues { it.value.values.toList() })
+    }
+
+    /** Verified external data supplements direct category assignments; never drops a direct assignment. */
+    fun categoryFirst(index: CategoryIndex,verified: Map<String,List<String>>): Map<String,List<MediaItem>> {
+        val out=linkedMapOf<String,LinkedHashMap<String,MediaItem>>()
+        index.groups.forEach { (key,items) -> out[key]=LinkedHashMap<String,MediaItem>().apply { items.forEach { put(itemKey(it),it) } } }
+        index.items.forEach { item ->
+            verified[itemKey(item)].orEmpty().filter { it.isNotBlank() }.map(::providerKey).distinct().forEach { key ->
+                out.getOrPut(key){linkedMapOf()}.getOrPut(itemKey(item)){item}
+            }
+        }
+        return out.mapValues { it.value.values.toList() }
+    }
+
     fun availablePlatforms(grouped: Map<String,List<MediaItem>>, verified: Map<String,List<String>>): List<WajedPlatform> =
         (platforms + verifiedPlatforms(verified)).filter { grouped[it.key]?.isNotEmpty() == true }
+            .sortedBy { listOf("shahid","osn","netflix","watchit","starz","apple","disney","prime").indexOf(it.key).let { rank -> if(rank < 0) Int.MAX_VALUE else rank } }
 
     fun logoPathsByPlatform(logos: Map<String,String>): Map<String,String> = buildMap {
         val knownLabels=platforms.associate { it.key to normalized(it.label) }

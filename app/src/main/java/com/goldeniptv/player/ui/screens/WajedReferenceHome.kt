@@ -318,7 +318,7 @@ private fun ReferenceTile(
                     Image(painterResource(R.drawable.wajed_premium_live_icon), null,
                         Modifier.size(fittedIcon), contentScale = ContentScale.Fit)
                 } else if (icon == Icons.Rounded.Apps) {
-                    WajedPlatformsGlyph(Modifier.size(fittedIcon))
+                    WajedPlatformsGlyph(Modifier.size((fittedIcon*1.28f).coerceAtMost(availableIcon).coerceAtMost(maxWidth*.72f)))
                 } else {
                     Box(Modifier.size(fittedIcon).background(Brush.radialGradient(listOf(
                         accent.copy(alpha = if (focused) .27f else .16f), Color.Transparent

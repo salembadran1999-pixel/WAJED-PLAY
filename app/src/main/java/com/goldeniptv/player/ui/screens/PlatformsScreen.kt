@@ -2,6 +2,8 @@ package com.goldeniptv.player.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -21,7 +23,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.goldeniptv.player.R
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
@@ -39,24 +44,23 @@ import com.goldeniptv.player.ui.theme.WajedInk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Original WAJED icon: a mosaic of streaming screens, independent of third-party brand marks. */
+/** Graphic extracted from the user's supplied WAJED design, stored offline. */
 @Composable
 internal fun WajedPlatformsGlyph(modifier: Modifier = Modifier) {
-    val colors=listOf(Color(0xFF9B45D5),Color(0xFFDA5BB7),Color(0xFF6655CF),Color(0xFFF9B95C))
-    val icons=listOf(Icons.Rounded.PlayArrow,Icons.Rounded.Movie,Icons.Rounded.Tv,Icons.Rounded.PlayArrow)
-    Column(modifier,verticalArrangement=Arrangement.spacedBy(3.dp)) {
-        repeat(2){ row ->
-            Row(Modifier.weight(1f).fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(3.dp)){
-                repeat(2){col ->
-                    val i=row*2+col
-                    Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(6.dp))
-                        .background(Brush.linearGradient(listOf(colors[i],colors[i].copy(alpha=.53f)))),contentAlignment=Alignment.Center){
-                        Icon(icons[i],null,Modifier.fillMaxSize(.73f),tint=Color.White)
-                    }
-                }
-            }
-        }
-    }
+    Image(painterResource(R.drawable.wajed_platforms_mosaic), "المنصات",
+        modifier.clip(RoundedCornerShape(12.dp)),contentScale=ContentScale.Fit)
+}
+
+private fun platformArtwork(key:String): Int? = when(key){
+    "shahid" -> R.drawable.wajed_platform_shahid
+    "osn" -> R.drawable.wajed_platform_osn
+    "netflix" -> R.drawable.wajed_platform_netflix
+    "watchit" -> R.drawable.wajed_platform_watchit
+    "starz" -> R.drawable.wajed_platform_starz
+    "apple" -> R.drawable.wajed_platform_apple
+    "disney" -> R.drawable.wajed_platform_disney
+    "prime" -> R.drawable.wajed_platform_prime
+    else -> null
 }
 
 @Composable
@@ -65,13 +69,22 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
     var type by rememberSaveable { mutableStateOf("all") }
     var query by rememberSaveable { mutableStateOf("") }
     var credits by remember { mutableStateOf(false) }
+    var platformSearch by rememberSaveable { mutableStateOf(false) }
+    var platformQuery by rememberSaveable { mutableStateOf("") }
     val verified = tmdb.verified
-    val grouped by produceState<Map<String, List<MediaItem>>?>(null, library, verified) {
-        value = withContext(Dispatchers.Default) { PlatformCatalogue.group(library, verified, strict = true) }
+    val localIndex by produceState<PlatformCatalogue.CategoryIndex?>(null,library) {
+        value=withContext(Dispatchers.Default){PlatformCatalogue.categoryIndex(library)}
+    }
+    val grouped by produceState<Map<String,List<MediaItem>>?>(null,localIndex,verified) {
+        value=localIndex?.let { index -> withContext(Dispatchers.Default){PlatformCatalogue.categoryFirst(index,verified)} }
     }
     val available by produceState<List<WajedPlatform>>(emptyList(), grouped, verified) {
         value = withContext(Dispatchers.Default) { PlatformCatalogue.availablePlatforms(grouped.orEmpty(),verified) }
     }
+    val shownPlatforms=remember(available,platformQuery){available.filter { p ->
+        platformQuery.isBlank() || p.label.contains(platformQuery.trim(),ignoreCase=true) ||
+            p.aliases.any { it.contains(platformQuery.trim(),ignoreCase=true) }
+    }}
     val logos by produceState<Map<String,String>>(emptyMap(),tmdb.logoPaths) {
         value=withContext(Dispatchers.Default){ PlatformCatalogue.logoPathsByPlatform(tmdb.logoPaths) }
     }
@@ -85,14 +98,26 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
         }
     }
     val first = remember { FocusRequester() }
-    WajedInitialFocus(first, WajedRemoteMode())
-    fun back() {
-        if(selected.isNotBlank()){selected="";query="";type="all"}else onBack()
+    val firstTile=remember { FocusRequester() }
+    val remote=WajedRemoteMode()
+    WajedInitialFocus(first, remote)
+    var focusedHub by remember(selected){mutableStateOf(false)}
+    LaunchedEffect(remote,selected,shownPlatforms.isNotEmpty(),platformSearch){
+        if(remote&&selected.isBlank()&&shownPlatforms.isNotEmpty()&&!platformSearch&&!focusedHub){
+            withFrameNanos { }
+            runCatching { firstTile.requestFocus() }
+            focusedHub=true
+        }
     }
-    BackHandler(enabled=selected.isNotBlank()){back()}
+    fun back() {
+        if(selected.isNotBlank()){selected="";query="";type="all"}
+        else if(platformSearch){platformSearch=false;platformQuery=""}
+        else onBack()
+    }
+    BackHandler(enabled=selected.isNotBlank()||platformSearch){back()}
     if (credits) AlertDialog(onDismissRequest = { credits = false },
         title = { Text("مصادر بيانات المنصات") },
-        text = { Text("الإتاحة من JustWatch عبر TMDB في جميع الدول التي تتوفر لها بيانات (أو الدولة المحددة من الإدارة)، ومنصات العرض الأصلية الموثقة للمسلسلات.\nThis product uses the TMDB API but is not endorsed or certified by TMDB.") },
+        text = { Text("تبدأ المنصات من الكاتجري الرئيسي والفرعي الصريح، وتُستكمل بمطابقات TMDB وJustWatch المؤكدة في الدول المتاحة.\nThis product uses the TMDB API but is not endorsed or certified by TMDB.") },
         confirmButton = { TextButton(onClick = { credits = false }) { Text("إغلاق") } })
     val label = when(selected){
         "all" -> "كل المحتوى"
@@ -101,49 +126,60 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
         else -> available.firstOrNull { it.key==selected }?.label ?: PlatformCatalogue.platforms.firstOrNull { it.key==selected }?.label ?: "المنصة"
     }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        BoxWithConstraints(Modifier.fillMaxSize().background(wajedStageBrush())){
-            val portrait=maxWidth<600.dp
-            val minTile=if(portrait) 108.dp else 150.dp
-            Column(Modifier.fillMaxSize().padding(if(portrait) 12.dp else 18.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                    IconButton(onClick={back()},modifier=Modifier.focusRequester(first)){Icon(Icons.Rounded.ArrowBack,"رجوع",tint=Color.White)}
-                    if(selected.isBlank()) WajedPlatformsGlyph(Modifier.size(34.dp))
-                    else if(selected!="all"&&selected!="unknown") PlatformLogo(label,logos[selected],Modifier.size(43.dp))
-                    Column(Modifier.weight(1f)){
-                        Text(label,color=Color.White,fontWeight=FontWeight.Bold,fontSize=if(portrait) 20.sp else 25.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
-                        Text(when {
-                            tmdb.unavailable -> "آخر النتائج المتحققة فقط"
-                            tmdb.syncing -> "يتم تحديث المنصات تلقائياً"
-                            tmdb.region=="ALL" -> "جميع الدول المتاحة"
-                            tmdb.region.isNotBlank() -> "دولة الإتاحة: ${tmdb.region}"
-                            else -> "تصفح منصات مكتبتك"
-                        },color=WajedInk.muted,fontSize=12.sp,maxLines=2)
-                    }
-                    if(tmdb.syncing) CircularProgressIndicator(Modifier.size(17.dp),strokeWidth=2.dp,color=WajedInk.amber)
-                    TextButton(onClick={credits=true}){Text("TMDB",fontSize=11.sp)}
-                    if(!portrait) WajedBrandLockup(compact=true,wordmarkWidth=75.dp)
-                }
+        BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF16091D))){
+            val portrait=maxWidth<600.dp || maxHeight>maxWidth
+            val headerHeight=if(portrait) 66.dp else (maxHeight*.18f).coerceIn(55.dp,100.dp)
+            val footerHeight=if(portrait) 30.dp else (maxHeight*.115f).coerceIn(30.dp,64.dp)
+            val padding=if(portrait) 12.dp else (maxWidth*.027f).coerceIn(16.dp,36.dp)
+            val tileHeight=if(portrait) 102.dp else ((maxHeight-headerHeight-footerHeight-36.dp)/2).coerceAtLeast(80.dp)
+            if(selected.isBlank()) Image(painterResource(R.drawable.wajed_premium_home_backdrop),null,Modifier.matchParentSize(),contentScale=ContentScale.Crop)
+            Column(Modifier.fillMaxSize().padding(horizontal=padding,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 if(selected.isBlank()){
-                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
-                        PlatformChip("كل المحتوى",false){selected="all"}
-                        if(grouped?.get("unknown")?.isNotEmpty()==true)PlatformChip("غير مؤكد",false){selected="unknown"}
+                    // Mirrored header matching the supplied TV design: brand right, title centered,
+                    // explicit search and back actions left.
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr){
+                        Box(Modifier.fillMaxWidth().height(headerHeight),contentAlignment=Alignment.Center){
+                            Row(Modifier.align(Alignment.CenterStart),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
+                                HubAction("رجوع",Icons.Rounded.ArrowBack,Modifier.focusRequester(first),!portrait){back()}
+                                HubAction("بحث",Icons.Rounded.Search,Modifier,false){platformSearch=!platformSearch;if(!platformSearch)platformQuery=""}
+                            }
+                            Column(horizontalAlignment=Alignment.CenterHorizontally,modifier=Modifier.widthIn(max=if(portrait) 100.dp else 200.dp)){
+                                Text("المنصات",color=Color.White,fontWeight=FontWeight.ExtraBold,fontSize=if(portrait) 19.sp else 27.sp)
+                                Box(Modifier.width(if(portrait) 65.dp else 125.dp).height(2.dp).background(Brush.horizontalGradient(listOf(Color.Transparent,Color(0xFFE348E6),Color.Transparent))))
+                            }
+                            WajedBrandLockup(compact=true,wordmarkWidth=if(portrait) 70.dp else 115.dp,modifier=Modifier.align(Alignment.CenterEnd))
+                        }
                     }
-                    if(available.isEmpty()){
+                    if(platformSearch){
+                        OutlinedTextField(platformQuery,{platformQuery=it.take(100)},Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("ابحث عن منصة")},leadingIcon={Icon(Icons.Rounded.Search,null)})
+                    }
+                    if(shownPlatforms.isEmpty()){
                         Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){
                             Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)){
                                 if(tmdb.syncing || grouped==null)CircularProgressIndicator(color=WajedInk.amber)
-                                else WajedPlatformsGlyph(Modifier.size(50.dp))
-                                Text(if(tmdb.syncing||grouped==null) "جاري تجهيز منصات مكتبتك" else "لا توجد منصات مؤكدة بعد",color=Color.White,fontWeight=FontWeight.SemiBold)
-                                Text("يمكنك مشاهدة مكتبتك من كل المحتوى",color=WajedInk.muted,fontSize=12.sp,textAlign=TextAlign.Center)
+                                else WajedPlatformsGlyph(Modifier.size(54.dp))
+                                Text(if(platformQuery.isNotBlank())"لا توجد منصة مطابقة" else if(tmdb.syncing||grouped==null) "جاري تجهيز المنصات" else "لا توجد منصات متاحة في مكتبتك",color=Color.White,fontWeight=FontWeight.SemiBold)
                             }
                         }
-                    }else LazyVerticalGrid(columns=GridCells.Adaptive(minTile),modifier=Modifier.weight(1f).fillMaxWidth(),
-                        horizontalArrangement=Arrangement.spacedBy(10.dp),verticalArrangement=Arrangement.spacedBy(10.dp),contentPadding=PaddingValues(bottom=12.dp)){
-                        items(available,key={it.key}){ platform ->
-                            PlatformTile(platform.label,logos[platform.key],if(portrait) 68.dp else 78.dp){selected=platform.key;type="all";query=""}
+                    }else LazyVerticalGrid(columns=GridCells.Fixed(if(portrait)2 else 4),modifier=Modifier.weight(1f).fillMaxWidth(),
+                        horizontalArrangement=Arrangement.spacedBy(if(portrait) 8.dp else 12.dp),verticalArrangement=Arrangement.spacedBy(10.dp),contentPadding=PaddingValues(vertical=3.dp)){
+                        items(shownPlatforms,key={it.key}){ platform ->
+                            PlatformTile(platform.key,platform.label,logos[platform.key],tileHeight,
+                                if(platform.key==shownPlatforms.firstOrNull()?.key)Modifier.focusRequester(firstTile) else Modifier){selected=platform.key;type="all";query=""}
                         }
                     }
+                    Row(Modifier.fillMaxWidth().height(footerHeight),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                        if(!portrait){Text("اختيار",color=Color.White,fontSize=12.sp);Text("OK",color=WajedInk.amber,fontSize=12.sp,modifier=Modifier.border(1.dp,WajedInk.amber,RoundedCornerShape(7.dp)).padding(horizontal=6.dp,vertical=2.dp));Text("• رجوع",color=Color.White,fontSize=12.sp)}
+                        if(tmdb.syncing)CircularProgressIndicator(Modifier.size(13.dp),strokeWidth=2.dp,color=WajedInk.amber)
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick={credits=true}){Text("TMDB · JustWatch",fontSize=10.sp,color=WajedInk.muted)}
+                    }
                 }else {
+                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                        IconButton(onClick={back()},modifier=Modifier.focusRequester(first)){Icon(Icons.Rounded.ArrowBack,"رجوع",tint=Color.White)}
+                        Text(label,color=Color.White,fontWeight=FontWeight.Bold,fontSize=24.sp,modifier=Modifier.weight(1f))
+                        WajedBrandLockup(compact=true,wordmarkWidth=80.dp)
+                    }
                     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
                         listOf("all" to "الكل","movie" to "أفلام","series" to "مسلسلات").forEach { (id,text) -> PlatformChip(text,type==id){type=id} }
                         if(!portrait) OutlinedTextField(query,{query=it.take(180)},Modifier.weight(1f),singleLine=true,
@@ -188,16 +224,31 @@ private fun PlatformLogo(label:String,path:String?,modifier:Modifier=Modifier){
 }
 
 @Composable
-private fun PlatformTile(label:String,path:String?,logoSize:androidx.compose.ui.unit.Dp,click:()->Unit){
+private fun HubAction(label:String,icon:androidx.compose.ui.graphics.vector.ImageVector,modifier:Modifier,showLabel:Boolean,click:()->Unit){
     var focused by remember{mutableStateOf(false)}
-    Card(onClick=click,modifier=Modifier.onFocusChanged{focused=it.isFocused}.fillMaxWidth(),shape=RoundedCornerShape(15.dp),
-        border=BorderStroke(if(focused)3.dp else 1.dp,if(focused)WajedInk.amber else Color(0xFF493652)),
-        colors=CardDefaults.cardColors(containerColor=Color(0xFF21162B))){
-        Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(if(focused)Color(0xFF55315D) else Color(0xFF30203C),Color(0xFF1B1126)))).padding(12.dp),
-            horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
-            PlatformLogo(label,path,Modifier.size(logoSize))
-            Text(label,color=Color.White,fontWeight=FontWeight.SemiBold,fontSize=13.sp,maxLines=2,
-                textAlign=TextAlign.Center,overflow=TextOverflow.Ellipsis,modifier=Modifier.heightIn(min=32.dp))
+    Surface(onClick=click,modifier=modifier.onFocusChanged{focused=it.isFocused}.height(42.dp),
+        shape=RoundedCornerShape(25.dp),color=Color(0x882E1639),border=BorderStroke(if(focused)2.dp else 1.dp,if(focused)WajedInk.amber else Color(0xFF895193))){
+        Row(Modifier.padding(horizontal=13.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
+            Icon(icon,label,tint=Color.White,modifier=Modifier.size(21.dp))
+            if(showLabel)Text(label,color=Color.White,fontSize=13.sp)
+        }
+    }
+}
+
+@Composable
+private fun PlatformTile(key:String,label:String,path:String?,height:androidx.compose.ui.unit.Dp,modifier:Modifier=Modifier,click:()->Unit){
+    var focused by remember{mutableStateOf(false)}
+    val artwork=platformArtwork(key)
+    val shape=RoundedCornerShape(17.dp)
+    Card(onClick=click,modifier=modifier.onFocusChanged{focused=it.isFocused}.fillMaxWidth().height(height).semantics{contentDescription=label},
+        shape=shape,border=BorderStroke(if(focused)3.dp else 1.15.dp,if(focused)Color(0xFFFFCD63) else Color(0xFF8B468D)),
+        colors=CardDefaults.cardColors(containerColor=Color(0xFF24102E))){
+        BoxWithConstraints(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF341738),Color(0xFF1F1028)))),contentAlignment=Alignment.Center){
+            if(artwork!=null)Image(painterResource(artwork),null,Modifier.fillMaxSize(.96f),contentScale=ContentScale.Fit)
+            else Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp),modifier=Modifier.padding(8.dp)){
+                PlatformLogo(label,path,Modifier.size((maxHeight*.55f).coerceIn(32.dp,80.dp)))
+                Text(label,color=Color.White,fontWeight=FontWeight.Bold,fontSize=13.sp,maxLines=2,textAlign=TextAlign.Center,overflow=TextOverflow.Ellipsis)
+            }
         }
     }
 }

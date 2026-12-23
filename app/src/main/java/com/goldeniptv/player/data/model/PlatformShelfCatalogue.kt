@@ -14,7 +14,8 @@ internal object PlatformShelfCatalogue {
         val primary: MediaItem,
         val versions: List<MediaItem>,
         val title: String,
-        val badge: String?
+        val badge: String?,
+        val rating: Double? = null
     ) {
         val key: String get() = PlatformCatalogue.itemKey(primary)
         val kind: MediaKind get() = primary.kind
@@ -65,7 +66,7 @@ internal object PlatformShelfCatalogue {
             else -> null
         }
     }
-    fun build(listing:PlatformCatalogue.RecentListing,displayTitles:Map<String,String> = emptyMap()):Shelves {
+    fun build(listing:PlatformCatalogue.RecentListing,displayTitles:Map<String,String> = emptyMap(),ratings:Map<String,Double> = emptyMap()):Shelves {
         val original=listing.recent+listing.remaining
         val seen=HashSet<String>()
         val buckets=linkedMapOf<Pair<MediaKind,String>,MutableList<Group>>()
@@ -91,7 +92,9 @@ internal object PlatformShelfCatalogue {
             val label=labels.singleOrNull() ?: original.singleOrNull()
             val shown=if(first.display.any{it in '\u0600'..'\u06ff'} || label==null)first.display
                 else if(first.identity.year>0 && yearSuffix.find(label)==null) "$label (${first.identity.year})" else label
-            val work=Work(best.item,g.members.map{it.item},shown,badge)
+            val scores=g.members.mapNotNull{ratings[PlatformCatalogue.itemKey(it.item)]?.takeIf{v->v.isFinite()&&v in 0.0..10.0}}.distinct()
+            val score=scores.singleOrNull()
+            val work=Work(best.item,g.members.map{it.item},shown,badge,score)
             if(g.members.any { PlatformCatalogue.itemKey(it.item) in recentIds })recent.add(work) else remaining.add(work)
         }
         return Shelves(recent,remaining)

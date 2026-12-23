@@ -41,4 +41,28 @@ class PlatformShelfCatalogueTest {
         assertEquals("رشاش (2021)",result.recent.single().title)
         assertEquals(a,result.recent.single().primary)
     }
+
+    @Test fun sortsAllWorksByReleaseDateNotRecentBucket(){
+        val old=item("old","Old (2020)")
+        val middle=item("middle","Middle (2024)")
+        val newest=item("new","Newest (2026)")
+        val dates=mapOf(PlatformCatalogue.itemKey(old) to "2020-06-01",PlatformCatalogue.itemKey(newest) to "2026-03-01")
+        val shelves=PlatformShelfCatalogue.build(listing(listOf(old),listOf(middle,newest)),activityDates=dates,now=1800000000000L)
+        assertEquals(listOf("new","middle","old"),shelves.newestFirst.map{it.primary.id})
+    }
+    @Test fun latestEpisodeDateMovesReturningSeriesAhead(){
+        val returning=item("returning","Returning (2018)",MediaKind.SERIES)
+        val newer=item("newer","Newer (2025)",MediaKind.SERIES)
+        val unknown=item("unknown","Unknown",MediaKind.SERIES)
+        val dates=mapOf(PlatformCatalogue.itemKey(returning) to "2026-09-10",PlatformCatalogue.itemKey(newer) to "2025-11-01")
+        val shelves=PlatformShelfCatalogue.build(listing(emptyList(),listOf(unknown,newer,returning)),activityDates=dates,now=1800000000000L)
+        assertEquals(listOf("returning","newer","unknown"),shelves.newestFirst.map{it.primary.id})
+    }
+
+    @Test fun undatedEntriesFollowKnownClassicFilms(){
+        val classic=item("classic","Classic (1952)")
+        val unknown=item("unknown","Unknown")
+        val shelves=PlatformShelfCatalogue.build(listing(listOf(unknown),listOf(classic)))
+        assertEquals(listOf("classic","unknown"),shelves.newestFirst.map{it.primary.id})
+    }
 }

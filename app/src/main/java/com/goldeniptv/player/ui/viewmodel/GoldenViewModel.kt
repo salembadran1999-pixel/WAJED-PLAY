@@ -92,7 +92,8 @@ import java.util.UUID
     val isTestingConnection: Boolean = false,
     val testResult: String? = null,
     val catalogueRefreshStatus: String? = null,
-    val historyClearStatus: String? = null
+    val historyClearStatus: String? = null,
+    val fullscreenCatalogueRefresh: Boolean = false
 )
 
 class GoldenViewModel(application: Application) : AndroidViewModel(application) {
@@ -123,7 +124,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
         catalogueRefreshJob?.cancel()
         playRequestGeneration++
         uiState.value = uiState.value.copy(episodeError = null, isLoadingEpisodes = false,
-            guideStatus = null, partialNotice = null)
+            guideStatus = null, partialNotice = null, fullscreenCatalogueRefresh = false)
     }
     fun dismissPartialNotice() {
         uiState.value = uiState.value.copy(partialNotice = null)
@@ -1192,9 +1193,11 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     // Refresh a signed-in catalogue without clearing the existing list on failure.
-    fun refreshSettingsCatalogue() {
+    fun refreshSettingsCatalogue() = refreshCatalogue(fullscreen = false)
+
+    private fun refreshCatalogue(fullscreen: Boolean) {
         val snapshot = uiState.value
-        if (!snapshot.connected || snapshot.isLoading) return
+        if (!snapshot.connected || snapshot.isLoading || snapshot.fullscreenCatalogueRefresh) return
         val credentials = activeXtreamCredentials
         val playlist = if (credentials == null) (snapshot.items.firstOrNull()?.sourceKey
             ?: snapshot.savedSources.firstOrNull { it.id == snapshot.activeSourceId }?.playlistUrl).orEmpty() else ""
@@ -1203,8 +1206,10 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
             uiState.value = snapshot.copy(catalogueRefreshStatus = "لا يوجد مصدر متاح للتحديث")
             return
         }
+        uiState.value = snapshot.copy(isLoading = true, fullscreenCatalogueRefresh = fullscreen,
+            loadingMessage = if (fullscreen) "جارٍ الاتصال بمصدر الاشتراك…" else null,
+            catalogueRefreshStatus = "جارٍ تحديث القوائم")
         catalogueRefreshJob = viewModelScope.launch {
-            uiState.value = uiState.value.copy(isLoading = true, catalogueRefreshStatus = "جارٍ تحديث القوائم")
             fun sameSession(): Boolean {
                 val current = uiState.value
                 return current.connected && current.activeProfileId == snapshot.activeProfileId &&
@@ -1214,14 +1219,20 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
                 var missing = emptyList<MediaKind>()
                 val items = if (credentials != null) {
                     repository.testXtream(credentials)
+                    if (sameSession() && fullscreen) uiState.value = uiState.value.copy(
+                        loadingMessage = getApplication<Application>().getString(R.string.golden_loading_catalogue))
                     val downloaded = repository.loadXtreamLibraryAfterPanelAuthentication(credentials) { missing = it }
                     withContext(Dispatchers.Default) { downloaded + snapshot.items.filter { it.kind in missing } }
-                } else repository.connectM3u(playlist)
+                } else {
+                    if (sameSession() && fullscreen) uiState.value = uiState.value.copy(
+                        loadingMessage = "جارٍ تحميل القنوات والأفلام والمسلسلات…")
+                    repository.connectM3u(playlist)
+                }
                 if (sameSession()) {
                     uiState.value = if (items.isEmpty() && snapshot.items.isNotEmpty())
-                        uiState.value.copy(isLoading = false, catalogueRefreshStatus = "المصدر أعاد قائمة فارغة؛ تم الاحتفاظ بالقوائم الحالية")
+                        uiState.value.copy(isLoading = false, loadingMessage = null, catalogueRefreshStatus = "المصدر أعاد قائمة فارغة؛ تم الاحتفاظ بالقوائم الحالية")
                     else uiState.value.copy(
-                        items = items, isLoading = false, catalogueRefreshStatus = if (missing.isEmpty())
+                        items = items, isLoading = false, loadingMessage = if (fullscreen) "جارٍ تجهيز المحتوى للعرض…" else null, catalogueRefreshStatus = if (missing.isEmpty())
                             "تم تحديث القوائم: ${items.size} عنصر" else "تم تحديث الأقسام المتاحة والاحتفاظ بالأقسام التي تعذر تحميلها"
                     )
                 }
@@ -1229,7 +1240,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
                 throw cancelled
             } catch (_: Exception) {
                 if (sameSession()) uiState.value = uiState.value.copy(
-                    isLoading = false, catalogueRefreshStatus = "تعذر التحديث؛ تم الاحتفاظ بالقوائم الحالية"
+                    isLoading = false, loadingMessage = null, catalogueRefreshStatus = "تعذر التحديث؛ تم الاحتفاظ بالقوائم الحالية"
                 )
             }
         }
@@ -1244,7 +1255,15 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
 
     /** Reload the active provider without logging out or deleting the current catalogue. */
     fun restartSession() {
-        refreshSettingsCatalogue()
+        refreshCatalogue(fullscreen = true)
+    }
+
+    /** Keep the splash visible until the new catalogue index is ready. */
+    fun finishRestartRefresh() {
+        val current = uiState.value
+        if (current.fullscreenCatalogueRefresh && !current.isLoading) {
+            uiState.value = current.copy(fullscreenCatalogueRefresh = false, loadingMessage = null)
+        }
     }
 
     fun disconnect() {

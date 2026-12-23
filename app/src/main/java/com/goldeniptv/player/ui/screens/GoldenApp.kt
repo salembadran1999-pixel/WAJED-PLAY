@@ -169,9 +169,9 @@ fun GoldenApp(viewModel: GoldenViewModel, pendingNoticeId: Int = 0, onNoticeCons
         }
     }
     var refreshBanner by remember(state.activeProfileId) { mutableStateOf<String?>(null) }
-    LaunchedEffect(state.catalogueRefreshStatus, state.activeTab, state.connected) {
+    LaunchedEffect(state.catalogueRefreshStatus, state.activeTab, state.connected, state.fullscreenCatalogueRefresh, state.isLoading) {
         refreshBanner = null
-        if (state.connected && state.activeTab == "HOME") {
+        if (state.connected && state.activeTab == "HOME" && !state.fullscreenCatalogueRefresh) {
             refreshBanner = state.catalogueRefreshStatus
             if (refreshBanner != null && !state.isLoading) {
                 delay(5_000L)
@@ -181,6 +181,7 @@ fun GoldenApp(viewModel: GoldenViewModel, pendingNoticeId: Int = 0, onNoticeCons
     }
     val entry = entryLoading(state.startupReady, state.connected, state.isLoading)
     val startupLoading = entry != EntryLoading.NONE
+    val restarting = state.connected && state.fullscreenCatalogueRefresh
     val catalogueState = key(state.activeProfileId, state.connected) { rememberSaveableStateHolder() }
     var showExitDialog by rememberSaveable { mutableStateOf(false) }
     var showLoginForNewProfile by rememberSaveable { mutableStateOf(false) }
@@ -262,6 +263,7 @@ fun GoldenApp(viewModel: GoldenViewModel, pendingNoticeId: Int = 0, onNoticeCons
 
     BackHandler(enabled = state.connected) {
         when {
+            restarting -> Unit
             state.selectedItem != null -> viewModel.closePlayer()
             state.selectedSeries != null -> viewModel.closeSeries()
             movieDetails != null -> movieDetails = null
@@ -293,8 +295,11 @@ fun GoldenApp(viewModel: GoldenViewModel, pendingNoticeId: Int = 0, onNoticeCons
         }
     }
     val prepared = catalogueSlot.value
+    LaunchedEffect(restarting, state.isLoading, prepared != null) {
+        if (restarting && !state.isLoading && prepared != null) viewModel.finishRestartRefresh()
+    }
     val tmdb = rememberTmdbCatalogue(prepared?.visible.orEmpty(),
-        state.connected && !state.isLoading && state.selectedItem == null && state.selectedSeries == null &&
+        state.connected && !state.isLoading && !restarting && state.selectedItem == null && state.selectedSeries == null &&
             movieDetails == null && state.activeTab != "LIVE",
         state.activeProfileId)
     val liveHandoff = remember(state.activeProfileId, state.connected) { LivePlayerHandoff() }
@@ -313,7 +318,7 @@ fun GoldenApp(viewModel: GoldenViewModel, pendingNoticeId: Int = 0, onNoticeCons
         WindowInsets(left = horizontal, right = horizontal,
             top = safe.getTop(density), bottom = safe.getBottom(density))
     } else WindowInsets.safeDrawing
-    Box(Modifier.fillMaxSize().background(if (!state.connected || startupLoading) wajedPremiumBrush() else wajedStageBrush())) {
+    Box(Modifier.fillMaxSize().background(if (!state.connected || startupLoading || restarting) wajedPremiumBrush() else wajedStageBrush())) {
         // Keep the artwork outside the safe-area container so it reaches every edge.
         if (loginVisible || pickerVisible) Image(painterResource(
             if (pickerVisible) R.drawable.wajed_premium_profile_backdrop else R.drawable.wajed_gulf_login_background), null,
@@ -322,6 +327,7 @@ fun GoldenApp(viewModel: GoldenViewModel, pendingNoticeId: Int = 0, onNoticeCons
             if (loginVisible || pickerVisible || (!playing && !immersive)) Modifier.windowInsetsPadding(drawingInsets) else Modifier
         )) {
     when {
+        restarting -> WajedStartupScreen(message = state.loadingMessage ?: "جارٍ تجهيز المحتوى للعرض…", starting = false)
         startupLoading -> WajedStartupScreen(
             message = state.loadingMessage,
             starting = entry == EntryLoading.STARTUP
@@ -580,7 +586,7 @@ fun GoldenApp(viewModel: GoldenViewModel, pendingNoticeId: Int = 0, onNoticeCons
     }
 
     }
-        refreshBanner?.takeIf { !playing && state.activeTab == "HOME" }?.let { message ->
+        refreshBanner?.takeIf { !playing && !restarting && state.activeTab == "HOME" }?.let { message ->
             Surface(
                 modifier = Modifier.align(Alignment.BottomCenter).padding(18.dp).widthIn(max = 440.dp),
                 color = Color(0xF0261636), shape = RoundedCornerShape(14.dp),
@@ -598,7 +604,7 @@ fun GoldenApp(viewModel: GoldenViewModel, pendingNoticeId: Int = 0, onNoticeCons
                 }
             }
         }
-        tvNotice?.let { notice ->
+        tvNotice?.takeUnless { restarting }?.let { notice ->
             Surface(
                 modifier = Modifier.align(Alignment.TopEnd).padding(20.dp).widthIn(max = 360.dp),
                 color = Color(0xF0261636), shape = RoundedCornerShape(14.dp),

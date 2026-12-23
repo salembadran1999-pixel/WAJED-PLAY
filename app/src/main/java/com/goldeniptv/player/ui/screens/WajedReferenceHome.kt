@@ -64,6 +64,7 @@ import com.goldeniptv.player.data.model.MediaItem
 import com.goldeniptv.player.data.model.MediaKind
 import com.goldeniptv.player.data.model.WatchHistoryEntry
 import com.goldeniptv.player.data.model.shouldOfferResume
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import com.goldeniptv.player.ui.viewmodel.GoldenUiState
@@ -94,6 +95,7 @@ internal fun WajedReferenceHome(
     onParental: (() -> Unit)?,
     interfaceSettings: com.goldeniptv.player.notifications.PanelInterface = com.goldeniptv.player.notifications.PanelInterface()
 ) {
+    var showResume by remember { mutableStateOf(false) }
     var confirmation by remember { mutableStateOf<HomeConfirmationAction?>(null) }
     var ads by remember { mutableStateOf<List<GoldenAd>>(emptyList()) }
     var adIndex by remember { mutableIntStateOf(0) }
@@ -147,9 +149,9 @@ internal fun WajedReferenceHome(
             val short = wide && maxHeight < 365.dp
             val gap = if (short) 6.dp else if (compact) 9.dp else 14.dp
             val pad = if (wide) (maxWidth * .026f).coerceIn(12.dp, 38.dp) else 14.dp
-            val headerHeight = if (wide) (maxHeight * .215f).coerceIn(58.dp, 138.dp) else 174.dp
+            val headerHeight = if (wide) (maxHeight * .245f).coerceIn(58.dp, 160.dp) else 174.dp
             // Leave the bottom skyline visible, just as in the approved design.
-            val footerHeight = if (wide) (maxHeight * .11f).coerceIn(22.dp, 85.dp) else 35.dp
+            val footerHeight = if (wide) (maxHeight * .16f).coerceIn(22.dp, 105.dp) else 35.dp
 
             HomeBackdrop(Modifier.matchParentSize())
             if (wide) {
@@ -164,25 +166,29 @@ internal fun WajedReferenceHome(
                             iconSize = if (short) 91.dp else if (compact) 116.dp else 160.dp, labelSize = if (compact) 21 else 30, onClick = { onTab("LIVE") })
                         Column(Modifier.weight(.36f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
                             if (showMovies || showSeries) Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                                if (showMovies) ReferenceTile("أفلام", Icons.Rounded.Movie, Modifier.weight(1f).fillMaxHeight().focusRequester(if (!showLive) firstFocus else movieFocus).then(if (complete) Modifier.focusProperties { left = firstFocus; right = seriesFocus; down = favoriteFocus } else Modifier), if (short) 32.dp else if (compact) 45.dp else 65.dp, if (compact) 15 else 22) { onTab("MOVIES") }
-                                if (showSeries) ReferenceTile("مسلسلات", Icons.Rounded.Tv, Modifier.weight(1f).fillMaxHeight().focusRequester(if (!showLive && !showMovies) firstFocus else seriesFocus).then(if (complete) Modifier.focusProperties { left = movieFocus; down = latestFocus } else Modifier), if (short) 32.dp else if (compact) 45.dp else 65.dp, if (compact) 15 else 22) { onTab("SERIES") }
+                                if (showMovies) ReferenceTile("أفلام", Icons.Rounded.Movie, Modifier.weight(1f).fillMaxHeight().focusRequester(if (!showLive) firstFocus else movieFocus).then(if (complete) Modifier.focusProperties { left = firstFocus; right = seriesFocus; down = favoriteFocus } else Modifier), if (short) 46.dp else if (compact) 60.dp else 90.dp, if (compact) 15 else 22) { onTab("MOVIES") }
+                                if (showSeries) ReferenceTile("مسلسلات", Icons.Rounded.Tv, Modifier.weight(1f).fillMaxHeight().focusRequester(if (!showLive && !showMovies) firstFocus else seriesFocus).then(if (complete) Modifier.focusProperties { left = movieFocus; down = latestFocus } else Modifier), if (short) 46.dp else if (compact) 60.dp else 90.dp, if (compact) 15 else 22) { onTab("SERIES") }
                             }
                             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                                ReferenceTile("طلبات المحتوى", Icons.Rounded.PostAdd, Modifier.weight(1f).fillMaxHeight().focusRequester(if (!showLive && !showMovies && !showSeries) firstFocus else favoriteFocus).then(if (complete) Modifier.focusProperties { left = firstFocus; right = latestFocus; up = movieFocus } else Modifier), if (short) 32.dp else if (compact) 45.dp else 65.dp, if (compact) 15 else 22) { onTab("REQUESTS") }
-                                ReferenceTile("المنصات", Icons.Rounded.Apps, Modifier.weight(1f).fillMaxHeight().focusRequester(latestFocus).then(if (complete) Modifier.focusProperties { left = favoriteFocus; up = seriesFocus } else Modifier), if (short) 32.dp else if (compact) 45.dp else 65.dp, if (compact) 14 else 20) { onTab("PLATFORMS") }
+                                ReferenceTile("طلبات المحتوى", Icons.Rounded.PostAdd, Modifier.weight(1f).fillMaxHeight().focusRequester(if (!showLive && !showMovies && !showSeries) firstFocus else favoriteFocus).then(if (complete) Modifier.focusProperties { left = firstFocus; right = latestFocus; up = movieFocus } else Modifier), if (short) 46.dp else if (compact) 60.dp else 90.dp, if (compact) 15 else 22) { onTab("REQUESTS") }
+                                ReferenceTile("المنصات", Icons.Rounded.Apps, Modifier.weight(1f).fillMaxHeight().focusRequester(latestFocus).then(if (complete) Modifier.focusProperties { left = favoriteFocus; up = seriesFocus } else Modifier), if (short) 46.dp else if (compact) 60.dp else 90.dp, if (compact) 14 else 20) { onTab("PLATFORMS") }
                             }
                         }
                         Column(Modifier.weight(.42f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
-                            ReferenceAd(ads, adIndex, { adFocused = it }, Modifier.weight(.70f).fillMaxWidth())
-                            Row(Modifier.weight(.30f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                                ReferenceTile("الإعدادات", Icons.Rounded.Settings, Modifier.weight(1f).fillMaxHeight(), if (short) 17.dp else if (compact) 21.dp else 31.dp, if (compact) 10 else 14, control = true) { onTab("SETTINGS") }
-                                ReferenceTile("إعادة التشغيل", Icons.Rounded.Refresh, Modifier.weight(1f).fillMaxHeight(), if (short) 17.dp else if (compact) 21.dp else 31.dp, if (compact) 10 else 14, control = true) { confirmation = HomeConfirmationAction.RESTART }
-                                ReferenceTile("تسجيل الخروج", Icons.Rounded.Logout, Modifier.weight(1f).fillMaxHeight(), if (short) 17.dp else if (compact) 21.dp else 31.dp, if (compact) 10 else 14, control = true) { confirmation = HomeConfirmationAction.LOGOUT }
+                            ReferenceAd(ads, adIndex, { adFocused = it }, Modifier.weight(.49f).fillMaxWidth())
+                            Column(Modifier.weight(.51f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
+                                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                                    ReferenceTile("استكمال المشاهدة", Icons.Rounded.PlayArrow, Modifier.weight(1f).fillMaxHeight(), if (compact) 25.dp else 38.dp, if (compact) 12 else 17, control = true) { showResume = true }
+                                    ReferenceTile("الإعدادات", Icons.Rounded.Settings, Modifier.weight(1f).fillMaxHeight(), if (compact) 25.dp else 38.dp, if (compact) 12 else 17, control = true) { onTab("SETTINGS") }
+                                }
+                                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                                    ReferenceTile("إعادة التشغيل", Icons.Rounded.Refresh, Modifier.weight(1f).fillMaxHeight(), if (compact) 25.dp else 38.dp, if (compact) 12 else 17, control = true) { confirmation = HomeConfirmationAction.RESTART }
+                                    ReferenceTile("تسجيل الخروج", Icons.Rounded.Logout, Modifier.weight(1f).fillMaxHeight(), if (compact) 25.dp else 38.dp, if (compact) 12 else 17, control = true) { confirmation = HomeConfirmationAction.LOGOUT }
+                                }
                             }
                         }
                     }
-                    if (unfinished.isNotEmpty()) ResumeStrip(unfinished, onResume, compact = true, modifier = Modifier.fillMaxWidth().height(if (short) 46.dp else 58.dp))
-                    ReferenceFooter(Modifier.fillMaxWidth().height(if (unfinished.isNotEmpty()) minOf(footerHeight, 26.dp) else footerHeight))
+                    ReferenceFooter(Modifier.fillMaxWidth().height(footerHeight))
                 }
             } else {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = pad, vertical = 8.dp),
@@ -197,18 +203,22 @@ internal fun WajedReferenceHome(
                         ReferenceTile("طلبات المحتوى", Icons.Rounded.PostAdd, Modifier.weight(1f).fillMaxHeight().then(if (!showLive && !showMovies && !showSeries) Modifier.focusRequester(firstFocus) else Modifier), 36.dp, 16) { onTab("REQUESTS") }
                         ReferenceTile("المنصات", Icons.Rounded.Apps, Modifier.weight(1f).fillMaxHeight(), 36.dp, 14) { onTab("PLATFORMS") }
                     }
-                    if (unfinished.isNotEmpty()) ResumeStrip(unfinished, onResume, compact = false, modifier = Modifier.fillMaxWidth().height(76.dp))
                     ReferenceAd(ads, adIndex, { adFocused = it }, Modifier.fillMaxWidth().aspectRatio(2.15f))
-                    Row(Modifier.fillMaxWidth().height(72.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ReferenceTile("الإعدادات", Icons.Rounded.Settings, Modifier.weight(1f).fillMaxHeight(), 24.dp, 12, control = true) { onTab("SETTINGS") }
-                        ReferenceTile("إعادة التشغيل", Icons.Rounded.Refresh, Modifier.weight(1f).fillMaxHeight(), 24.dp, 12, control = true) { confirmation = HomeConfirmationAction.RESTART }
-                        ReferenceTile("تسجيل الخروج", Icons.Rounded.Logout, Modifier.weight(1f).fillMaxHeight(), 24.dp, 12, control = true) { confirmation = HomeConfirmationAction.LOGOUT }
+                    Row(Modifier.fillMaxWidth().height(62.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ReferenceTile("استكمال المشاهدة", Icons.Rounded.PlayArrow, Modifier.weight(1f).fillMaxHeight(), 28.dp, 13, control = true) { showResume = true }
+                        ReferenceTile("الإعدادات", Icons.Rounded.Settings, Modifier.weight(1f).fillMaxHeight(), 28.dp, 13, control = true) { onTab("SETTINGS") }
+                    }
+                    Row(Modifier.fillMaxWidth().height(62.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ReferenceTile("إعادة التشغيل", Icons.Rounded.Refresh, Modifier.weight(1f).fillMaxHeight(), 28.dp, 13, control = true) { confirmation = HomeConfirmationAction.RESTART }
+                        ReferenceTile("تسجيل الخروج", Icons.Rounded.Logout, Modifier.weight(1f).fillMaxHeight(), 28.dp, 13, control = true) { confirmation = HomeConfirmationAction.LOGOUT }
                     }
                     ReferenceFooter(Modifier.fillMaxWidth().height(footerHeight))
                 }
             }
         }
     }
+
+    if (showResume) ResumeDialog(unfinished, { showResume = false }) { item -> showResume = false; onResume(item) }
 
     confirmation?.let { action ->
         PremiumHomeConfirmation(
@@ -288,14 +298,17 @@ private fun ReferenceTile(
     var focused by remember { mutableStateOf(false) }
     val radius = if (control) 14.dp else 20.dp
     val live = icon == Icons.Rounded.LiveTv
-    val accent = when {
-        live -> WajedInk.focus
-        icon == Icons.Rounded.PostAdd -> Color(0xFFFFA9C7)
-        icon == Icons.Rounded.Apps -> WajedInk.amber
-        icon == Icons.Rounded.Tv -> Color(0xFFA6D9FF)
-        icon == null -> Color(0xFF9AEAD7)
-        control -> WajedInk.text
-        else -> WajedInk.violet
+    val art = when (icon) {
+        Icons.Rounded.LiveTv -> R.drawable.wajed_home_live
+        Icons.Rounded.Movie -> R.drawable.wajed_home_movies
+        Icons.Rounded.Tv -> R.drawable.wajed_home_series
+        Icons.Rounded.PostAdd -> R.drawable.wajed_home_requests
+        Icons.Rounded.Apps -> R.drawable.wajed_home_platforms
+        Icons.Rounded.PlayArrow -> R.drawable.wajed_home_resume
+        Icons.Rounded.Settings -> R.drawable.wajed_home_settings
+        Icons.Rounded.Refresh -> R.drawable.wajed_home_restart
+        Icons.Rounded.Logout -> R.drawable.wajed_home_logout
+        else -> null
     }
     val shape = RoundedCornerShape(radius)
     Card(
@@ -307,33 +320,26 @@ private fun ReferenceTile(
         border = BorderStroke(if (focused) 2.5.dp else 1.dp, premiumRim(focused))
     ) {
         BoxWithConstraints(Modifier.fillMaxSize().background(premiumGlass(focused)), contentAlignment = Alignment.Center) {
-            // Fit artwork and reserve two lines of text even on short TV/phone windows.
-            val availableIcon = (maxHeight - (labelSize * 2 + if (control) 12 else 23).dp).coerceAtLeast(10.dp)
-            val fittedIcon = iconSize.coerceAtMost(availableIcon).coerceAtMost(maxWidth * .72f)
-            val fittedPlatformsIcon = (fittedIcon * 1.28f).coerceAtMost(availableIcon).coerceAtMost(maxWidth * .72f)
-            if (live) Box(Modifier.matchParentSize().background(Brush.linearGradient(
-                listOf(Color(0x07FFB64A), Color(0x15FF26D7), Color(0x10150324)))))
-            Column(Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = if (control) 2.dp else 5.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                if (live) {
-                    Image(painterResource(R.drawable.wajed_premium_live_icon), null,
-                        Modifier.size(fittedIcon), contentScale = ContentScale.Fit)
-                } else if (icon == Icons.Rounded.Apps) {
-                    WajedPlatformsGlyph(Modifier.size(fittedPlatformsIcon))
-                } else {
-                    Box(Modifier.size(fittedIcon).background(Brush.radialGradient(listOf(
-                        accent.copy(alpha = if (focused) .27f else .16f), Color.Transparent
-                    )), CircleShape), contentAlignment = Alignment.Center) {
-                        Icon(icon ?: Icons.Rounded.NewReleases, null,
-                            modifier = Modifier.size(fittedIcon * (if (control) .78f else .92f)),
-                            tint = if (focused) Color.White else accent)
-                    }
+            if (control) {
+                Row(Modifier.fillMaxSize().padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center) {
+                    val size = iconSize.coerceAtMost(maxHeight * .68f).coerceAtMost(maxWidth * .28f)
+                    if (art != null) Image(painterResource(art), null, Modifier.size(size), contentScale = ContentScale.Fit)
+                    Spacer(Modifier.width(4.dp))
+                    Text(label, color = WajedInk.text, fontSize = labelSize.sp, lineHeight = (labelSize + 3).sp,
+                        fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                Spacer(Modifier.height(if (control) 2.dp else 7.dp))
-                Text(label, color = WajedInk.text, fontSize = labelSize.coerceAtLeast(11).sp,
-                    lineHeight = (labelSize + if (control) 4 else 6).sp,
-                    fontWeight = if (control) FontWeight.Medium else FontWeight.Bold,
-                    textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            } else {
+                val available = (maxHeight - (labelSize * 2 + 14).dp).coerceAtLeast(10.dp)
+                val width = (iconSize * if (icon == Icons.Rounded.Apps) 1.45f else 1.18f).coerceAtMost(maxWidth * .82f)
+                val height = (iconSize * if (live) 1.05f else .79f).coerceAtMost(available)
+                Column(Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 3.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    if (art != null) Image(painterResource(art), null, Modifier.width(width).height(height), contentScale = ContentScale.Fit)
+                    Spacer(Modifier.height(if (live) 12.dp else 5.dp))
+                    Text(label, color = WajedInk.text, fontSize = labelSize.sp, lineHeight = (labelSize + 5).sp,
+                        fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
     }
@@ -460,28 +466,32 @@ private fun PremiumConfirmButton(label: String, primary: Boolean, modifier: Modi
 
 
 @Composable
-private fun ResumeStrip(entries: List<WatchHistoryEntry>, onResume: (MediaItem) -> Unit, compact: Boolean, modifier: Modifier) {
-    Row(modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-        Text("استكمال المشاهدة", color = WajedInk.amber, fontSize = if (compact) 11.sp else 13.sp, fontWeight = FontWeight.Bold,
-            modifier = Modifier.width(if (compact) 86.dp else 92.dp))
-        LazyRow(Modifier.weight(1f).fillMaxHeight(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(entries, key = { "${it.item.sourceKey}:${it.item.kind}:${it.item.id}" }) { entry ->
-                var focused by remember { mutableStateOf(false) }
-                Card(onClick = { onResume(entry.item) }, modifier = Modifier.width(if (compact) 160.dp else 175.dp)
-                    .fillMaxHeight().onFocusChanged { focused = it.isFocused },
-                    border = BorderStroke(if (focused) 2.dp else 1.dp, if (focused) WajedInk.amber else Color(0xFF62406F)),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xE520142A)), shape = RoundedCornerShape(8.dp)) {
-                    Row(Modifier.fillMaxSize().padding(4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Icon(Icons.Rounded.PlayArrow, null, tint = WajedInk.amber, modifier = Modifier.size(19.dp))
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(entry.item.title, color = Color.White, fontSize = 11.sp, maxLines = 1,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                            LinearProgressIndicator(progress = { (entry.positionMs.toFloat() / entry.durationMs.coerceAtLeast(1L)).coerceIn(0f,1f) },
-                                modifier = Modifier.fillMaxWidth().height(3.dp), color = WajedInk.amber, trackColor = Color(0xFF4A3A54))
+private fun ResumeDialog(entries: List<WatchHistoryEntry>, onDismiss: () -> Unit, onResume: (MediaItem) -> Unit) {
+    val first = remember { FocusRequester() }
+    WajedInitialFocus(first, WajedRemoteMode())
+    AlertDialog(onDismissRequest = onDismiss,
+        containerColor = Color(0xFF21162B), title = { Text("استكمال المشاهدة", color = WajedInk.amber, fontWeight = FontWeight.Bold) },
+        text = {
+            if (entries.isEmpty()) Text("لا توجد مشاهدة غير مكتملة", color = WajedInk.muted)
+            else LazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                items(entries, key = { "${it.item.sourceKey}:${it.item.kind}:${it.item.id}" }) { entry ->
+                    var focused by remember { mutableStateOf(false) }
+                    Card(onClick = { onResume(entry.item) }, modifier = Modifier.fillMaxWidth()
+                        .then(if (entry == entries.first()) Modifier.focusRequester(first) else Modifier)
+                        .onFocusChanged { focused = it.isFocused },
+                        border = BorderStroke(if (focused) 2.dp else 1.dp, if (focused) WajedInk.amber else Color(0xFF62406F)),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF30203C))) {
+                        Row(Modifier.fillMaxWidth().padding(9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (entry.item.posterUrl.isNotBlank()) AsyncImage(entry.item.posterUrl, null, Modifier.size(44.dp,60.dp).clip(RoundedCornerShape(5.dp)), contentScale = ContentScale.Crop)
+                            Icon(Icons.Rounded.PlayArrow, null, tint = WajedInk.amber)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text(entry.item.title, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                LinearProgressIndicator(progress = { (entry.positionMs.toFloat() / entry.durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f) },
+                                    modifier = Modifier.fillMaxWidth().height(4.dp), color = WajedInk.amber, trackColor = Color(0xFF4A3A54))
+                            }
                         }
                     }
                 }
             }
-        }
-    }
+        }, confirmButton = { TextButton(onClick = onDismiss, modifier = if (entries.isEmpty()) Modifier.focusRequester(first) else Modifier) { Text("إغلاق") } })
 }

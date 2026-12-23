@@ -200,10 +200,10 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
                         LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(14.dp),contentPadding=PaddingValues(bottom=12.dp)){
                             if(series.isNotEmpty())item(key="series"){PlatformPreviewShelf(
                                 title=if(series.any{it.badge!=null})"أحدث المسلسلات" else "المسلسلات",works=series,
-                                width=cardWidth,portrait=portrait,onAll={type="series"},onOpen=::openWork,firstFocus=firstContent)}
+                                width=cardWidth,portrait=portrait,platformKey=selected,onAll={type="series"},onOpen=::openWork,firstFocus=firstContent)}
                             if(movies.isNotEmpty())item(key="movies"){PlatformPreviewShelf(
                                 title=if(movies.any{it.badge!=null})"أحدث الأفلام" else "الأفلام",works=movies,
-                                width=cardWidth,portrait=portrait,onAll={type="movie"},onOpen=::openWork,firstFocus=if(series.isEmpty())firstContent else null)}
+                                width=cardWidth,portrait=portrait,platformKey=selected,onAll={type="movie"},onOpen=::openWork,firstFocus=if(series.isEmpty())firstContent else null)}
                         }
                     }else{
                         val all=if(type=="series")series else movies
@@ -212,7 +212,7 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
                             horizontalArrangement=Arrangement.spacedBy(9.dp),verticalArrangement=Arrangement.spacedBy(9.dp),
                             contentPadding=PaddingValues(bottom=12.dp)){
                             items(all,key={it.key}){work->
-                                PlatformPoster(work,::openWork,if(work.key==all.first().key)Modifier.focusRequester(firstContent)else Modifier, fixedHeight=false)
+                                PlatformPoster(work,selected,::openWork,if(work.key==all.first().key)Modifier.focusRequester(firstContent)else Modifier, fixedHeight=false)
                             }
                         }
                     }
@@ -278,7 +278,7 @@ private fun PlatformPageAction(label:String,icon:androidx.compose.ui.graphics.ve
 }
 
 @Composable
-private fun PlatformPreviewShelf(title:String,works:List<PlatformShelfCatalogue.Work>,width:Dp,portrait:Boolean,onAll:()->Unit,onOpen:(PlatformShelfCatalogue.Work)->Unit,firstFocus:FocusRequester?){
+private fun PlatformPreviewShelf(title:String,works:List<PlatformShelfCatalogue.Work>,width:Dp,portrait:Boolean,platformKey:String,onAll:()->Unit,onOpen:(PlatformShelfCatalogue.Work)->Unit,firstFocus:FocusRequester?){
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(6.dp)){
         Row(Modifier.fillMaxWidth().height(33.dp),verticalAlignment=Alignment.CenterVertically){
             Text(title,color=WajedInk.amber,fontSize=if(portrait)16.sp else 18.sp,fontWeight=FontWeight.ExtraBold,modifier=Modifier.weight(1f))
@@ -287,7 +287,7 @@ private fun PlatformPreviewShelf(title:String,works:List<PlatformShelfCatalogue.
         LazyRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp),contentPadding=PaddingValues(vertical=2.dp)){
             items(works,key={it.key}){work->
                 Box(Modifier.width(width).height(width*1.43f+39.dp)){
-                    PlatformPoster(work,onOpen,if(work.key==works.first().key&&firstFocus!=null)Modifier.focusRequester(firstFocus)else Modifier)
+                    PlatformPoster(work,platformKey,onOpen,if(work.key==works.first().key&&firstFocus!=null)Modifier.focusRequester(firstFocus)else Modifier)
                 }
             }
         }
@@ -295,15 +295,38 @@ private fun PlatformPreviewShelf(title:String,works:List<PlatformShelfCatalogue.
 }
 
 @Composable
-private fun PlatformPoster(work:PlatformShelfCatalogue.Work,onOpen:(PlatformShelfCatalogue.Work)->Unit,modifier:Modifier=Modifier,fixedHeight:Boolean=true){
+private fun PlatformPoster(work:PlatformShelfCatalogue.Work,platformKey:String,onOpen:(PlatformShelfCatalogue.Work)->Unit,modifier:Modifier=Modifier,fixedHeight:Boolean=true){
     var focused by remember{mutableStateOf(false)}
     val item=work.primary
+    val (brand, brandColor) = when(platformKey) {
+        "shahid" -> "شاهد" to Color(0xFF25D8C2)
+        "netflix" -> "NETFLIX" to Color(0xFFE50914)
+        "watchit" -> "WATCH IT" to Color(0xFFFFCA45)
+        "starz" -> "STARZPLAY" to Color(0xFF16D9DC)
+        "disney" -> "Disney+" to Color(0xFF66A9FF)
+        "yango" -> "Yango Play" to Color(0xFFFF588A)
+        else -> "" to Color(0xFF493652)
+    }
     Card(onClick={onOpen(work)},modifier=(if(fixedHeight)modifier.fillMaxSize() else modifier.fillMaxWidth().aspectRatio(.60f)).onFocusChanged{focused=it.isFocused}.semantics{contentDescription=work.title},
-        shape=RoundedCornerShape(10.dp),border=BorderStroke(if(focused)3.dp else 1.dp,if(focused)WajedInk.amber else Color(0xFF493652)),
+        shape=RoundedCornerShape(10.dp),border=BorderStroke(if(focused)3.dp else 1.5.dp,if(focused)WajedInk.amber else brandColor),
         colors=CardDefaults.cardColors(containerColor=if(focused)Color(0xFF3A2647)else Color(0xFF21162B))){
         Box(Modifier.fillMaxWidth().weight(1f).background(Color(0xFF302038)),contentAlignment=Alignment.Center){
             Icon(if(item.kind==MediaKind.SERIES)Icons.Rounded.Tv else Icons.Rounded.Movie,null,tint=WajedInk.muted)
             if(item.posterUrl.isNotBlank())AsyncImage(item.posterUrl,null,Modifier.fillMaxSize(),contentScale=ContentScale.Fit)
+            if(brand.isNotEmpty()) {
+                Box(Modifier.matchParentSize().border(1.dp,brandColor.copy(alpha=.85f),RoundedCornerShape(topStart=9.dp,topEnd=9.dp)))
+                Row(Modifier.align(Alignment.BottomStart).padding(4.dp)
+                    .background(Color(0xEF110B18),RoundedCornerShape(6.dp))
+                    .border(1.dp,brandColor,RoundedCornerShape(6.dp))
+                    .padding(horizontal=5.dp,vertical=2.dp),verticalAlignment=Alignment.CenterVertically,
+                    horizontalArrangement=Arrangement.spacedBy(3.dp)) {
+                    Text(brand,color=if(platformKey=="netflix") brandColor else Color.White,
+                        fontSize=9.sp,fontWeight=FontWeight.ExtraBold,maxLines=1)
+                    if(platformKey=="shahid") listOf(Color(0xFF14D959),Color(0xFF15DCC5),Color(0xFF1FA9EC)).forEach { dot ->
+                        Box(Modifier.size(3.dp).background(dot,RoundedCornerShape(50)))
+                    }
+                }
+            }
             if(work.badge!=null)Text(if(work.badge=="تحديث حديث")"أضيف حديثًا" else work.badge,color=Color(0xFF21162B),fontWeight=FontWeight.Bold,fontSize=8.sp,
                 modifier=Modifier.align(Alignment.TopStart).padding(4.dp).background(WajedInk.amber,RoundedCornerShape(5.dp)).padding(horizontal=5.dp,vertical=2.dp))
         }
@@ -339,3 +362,4 @@ private fun PlatformVersionsDialog(work:PlatformShelfCatalogue.Work,onDismiss:()
             }
         },confirmButton={},dismissButton={TextButton(onClick=onDismiss){Text("إلغاء")}})
 }
+

@@ -24,8 +24,8 @@ android {
             }
         }
         buildConfigField("boolean", "WAJED_DIRECT_UPDATES", wajedDirectUpdates.toString())
-        versionCode = 66
-        versionName = "2.4.2-platforms"
+        versionCode = 67
+        versionName = "2.4.3-home"
         buildConfigField(
             "String",
             "GOLDEN_PANEL_API",

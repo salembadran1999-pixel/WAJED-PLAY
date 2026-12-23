@@ -25,6 +25,10 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -158,16 +162,23 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
             val portrait=maxWidth<600.dp||maxHeight>maxWidth
             val screenWidth=maxWidth
             val screenHeight=maxHeight
-            val padding=if(portrait)12.dp else (screenWidth*.025f).coerceIn(12.dp,32.dp)
+            val padding=if(portrait)12.dp else (screenWidth*(if(selected.isBlank()) .033f else .025f)).coerceIn(12.dp,42.dp)
             val headerHeight=if(selected.isBlank()) (screenHeight*.17f).coerceIn(44.dp,78.dp) else (screenHeight*.12f).coerceIn(38.dp,56.dp)
-            if(selected.isBlank())Image(painterResource(R.drawable.wajed_premium_home_backdrop),null,Modifier.matchParentSize(),contentScale=ContentScale.Crop)
+            if(selected.isBlank()){
+                Image(painterResource(R.drawable.wajed_premium_home_backdrop),null,Modifier.matchParentSize(),contentScale=ContentScale.Crop)
+                // Subdue the area behind tiles without darkening the skyline.
+                Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                    0f to Color.Black.copy(alpha=.18f),
+                    .75f to Color.Black.copy(alpha=.28f),
+                    1f to Color.Transparent)))
+            }
             Column(Modifier.fillMaxSize().padding(horizontal=padding,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
                 if(selected.isBlank()){
                     val columns=if(portrait)2 else 3
                     val topLeft=platformKeys.take(columns).lastOrNull()?.let{tileFocus[it]} ?: FocusRequester.Cancel
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr){
                         Box(Modifier.fillMaxWidth().height(headerHeight),contentAlignment=Alignment.Center){
-                            HubAction("رجوع",Icons.Rounded.ArrowBack,Modifier.align(Alignment.CenterStart)
+                            HubAction("رجوع",Icons.Rounded.ArrowBack,Modifier.align(Alignment.CenterStart).width(if(portrait)48.dp else 64.dp)
                                 .focusRequester(first).focusProperties{down=topLeft},false){back()}
                             Text("المنصات",color=Color.White,fontWeight=FontWeight.ExtraBold,fontSize=if(portrait)21.sp else 26.sp)
                             WajedBrandLockup(compact=true,wordmarkWidth=if(portrait)64.dp else 98.dp,modifier=Modifier.align(Alignment.CenterEnd))
@@ -216,7 +227,7 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
                         }
                     }
                     // Keep the skyline clear; navigation hints and metadata attribution are not shown here.
-                    Spacer(Modifier.height(if(portrait)8.dp else (screenHeight*.075f).coerceIn(15.dp,40.dp)))
+                    Spacer(Modifier.height(if(portrait)8.dp else (screenHeight*.12f).coerceIn(18.dp,64.dp)))
                 }else{
                     // Compact header: platform identity, back, WAJED branding. No search or filters.
                     Row(
@@ -278,49 +289,84 @@ private fun HubAction(label:String,icon:androidx.compose.ui.graphics.vector.Imag
     var focused by remember{mutableStateOf(false)}
     Surface(onClick=click,modifier=modifier.onFocusChanged{focused=it.isFocused}.height(42.dp),
         shape=RoundedCornerShape(25.dp),color=Color(0x882E1639),border=BorderStroke(if(focused)2.dp else 1.dp,if(focused)WajedInk.amber else Color(0xFF895193))){
-        Row(Modifier.padding(horizontal=13.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
+        Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp,Alignment.CenterHorizontally)){
             Icon(icon,label,tint=Color.White,modifier=Modifier.size(21.dp))
             if(showLabel)Text(label,color=Color.White,fontSize=13.sp)
         }
     }
 }
 
+// The landing page uses isolated wordmarks rather than the old rectangular poster art.
+private data class HubWordmark(val artwork: Int, val width: Float, val accent: Color)
+private fun platformHubWordmark(key: String): HubWordmark? = when(key) {
+    "shahid" -> HubWordmark(R.drawable.wajed_hub_logo_shahid, .66f, Color(0xFF22F5DA))
+    "netflix" -> HubWordmark(R.drawable.wajed_hub_logo_netflix, .65f, Color(0xFFFF1734))
+    "watchit" -> HubWordmark(R.drawable.wajed_hub_logo_watchit, .81f, Color(0xFFFFC51B))
+    "starz" -> HubWordmark(R.drawable.wajed_hub_logo_starz, .75f, Color(0xFF00DCCA))
+    "disney" -> HubWordmark(R.drawable.wajed_hub_logo_disney, .61f, Color(0xFF159BFF))
+    "yango" -> HubWordmark(R.drawable.wajed_hub_logo_yango, .60f, Color(0xFFFF18CB))
+    else -> null
+}
+
 @Composable
 private fun PlatformTile(key:String,label:String,path:String?,height:androidx.compose.ui.unit.Dp,modifier:Modifier=Modifier,click:()->Unit){
     var focused by remember{mutableStateOf(false)}
-    val artwork=platformArtwork(key)
+    val wordmark=remember(key){platformHubWordmark(key)}
     val visual=remember(key){platformStyle(key)}
+    val accent=wordmark?.accent ?: visual.accent
     val shape=RoundedCornerShape(17.dp)
-    Card(onClick=click,modifier=modifier.onFocusChanged{focused=it.isFocused}.fillMaxWidth().height(height).semantics{contentDescription=label},
+    Card(onClick=click,modifier=modifier.onFocusChanged{focused=it.isFocused}.fillMaxWidth().height(height)
+        .drawBehind{
+            if(focused){
+                // A soft, external focus halo. It does not change tile size or focus geometry.
+                for(i in 4 downTo 1){
+                    val spread=(i*2).dp.toPx()
+                    drawRoundRect(color=accent.copy(alpha=.025f+i*.003f),
+                        topLeft=Offset(-spread,-spread),
+                        size=Size(size.width+spread*2,size.height+spread*2),
+                        cornerRadius=CornerRadius(17.dp.toPx()+spread),
+                        style=Stroke(width=4.dp.toPx()))
+                }
+            }
+        }.semantics{contentDescription=label},
         shape=shape,
-        border=BorderStroke(if(focused)3.dp else 1.25.dp,visual.accent.copy(alpha=if(focused)1f else .56f)),
+        border=BorderStroke(if(focused)2.7.dp else 0.8.dp,accent.copy(alpha=if(focused)1f else .9f)),
         colors=CardDefaults.cardColors(containerColor=visual.base)){
         BoxWithConstraints(
             Modifier.fillMaxSize().background(
-                Brush.verticalGradient(listOf(visual.glow.copy(alpha=if(focused).95f else .75f),visual.base,visual.base)))
+                Brush.verticalGradient(listOf(
+                    lerp(visual.base,visual.glow,if(focused).38f else .20f),
+                    visual.base,visual.base)))
                 .drawBehind{
-                    drawRect(Brush.radialGradient(
-                        colors=listOf(visual.accent.copy(alpha=if(focused).28f else .13f),Color.Transparent),
-                        center=Offset(size.width*.5f,size.height),
-                        radius=size.width.coerceAtLeast(1f)*.62f))
+                    // Small horizontal light beam inside each tile, as in the approved preview.
+                    val center=Offset(size.width*.5f,size.height*.87f)
+                    val radius=size.width.coerceAtLeast(1f)*.27f
+                    scale(scaleX=1f,scaleY=.13f,pivot=center){
+                        drawCircle(Brush.radialGradient(
+                            colors=listOf(accent.copy(alpha=if(focused).65f else .44f),
+                                accent.copy(alpha=.13f),Color.Transparent),
+                            center=center,radius=radius),radius=radius,center=center)
+                    }
+                    val core=radius*.42f
+                    scale(scaleX=1f,scaleY=.065f,pivot=center){
+                        drawCircle(Brush.radialGradient(
+                            colors=listOf(accent.copy(alpha=if(focused).94f else .72f),Color.Transparent),
+                            center=center,radius=core),radius=core,center=center)
+                    }
                 },
             contentAlignment=Alignment.Center){
             val logoSize=(maxHeight*.55f).coerceIn(24.dp,80.dp)
-            if(artwork!=null){
-                // Keep the supplied wordmarks in their original proportions; no tint or redraw.
-                // Yango has a square brand artwork with intentionally wide empty top/bottom margins.
-                Image(painterResource(artwork),null,
-                    Modifier.fillMaxWidth(if(key=="yango") .96f else .87f)
-                        .fillMaxHeight(if(key=="yango") .94f else .86f)
-                        .clip(RoundedCornerShape(12.dp)),
-                    contentScale=if(key=="yango")ContentScale.Crop else ContentScale.Fit)
+            if(wordmark!=null){
+                // Genuine existing wordmark pixels, with the old background removed.
+                // Fit, not Crop: preserve logo proportions, including the Disney arc and Shahid dots.
+                Image(painterResource(wordmark.artwork),null,
+                    Modifier.fillMaxWidth(wordmark.width).fillMaxHeight(if(key=="disney") .72f else .58f)
+                        .offset(y=-(maxHeight*.025f)),
+                    contentScale=ContentScale.Fit)
             }else Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp),modifier=Modifier.padding(8.dp)){
                 PlatformLogo(label,path,Modifier.size(logoSize))
                 Text(label,color=Color.White,fontWeight=FontWeight.Bold,fontSize=13.sp,maxLines=2,textAlign=TextAlign.Center,overflow=TextOverflow.Ellipsis)
             }
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth(if(focused).72f else .52f)
-                .height(if(focused)3.dp else 1.dp)
-                .background(Brush.horizontalGradient(listOf(Color.Transparent,visual.accent.copy(alpha=if(focused)1f else .62f),Color.Transparent))))
         }
     }
 }

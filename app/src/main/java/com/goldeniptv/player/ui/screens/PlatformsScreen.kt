@@ -22,6 +22,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -345,10 +348,79 @@ private fun PlatformPreviewShelf(title:String,works:List<PlatformShelfCatalogue.
         }
         LazyRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp),contentPadding=PaddingValues(vertical=3.dp)){
             items(works,key={it.key}){work->
-                Box(Modifier.width(width).height(width*1.43f+39.dp)){
+                Box(Modifier.width(width).height(width*1.43f+59.dp)){
                     PlatformPoster(work,platformKey,onOpen,if(work.key==works.first().key&&firstFocus!=null)Modifier.focusRequester(firstFocus)else Modifier)
                 }
             }
+        }
+    }
+}
+
+/** Lightweight vector accents: one geometry for each platform, drawn over the frame.
+ * No new bitmap overlays or network requests are needed for individual posters. */
+private fun Modifier.platformFrameCorners(key: String, accent: Color, focused: Boolean) = drawWithContent {
+    drawContent()
+    val w = size.width
+    val h = size.height
+    if (w <= 0f || h <= 0f) return@drawWithContent
+    val a = minOf(w, h) * .21f
+    val inset = 1.5.dp.toPx()
+    val stroke = Stroke(width = (if (focused) 1.8.dp else 1.dp).toPx())
+    val pen = accent.copy(alpha = if (focused) .97f else .78f)
+    val path = Path()
+    // These are physical top-left / bottom-right accents, independent of RTL text direction.
+    when (key) {
+        "netflix" -> {
+            path.moveTo(inset, a); path.lineTo(a, inset)
+            path.moveTo(w-a, h-inset); path.lineTo(w-inset, h-a)
+        }
+        "starz" -> {
+            path.moveTo(inset, a*.65f); path.lineTo(a*.65f, inset)
+            path.moveTo(inset, a*.95f); path.lineTo(a*.95f, inset)
+            path.moveTo(w-a, h-inset); path.lineTo(w-inset, h-a)
+        }
+        "disney" -> {
+            path.moveTo(inset, a); path.quadraticTo(a*.35f, inset, a*1.35f, inset)
+            path.moveTo(w-a*.75f, h-inset); path.quadraticTo(w-inset, h-inset, w-inset, h-a*.65f)
+        }
+        "watchit" -> {
+            path.moveTo(inset, a*.9f); path.quadraticTo(inset, inset, a, inset)
+            path.moveTo(w-a, h-inset); path.quadraticTo(w-inset, h-inset, w-inset, h-a)
+        }
+        "yango" -> {
+            path.moveTo(inset, a); path.cubicTo(a*.14f, a*.25f, a*.75f, a*.15f, a*1.3f, inset)
+            path.moveTo(w-a*1.3f, h-inset); path.cubicTo(w-a*.75f, h-a*.15f, w-a*.14f, h-a*.25f, w-inset, h-a)
+        }
+        "shahid" -> {
+            path.moveTo(inset, a*.8f); path.quadraticTo(a*.18f, a*.12f, a, inset)
+            path.moveTo(w-a*1.15f, h-inset); path.quadraticTo(w-a*.12f, h-a*.22f, w-inset, h-a*.8f)
+        }
+        else -> {}
+    }
+    drawPath(path, pen, style = stroke)
+    if (key == "disney") {
+        drawCircle(pen, radius = 1.5.dp.toPx(), center = Offset(a*1.35f, inset+1.dp.toPx()))
+    }
+}
+
+@Composable
+private fun PlatformFrameBrand(platformKey: String, style: PlatformVisualStyle, focused: Boolean) {
+    val logo = platformArtwork(platformKey)
+    Box(
+        Modifier.fillMaxWidth().height(23.dp)
+            .background(Brush.horizontalGradient(listOf(style.base, style.glow.copy(alpha=if(focused).85f else .55f), style.base))),
+        contentAlignment=Alignment.Center
+    ) {
+        Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(.65.dp)
+            .background(Brush.horizontalGradient(listOf(Color.Transparent, style.accent.copy(alpha=.75f), Color.Transparent))))
+        // Reuse the installed logos, cropped to a compact center strip. No per-card remote fetch.
+        if(logo != null) {
+            Image(painterResource(logo),null,
+                Modifier.widthIn(max=82.dp).fillMaxWidth(.78f).height(20.dp)
+                    .clip(RoundedCornerShape(3.dp)),contentScale=ContentScale.Crop)
+        } else if(style.label.isNotBlank()) {
+            Text(style.label,color=style.accent,fontWeight=FontWeight.ExtraBold,fontSize=10.sp,maxLines=1,
+                overflow=TextOverflow.Ellipsis)
         }
     }
 }
@@ -358,52 +430,45 @@ private fun PlatformPoster(work:PlatformShelfCatalogue.Work,platformKey:String,o
     var focused by remember { mutableStateOf(false) }
     val item = work.primary
     val style = remember(platformKey) { platformStyle(platformKey) }
-    val shape = RoundedCornerShape(9.dp)
-    val ratingText = work.rating?.let { String.format(java.util.Locale.US, "%.1f", it) }
+    val shape = RoundedCornerShape(10.dp)
+    val ratingText = work.rating?.takeIf { it.isFinite() && it > 0.0 && it <= 10.0 }
+        ?.let { String.format(java.util.Locale.US, "%.1f", it) }
     Card(
         onClick = { onOpen(work) },
-        modifier = (if (fixedHeight) modifier.fillMaxSize() else modifier.fillMaxWidth().aspectRatio(.60f))
+        modifier = (if (fixedHeight) modifier.fillMaxSize() else modifier.fillMaxWidth().aspectRatio(.55f))
             .onFocusChanged { focused = it.isFocused }
-            .semantics { contentDescription = work.title + (ratingText?.let { "، تقييم TMDB " + it + " من 10" } ?: "") },
+            .semantics { contentDescription = work.title + (style.label.takeIf { it.isNotBlank() }?.let { "، $it" } ?: "") + (ratingText?.let { "، تقييم TMDB " + it + " من 10" } ?: "") },
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 2.dp, vertical = 2.dp)) {
-            Box(
+        Column(Modifier.fillMaxSize().padding(horizontal=2.dp,vertical=2.dp)) {
+            Column(
                 Modifier.fillMaxWidth().weight(1f)
                     .clip(shape)
                     .background(style.base)
-                    .border(if (focused) 2.5.dp else .65.dp,
-                        if (focused) style.accent else Color.White.copy(alpha = .12f), shape),
-                contentAlignment = Alignment.Center
+                    .border(if(focused)2.5.dp else 1.15.dp,style.accent.copy(alpha=if(focused)1f else .82f),shape)
+                    .platformFrameCorners(platformKey,style.accent,focused)
+                    .padding(1.5.dp)
             ) {
-                Icon(if(item.kind==MediaKind.SERIES)Icons.Rounded.Tv else Icons.Rounded.Movie,null,tint=WajedInk.muted)
-                if(item.posterUrl.isNotBlank()) AsyncImage(item.posterUrl,null,Modifier.fillMaxSize(),contentScale=ContentScale.Fit)
-                // Draw the focus ring above the artwork so it remains visible even on bright posters.
-                if (focused) {
-                    Box(Modifier.matchParentSize().border(2.5.dp, style.accent, shape))
-                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(25.dp)
-                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .85f)))),
-                        contentAlignment = Alignment.BottomCenter) {
-                        if (style.label.isNotBlank()) Text(style.label, color = Color.White,
-                            fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                            modifier = Modifier.padding(bottom = 4.dp))
+                Box(Modifier.fillMaxWidth().weight(1f).background(style.base),contentAlignment=Alignment.Center) {
+                    Icon(if(item.kind==MediaKind.SERIES)Icons.Rounded.Tv else Icons.Rounded.Movie,null,tint=WajedInk.muted)
+                    if(item.posterUrl.isNotBlank()) AsyncImage(item.posterUrl,null,Modifier.fillMaxSize(),contentScale=ContentScale.Fit)
+                    if(work.badge!=null) Text("جديد",color=style.badgeInk,fontWeight=FontWeight.Bold,fontSize=9.sp,
+                        modifier=Modifier.align(Alignment.TopStart).padding(5.dp)
+                            .background(if(platformKey=="netflix")Color(0xFFB50920)else if(platformKey=="yango")Color(0xFFFF86AE)else style.accent,RoundedCornerShape(50))
+                            .padding(horizontal=6.dp,vertical=3.dp))
+                    ratingText?.let { rating ->
+                        Row(Modifier.align(Alignment.BottomEnd).padding(5.dp)
+                            .background(Color.Black.copy(alpha=.82f),RoundedCornerShape(50))
+                            .padding(horizontal=5.dp,vertical=3.dp),
+                            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
+                            Text("★",color=style.accent,fontSize=10.sp,fontWeight=FontWeight.Bold)
+                            Text(rating,color=Color.White,fontSize=10.sp,fontWeight=FontWeight.Bold,maxLines=1)
+                        }
                     }
                 }
-                if(work.badge!=null) Text("جديد",color=style.badgeInk,fontWeight=FontWeight.Bold,fontSize=9.sp,
-                    modifier=Modifier.align(Alignment.TopStart).padding(5.dp)
-                        .background(if(platformKey=="netflix")Color(0xFFB50920)else if(platformKey=="yango")Color(0xFFFF86AE)else style.accent,RoundedCornerShape(50))
-                        .padding(horizontal=6.dp,vertical=3.dp))
-                ratingText?.let { rating ->
-                    Row(Modifier.align(Alignment.TopEnd).padding(5.dp)
-                        .background(Color.Black.copy(alpha=.80f),RoundedCornerShape(6.dp))
-                        .padding(horizontal=5.dp,vertical=3.dp),
-                        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
-                        Text("★",color=style.accent,fontSize=10.sp,fontWeight=FontWeight.Bold)
-                        Text(rating,color=Color.White,fontSize=10.sp,fontWeight=FontWeight.Bold,maxLines=1)
-                    }
-                }
+                PlatformFrameBrand(platformKey,style,focused)
             }
             Box(Modifier.fillMaxWidth().height(34.dp).padding(horizontal=2.dp),contentAlignment=Alignment.Center){
                 Text(work.title,color=Color.White,fontSize=12.sp,lineHeight=15.sp,maxLines=2,

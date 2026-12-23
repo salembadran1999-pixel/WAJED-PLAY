@@ -20,7 +20,7 @@ internal object PlatformShelfCatalogue {
         val key: String get() = PlatformCatalogue.itemKey(primary)
         val kind: MediaKind get() = primary.kind
     }
-    data class Shelves(val recent:List<Work>,val remaining:List<Work>) {
+    data class Shelves(val recent:List<Work>,val remaining:List<Work>,val newestFirst:List<Work> = recent+remaining) {
         val empty: Boolean get() = recent.isEmpty() && remaining.isEmpty()
     }
     private data class Identity(val base:String,val year:Int,val tmdb:Int,val imdb:String,val source:String)
@@ -66,7 +66,7 @@ internal object PlatformShelfCatalogue {
             else -> null
         }
     }
-    fun build(listing:PlatformCatalogue.RecentListing,displayTitles:Map<String,String> = emptyMap(),ratings:Map<String,Double> = emptyMap()):Shelves {
+    fun build(listing:PlatformCatalogue.RecentListing,displayTitles:Map<String,String> = emptyMap(),ratings:Map<String,Double> = emptyMap(),activityDates:Map<String,String> = emptyMap(),now:Long = System.currentTimeMillis()):Shelves {
         val original=listing.recent+listing.remaining
         val seen=HashSet<String>()
         val buckets=linkedMapOf<Pair<MediaKind,String>,MutableList<Group>>()
@@ -97,6 +97,34 @@ internal object PlatformShelfCatalogue {
             val work=Work(best.item,g.members.map{it.item},shown,badge,score)
             if(g.members.any { PlatformCatalogue.itemKey(it.item) in recentIds })recent.add(work) else remaining.add(work)
         }
-        return Shelves(recent,remaining)
+        return Shelves(recent,remaining,sortNewest(recent+remaining,activityDates,now))
+    }
+
+    /** Sort the whole shelf independently of badges, source category and manual assignment.
+     * TMDB release/last-air date > production year > local addition date when unknown.
+     * Precompute keys once so the comparator never parses dates or walks variants.
+     */
+    private fun sortNewest(works:List<Work>,activityDates:Map<String,String>,now:Long):List<Work> {
+        val formatter=java.text.SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).apply {
+            isLenient=false
+            timeZone=java.util.TimeZone.getTimeZone("UTC")
+        }
+        val pattern=Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")
+        val parsed=HashMap<String,Long?>()
+        fun date(value:String):Long?=parsed.getOrPut(value){
+            if(!pattern.matches(value)) null else runCatching { formatter.parse(value)?.time }.getOrNull()?.takeIf { it<=now }
+        }
+        data class Ranked(val work:Work,val release:Long,val added:Long)
+        return works.map { work ->
+            val known=work.versions.mapNotNull { item ->
+                date(activityDates[PlatformCatalogue.itemKey(item)].orEmpty())
+            }.maxOrNull()
+            val year=work.versions.map { candidate(it,null).identity.year }.filter { it>0 }.maxOrNull()
+            val yearDate=year?.let { date("$it-01-01") }
+            val local=work.versions.maxOfOrNull { it.catalogueTimestampMs.takeIf { stamp->stamp in 1..now } ?: 0L } ?: 0L
+            Ranked(work,known?:yearDate?:local.takeIf{it>0L}?:Long.MIN_VALUE,local)
+        }.sortedWith(compareByDescending<Ranked>{it.release}
+            .thenByDescending{it.added}.thenBy{it.work.title.lowercase(Locale.ROOT)}.thenBy{it.work.key})
+            .map{it.work}
     }
 }

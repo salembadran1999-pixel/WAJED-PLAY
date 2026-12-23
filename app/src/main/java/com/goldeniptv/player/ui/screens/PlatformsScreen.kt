@@ -88,7 +88,13 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
         }
     }
     val shelves=shelfState.value
-    val works=remember(shelves){shelves?.let{it.recent+it.remaining}.orEmpty()}
+    // Keep genuine recent releases first, then highlight reviewed items within older content.
+    // The manual review status is not shown as a separate customer-facing section.
+    val works=remember(shelves,tmdb.manualKeys){
+        shelves?.let{ shelf->shelf.recent+shelf.remaining.sortedByDescending { work->
+            work.versions.any { PlatformCatalogue.itemKey(it) in tmdb.manualKeys }
+        }}.orEmpty()
+    }
     val series=remember(works){works.filter{it.kind==MediaKind.SERIES}}
     val movies=remember(works){works.filter{it.kind==MediaKind.MOVIE}}
     var versionPicker by remember(selected) { mutableStateOf<PlatformShelfCatalogue.Work?>(null) }

@@ -284,26 +284,38 @@ fun GoldenApp(viewModel: GoldenViewModel, pendingNoticeId: Int = 0, onNoticeCons
         PlayerPreferences.read(context).liveSort to
             PlayerPreferences.hiddenCategories(context, snapshot.activeProfileId, source)
     }
-    val catalogueSlot = remember(snapshot.items, snapshot.activeProfileId, locked, indexing, cataloguePreferences) {
+    // Keep the last prepared catalogue during a background refresh; clear only on account/filter changes.
+    val catalogueSlot = remember(snapshot.activeProfileId,source,locked,indexing,cataloguePreferences) {
         mutableStateOf<CatalogueIndex?>(null)
     }
-    LaunchedEffect(catalogueSlot) {
+    var preparedFor by remember(catalogueSlot){mutableStateOf<List<com.goldeniptv.player.data.model.MediaItem>?>(null)}
+    LaunchedEffect(catalogueSlot,snapshot.items) {
         if (indexing) {
             catalogueSlot.value = withContext(Dispatchers.Default) {
                 viewModel.prepareCatalogue(snapshot, cataloguePreferences.first)
             }
+            preparedFor=snapshot.items
         }
     }
     val prepared = catalogueSlot.value
-    LaunchedEffect(restarting, state.isLoading, prepared != null) {
-        if (restarting && !state.isLoading && prepared != null) viewModel.finishRestartRefresh()
+    LaunchedEffect(restarting, state.isLoading, preparedFor, snapshot.items) {
+        if (restarting && !state.isLoading && prepared != null && preparedFor==snapshot.items) viewModel.finishRestartRefresh()
     }
     val tmdb = rememberTmdbCatalogue(prepared?.visible.orEmpty(),
-        state.connected && !state.isLoading && !restarting && state.selectedItem == null && state.selectedSeries == null &&
-            movieDetails == null && state.activeTab != "LIVE",
+        state.connected && prepared!=null,
         state.activeProfileId,
+        visibilityScope = catalogueSlot,
         fastSync = state.activeTab == "PLATFORMS",
-        onRefreshSubscription = viewModel::refreshSettingsCatalogue)
+        onRefreshSubscription = viewModel::refreshAutomaticCatalogue)
+    LaunchedEffect(state.connected,tickerLifecycle,state.activeProfileId) {
+        if(state.connected)tickerLifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            delay(8_000L)
+            while(isActive){
+                viewModel.refreshAutomaticIfStale()
+                delay(60_000L)
+            }
+        }
+    }
     val liveHandoff = remember(state.activeProfileId, state.connected) { LivePlayerHandoff() }
     val liveSound = remember(state.activeProfileId, state.connected) { PlayerSoundState() }
     DisposableEffect(liveHandoff) { onDispose { liveHandoff.clear() } }

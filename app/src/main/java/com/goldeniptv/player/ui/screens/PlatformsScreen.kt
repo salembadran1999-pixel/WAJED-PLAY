@@ -78,16 +78,8 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
     val logos by produceState<Map<String,String>>(emptyMap(),tmdb.logoPaths) {
         value=withContext(Dispatchers.Default){ PlatformCatalogue.logoPathsByPlatform(tmdb.logoPaths) }
     }
-    // Only catalogue changes rebuild grouping; opening a section uses the existing result.
-    val shelfState=remember(selected,grouped,tmdb.activityDates,tmdb.listings,tmdb.displayTitles,tmdb.ratings){mutableStateOf<PlatformShelfCatalogue.Shelves?>(null)}
-    LaunchedEffect(shelfState){
-        if(selected.isBlank()||grouped==null)return@LaunchedEffect
-        shelfState.value=withContext(Dispatchers.Default){
-            val base=if(selected=="all") library else grouped[selected].orEmpty()
-            PlatformShelfCatalogue.build(tmdb.listings[selected]?:PlatformCatalogue.recentListing(base,tmdb.activityDates),tmdb.displayTitles,tmdb.ratings,tmdb.activityDates)
-        }
-    }
-    val shelves=shelfState.value
+    // All shelves are prepared ahead of entry by the shared catalogue controller.
+    val shelves=tmdb.shelves[selected]
     val works=shelves?.newestFirst.orEmpty()
     val series=remember(works){works.filter{it.kind==MediaKind.SERIES}}
     val movies=remember(works){works.filter{it.kind==MediaKind.MOVIE}}

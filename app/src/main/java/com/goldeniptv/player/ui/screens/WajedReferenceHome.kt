@@ -3,6 +3,9 @@ package com.goldeniptv.player.ui.screens
 import com.goldeniptv.player.ui.theme.WajedInk
 
 import android.content.Intent
+import android.graphics.drawable.Drawable
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
@@ -40,6 +43,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -59,6 +66,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.imageLoader
+import coil.request.ImageRequest
+import coil.request.SuccessResult
 import com.goldeniptv.player.BuildConfig
 import com.goldeniptv.player.R
 import com.goldeniptv.player.data.model.MediaItem
@@ -70,6 +80,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import com.goldeniptv.player.ui.viewmodel.GoldenUiState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -334,7 +345,7 @@ private fun ReferenceTile(
             } else {
                 val available = (maxHeight - (labelSize + 18).dp).coerceAtLeast(10.dp)
                 val width = (iconSize * if (icon == Icons.Rounded.Apps) 1.45f else 1.15f).coerceAtMost(maxWidth * if (live) .72f else .64f)
-                val height = (iconSize * if (live) 1.02f else .90f).coerceAtMost(available).coerceAtMost(maxHeight * if (live) .60f else .56f)
+                val height = (iconSize * if (live || icon == Icons.Rounded.Apps) 1.02f else .90f).coerceAtMost(available).coerceAtMost(maxHeight * if (live || icon == Icons.Rounded.Apps) .60f else .56f)
                 Column(Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 3.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     if (art != null) Image(painterResource(art), null, Modifier.width(width).height(height), contentScale = ContentScale.Fit)
@@ -347,21 +358,54 @@ private fun ReferenceTile(
     }
 }
 
+private data class HomeAdFrame(val ad: GoldenAd, val drawable: Drawable, val aspect: Float)
+
+private fun Modifier.softAdEdges(vertical: Boolean): Modifier =
+    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+        drawContent()
+        val extent = if (vertical) size.height else size.width
+        val fade = (6.dp.toPx() / extent.coerceAtLeast(1f)).coerceIn(.015f, .065f)
+        val brush = if (vertical) Brush.verticalGradient(
+            0f to Color.Transparent, fade to Color.Black, (1f - fade) to Color.Black, 1f to Color.Transparent
+        ) else Brush.horizontalGradient(
+            0f to Color.Transparent, fade to Color.Black, (1f - fade) to Color.Black, 1f to Color.Transparent
+        )
+        drawRect(brush = brush, blendMode = BlendMode.DstIn)
+    }
+
 @Composable
 private fun ReferenceAd(ads: List<GoldenAd>, index: Int, onFocus: (Boolean) -> Unit, modifier: Modifier) {
     val ad = ads.getOrNull(index)
-    var loaded by remember(ad?.imageUrl) { mutableStateOf(false) }
-    var wideArtwork by remember(ad?.imageUrl) { mutableStateOf(false) }
     val context = LocalContext.current
+    var displayed by remember { mutableStateOf<HomeAdFrame?>(null) }
     var focused by remember { mutableStateOf(false) }
+    // Do not remove the current banner until the next one has actually loaded.
+    LaunchedEffect(ad, context) {
+        if (ad == null) {
+            displayed = null
+        } else if (displayed?.ad != ad) {
+            try {
+                val result = context.imageLoader.execute(ImageRequest.Builder(context)
+                    .data(ad.imageUrl).size(840).build())
+                if (result is SuccessResult) {
+                    val art = result.drawable
+                    val aspect = if (art.intrinsicWidth > 0 && art.intrinsicHeight > 0)
+                        art.intrinsicWidth.toFloat() / art.intrinsicHeight else 1f
+                    displayed = HomeAdFrame(ad, art, aspect)
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { /* Keep the last successfully displayed banner. */ }
+        }
+    }
+    val activeIndex = ads.indexOfFirst { it.imageUrl == displayed?.ad?.imageUrl }
     val shape = RoundedCornerShape(16.dp)
     Card(
         onClick = {
-            val url = ad?.targetUrl.orEmpty()
+            val url = displayed?.ad?.targetUrl.orEmpty()
             if (url.isNotBlank()) runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                 .onFailure { Toast.makeText(context, "تعذر فتح رابط الإعلان", Toast.LENGTH_SHORT).show() }
         },
-        enabled = loaded && ad?.targetUrl?.isNotBlank() == true,
+        enabled = displayed?.ad?.targetUrl?.isNotBlank() == true,
         modifier = modifier.onFocusChanged { focused = it.isFocused; onFocus(focused) }
             .wajedLift(focused, shape, compactMotion = true),
         shape = shape,
@@ -369,40 +413,41 @@ private fun ReferenceAd(ads: List<GoldenAd>, index: Int, onFocus: (Boolean) -> U
         border = BorderStroke(if (focused) 3.dp else 1.dp, wajedDepthRim(focused))
     ) {
         Box(Modifier.fillMaxSize().wajedBevel(16.dp, focused), contentAlignment = Alignment.Center) {
-            if (!loaded) {
-                Image(painterResource(R.drawable.wajed_premium_home_banner), null,
-                    Modifier.matchParentSize(), contentScale = ContentScale.Crop, alignment = Alignment.BottomCenter)
-                BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                    WajedBrandLockup(compact = true, wordmarkWidth = (maxHeight * .70f).coerceIn(64.dp, 150.dp),
-                        modifier = Modifier.padding(top = maxHeight * .14f))
+            Crossfade(targetState = displayed, modifier = Modifier.fillMaxSize(),
+                animationSpec = tween(380), label = "ad-banner") { frame ->
+                if (frame == null) {
+                    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                        Image(painterResource(R.drawable.wajed_premium_home_banner), null,
+                            Modifier.matchParentSize(), contentScale = ContentScale.Crop, alignment = Alignment.BottomCenter)
+                        WajedBrandLockup(compact = true, wordmarkWidth = (maxHeight * .70f).coerceIn(64.dp, 150.dp),
+                            modifier = Modifier.padding(top = maxHeight * .14f))
+                    }
+                } else {
+                    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        val ratio = frame.aspect.coerceIn(.05f, 20f)
+                        val fittedWidth = minOf(maxWidth, maxHeight * ratio)
+                        val fittedHeight = minOf(maxHeight, maxWidth / ratio)
+                        val needsBackdrop = ratio !in .98f..1.02f
+                        if (needsBackdrop) {
+                            AsyncImage(model = frame.drawable, contentDescription = null,
+                                modifier = Modifier.matchParentSize().blur(24.dp), contentScale = ContentScale.Crop, alpha = .70f)
+                            Box(Modifier.matchParentSize().background(Color(0x6511071B)))
+                        }
+                        AsyncImage(model = frame.drawable, contentDescription = frame.ad.title.ifBlank { "إعلان" },
+                            modifier = Modifier.size(fittedWidth, fittedHeight).then(
+                                if (needsBackdrop) Modifier.softAdEdges(vertical = ratio > 1f) else Modifier),
+                            contentScale = ContentScale.Fit)
+                    }
                 }
             }
-            if (ad != null) {
-                if (loaded && wideArtwork) {
-                    // Soft full-bleed backdrop preserves every word on the original wide ad.
-                    AsyncImage(model = ad.imageUrl, contentDescription = null,
-                        modifier = Modifier.matchParentSize().blur(18.dp),
-                        contentScale = ContentScale.Crop, alpha = .65f)
-                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(
-                        Color(0xB311071B), Color(0x5011071B), Color(0xD011071B)))))
-                }
-                AsyncImage(model = ad.imageUrl, contentDescription = ad.title.ifBlank { "إعلان" },
-                    modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
-                    onSuccess = { result ->
-                        val drawable = result.result.drawable
-                        wideArtwork = drawable.intrinsicWidth > 0 && drawable.intrinsicHeight > 0 &&
-                            (drawable.intrinsicWidth.toFloat() / drawable.intrinsicHeight !in .92f..1.08f)
-                        loaded = true
-                    }, onError = { loaded = false })
-            }
-            if (ad != null && loaded) Text("إعلان", color = HomeText, fontWeight = FontWeight.Medium, fontSize = 9.sp,
+            if (displayed != null) Text("إعلان", color = HomeText, fontWeight = FontWeight.Medium, fontSize = 9.sp,
                 modifier = Modifier.align(Alignment.TopStart).padding(7.dp).clip(RoundedCornerShape(12.dp))
                     .background(Color(0xBB150B21)).border(1.dp, WajedInk.line, RoundedCornerShape(12.dp)).padding(horizontal = 7.dp, vertical = 3.dp))
-            if (ads.size > 1 && loaded) Row(Modifier.align(Alignment.BottomCenter).padding(7.dp)
+            if (ads.size > 1 && activeIndex >= 0) Row(Modifier.align(Alignment.BottomCenter).padding(7.dp)
                 .background(Color(0xB4150B21), RoundedCornerShape(20.dp)).padding(horizontal = 7.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                ads.forEachIndexed { i, _ -> Box(Modifier.width(if (i == index) 13.dp else 5.dp).height(5.dp)
-                    .clip(CircleShape).background(if (i == index) WajedInk.amber else Color(0x99FFFFFF))) }
+                ads.forEachIndexed { i, _ -> Box(Modifier.width(if (i == activeIndex) 13.dp else 5.dp).height(5.dp)
+                    .clip(CircleShape).background(if (i == activeIndex) WajedInk.amber else Color(0x99FFFFFF))) }
             }
         }
     }

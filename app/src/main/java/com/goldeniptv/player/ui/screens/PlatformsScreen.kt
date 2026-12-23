@@ -21,6 +21,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -67,6 +69,36 @@ private fun platformArtwork(key:String): Int? = when(key){
     "yango" -> R.drawable.wajed_platform_yango
     else -> null
 }
+
+private data class PlatformVisualStyle(
+    val label: String,
+    val accent: Color,
+    val glow: Color,
+    val base: Color,
+    val badgeInk: Color = Color.White,
+)
+
+private fun platformStyle(key: String): PlatformVisualStyle = when (key) {
+    "shahid" -> PlatformVisualStyle("شاهد", Color(0xFF36E2C4), Color(0xFF075047), Color(0xFF04100F), Color(0xFF06231D))
+    "netflix" -> PlatformVisualStyle("Netflix", Color(0xFFFF4050), Color(0xFF5C0714), Color(0xFF110508))
+    "watchit" -> PlatformVisualStyle("WATCH IT", Color(0xFFFFC54B), Color(0xFF4B3008), Color(0xFF100D07), Color(0xFF271A00))
+    "starz" -> PlatformVisualStyle("STARZPLAY", Color(0xFF25DDE7), Color(0xFF06404C), Color(0xFF031014), Color(0xFF04242A))
+    "disney" -> PlatformVisualStyle("Disney+", Color(0xFF74B9FF), Color(0xFF102C70), Color(0xFF050B1B), Color(0xFF071D39))
+    "yango" -> PlatformVisualStyle("Yango Play", Color(0xFFFF659B), Color(0xFF570D3B), Color(0xFF150610), Color(0xFF300B1D))
+    else -> PlatformVisualStyle("", Color(0xFFDE94E7), Color(0xFF3B1945), Color(0xFF140B1C))
+}
+
+private fun Modifier.platformBackdrop(style: PlatformVisualStyle) = this
+    .background(style.base)
+    .drawBehind {
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(style.glow.copy(alpha = .87f), style.base.copy(alpha = 0f)),
+                center = Offset(size.width * .82f, 0f),
+                radius = size.width.coerceAtLeast(1f) * .72f
+            )
+        )
+    }
 
 @Composable
 internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState, onOpen: (MediaItem) -> Unit, onBack: () -> Unit) {
@@ -119,8 +151,9 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
         confirmButton={TextButton(onClick={credits=false}){Text("إغلاق")}})
     val label=available.firstOrNull{it.key==selected}?.label ?: "المنصة"
     val heading=when(type){"series"->"$label · المسلسلات";"movie"->"$label · الأفلام";else->label}
+    val visual = remember(selected) { platformStyle(selected) }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl){
-        BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF16091D))){
+        BoxWithConstraints(Modifier.fillMaxSize().then(if (selected.isBlank()) Modifier.background(Color(0xFF16091D)) else Modifier.platformBackdrop(visual))){
             val portrait=maxWidth<600.dp||maxHeight>maxWidth
             val screenWidth=maxWidth
             val screenHeight=maxHeight
@@ -178,13 +211,20 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
                     }
                 }else{
                     // Compact header: platform identity, back, WAJED branding. No search or filters.
-                    Row(Modifier.fillMaxWidth().height(headerHeight),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                        HubAction("رجوع",Icons.Rounded.ArrowBack,Modifier.focusRequester(first),!portrait){back()}
-                        Text(heading,color=Color.White,fontWeight=FontWeight.ExtraBold,fontSize=if(portrait)18.sp else 22.sp,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f))
-                        if(!portrait)WajedBrandLockup(compact=true,wordmarkWidth=64.dp)
+                    Row(
+                        Modifier.fillMaxWidth().height(headerHeight),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(if (portrait) 8.dp else 14.dp)
+                    ) {
+                        PlatformBackAction(visual, Modifier.focusRequester(first), onClick = ::back)
+                        Text(heading, color = Color.White, fontWeight = FontWeight.ExtraBold,
+                            fontSize = if (portrait) 19.sp else 25.sp, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        if (!portrait) WajedBrandLockup(compact = true, wordmarkWidth = 90.dp)
                     }
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(Brush.horizontalGradient(listOf(Color.Transparent,Color(0xFF8E418C),Color.Transparent))))
-                    if(shelves==null)Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){CircularProgressIndicator(color=WajedInk.amber)}
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(
+                        Brush.horizontalGradient(listOf(Color.Transparent, visual.accent.copy(alpha = .75f), visual.accent.copy(alpha = .18f)))))
+                    if(shelves==null)Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){CircularProgressIndicator(color=visual.accent)}
                     else if(shelves.empty)Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){Text("لا يوجد محتوى متاح",color=WajedInk.muted)}
                     else if(type=="all"){
                         val contentWidth=screenWidth-padding*2
@@ -201,7 +241,7 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
                         val all=if(type=="series")series else movies
                         LazyVerticalGrid(columns=GridCells.Adaptive(if(portrait)105.dp else 114.dp),
                             modifier=Modifier.weight(1f).fillMaxWidth(),
-                            horizontalArrangement=Arrangement.spacedBy(9.dp),verticalArrangement=Arrangement.spacedBy(9.dp),
+                            horizontalArrangement=Arrangement.spacedBy(9.dp),verticalArrangement=Arrangement.spacedBy(14.dp),
                             contentPadding=PaddingValues(bottom=12.dp)){
                             items(all,key={it.key}){work->
                                 PlatformPoster(work,selected,::openWork,if(work.key==all.first().key)Modifier.focusRequester(firstContent)else Modifier, fixedHeight=false)
@@ -257,26 +297,53 @@ private fun PlatformTile(key:String,label:String,path:String?,height:androidx.co
 }
 
 @Composable
-private fun PlatformPageAction(label:String,icon:androidx.compose.ui.graphics.vector.ImageVector,enabled:Boolean=true,onClick:()->Unit){
-    var focused by remember{mutableStateOf(false)}
-    Surface(onClick=onClick,enabled=enabled,modifier=Modifier.onFocusChanged{focused=it.isFocused},shape=RoundedCornerShape(9.dp),
-        color=if(focused)Color(0xFF513040)else Color(0xFF21162B),
-        border=BorderStroke(if(focused)2.dp else 1.dp,if(enabled)WajedInk.amber else Color(0xFF493652))){
-        Row(Modifier.padding(horizontal=10.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
-            Text(label,color=if(enabled)Color.White else WajedInk.muted,fontSize=12.sp,fontWeight=FontWeight.SemiBold)
-            Icon(icon,null,tint=if(enabled)WajedInk.amber else WajedInk.muted,modifier=Modifier.size(16.dp))
+private fun PlatformBackAction(style: PlatformVisualStyle, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    Surface(
+        onClick = onClick,
+        modifier = modifier.onFocusChanged { focused = it.isFocused }.size(40.dp),
+        shape = RoundedCornerShape(50),
+        color = if (focused) style.glow else style.base.copy(alpha = .45f),
+        border = BorderStroke(if (focused) 2.dp else 1.dp, style.accent.copy(alpha = if (focused) 1f else .7f))
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.ArrowBack, "رجوع", tint = Color.White, modifier = Modifier.size(22.dp))
+        }
+    }
+}
+
+@Composable
+private fun PlatformPageAction(label: String, style: PlatformVisualStyle, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.onFocusChanged { focused = it.isFocused },
+        shape = RoundedCornerShape(9.dp),
+        color = if (focused) style.glow else Color.Transparent,
+        border = BorderStroke(1.dp, if (focused) style.accent else Color.Transparent)
+    ) {
+        Row(
+            Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Icon(Icons.Rounded.ArrowBack, null, tint = style.accent, modifier = Modifier.size(17.dp))
         }
     }
 }
 
 @Composable
 private fun PlatformPreviewShelf(title:String,works:List<PlatformShelfCatalogue.Work>,width:Dp,portrait:Boolean,platformKey:String,onAll:()->Unit,onOpen:(PlatformShelfCatalogue.Work)->Unit,firstFocus:FocusRequester?){
+    val style = remember(platformKey) { platformStyle(platformKey) }
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(6.dp)){
-        Row(Modifier.fillMaxWidth().height(33.dp),verticalAlignment=Alignment.CenterVertically){
-            Text(title,color=WajedInk.amber,fontSize=if(portrait)16.sp else 18.sp,fontWeight=FontWeight.ExtraBold,modifier=Modifier.weight(1f))
-            PlatformPageAction("عرض الكل",Icons.Rounded.ArrowBack,onClick=onAll)
+        Row(Modifier.fillMaxWidth().height(35.dp),verticalAlignment=Alignment.CenterVertically,
+            horizontalArrangement=Arrangement.spacedBy(7.dp)){
+            Box(Modifier.width(3.dp).height(20.dp).background(style.accent, RoundedCornerShape(2.dp)))
+            Text(title,color=Color.White,fontSize=if(portrait)17.sp else 20.sp,fontWeight=FontWeight.ExtraBold,modifier=Modifier.weight(1f))
+            PlatformPageAction("عرض الكل",style,onClick=onAll)
         }
-        LazyRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp),contentPadding=PaddingValues(vertical=2.dp)){
+        LazyRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp),contentPadding=PaddingValues(vertical=3.dp)){
             items(works,key={it.key}){work->
                 Box(Modifier.width(width).height(width*1.43f+39.dp)){
                     PlatformPoster(work,platformKey,onOpen,if(work.key==works.first().key&&firstFocus!=null)Modifier.focusRequester(firstFocus)else Modifier)
@@ -288,52 +355,63 @@ private fun PlatformPreviewShelf(title:String,works:List<PlatformShelfCatalogue.
 
 @Composable
 private fun PlatformPoster(work:PlatformShelfCatalogue.Work,platformKey:String,onOpen:(PlatformShelfCatalogue.Work)->Unit,modifier:Modifier=Modifier,fixedHeight:Boolean=true){
-    var focused by remember{mutableStateOf(false)}
-    val item=work.primary
-    val (brand, brandColor) = when(platformKey) {
-        "shahid" -> "شاهد" to Color(0xFF25D8C2)
-        "netflix" -> "NETFLIX" to Color(0xFFE50914)
-        "watchit" -> "WATCH IT" to Color(0xFFFFCA45)
-        "starz" -> "STARZPLAY" to Color(0xFF16D9DC)
-        "disney" -> "Disney+" to Color(0xFF66A9FF)
-        "yango" -> "Yango Play" to Color(0xFFFF588A)
-        else -> "" to Color(0xFF493652)
-    }
-    Card(onClick={onOpen(work)},modifier=(if(fixedHeight)modifier.fillMaxSize() else modifier.fillMaxWidth().aspectRatio(.60f)).onFocusChanged{focused=it.isFocused}.semantics{contentDescription=work.title+(work.rating?.let{"، تقييم TMDB "+String.format(java.util.Locale.US,"%.1f",it)+" من 10"}?:"")},
-        shape=RoundedCornerShape(10.dp),border=BorderStroke(if(focused)3.dp else 1.5.dp,if(focused)WajedInk.amber else brandColor),
-        colors=CardDefaults.cardColors(containerColor=if(focused)Color(0xFF3A2647)else Color(0xFF21162B))){
-        Box(Modifier.fillMaxWidth().weight(1f).background(Color(0xFF302038)),contentAlignment=Alignment.Center){
-            Icon(if(item.kind==MediaKind.SERIES)Icons.Rounded.Tv else Icons.Rounded.Movie,null,tint=WajedInk.muted)
-            if(item.posterUrl.isNotBlank())AsyncImage(item.posterUrl,null,Modifier.fillMaxSize(),contentScale=ContentScale.Fit)
-            if(brand.isNotEmpty()) {
-                Box(Modifier.matchParentSize().border(1.dp,brandColor.copy(alpha=.85f),RoundedCornerShape(topStart=9.dp,topEnd=9.dp)))
-                Row(Modifier.align(Alignment.BottomStart).padding(4.dp)
-                    .background(Color(0xEF110B18),RoundedCornerShape(6.dp))
-                    .border(1.dp,brandColor,RoundedCornerShape(6.dp))
-                    .padding(horizontal=5.dp,vertical=2.dp),verticalAlignment=Alignment.CenterVertically,
-                    horizontalArrangement=Arrangement.spacedBy(3.dp)) {
-                    Text(brand,color=if(platformKey=="netflix") brandColor else Color.White,
-                        fontSize=9.sp,fontWeight=FontWeight.ExtraBold,maxLines=1)
-                    if(platformKey=="shahid") listOf(Color(0xFF14D959),Color(0xFF15DCC5),Color(0xFF1FA9EC)).forEach { dot ->
-                        Box(Modifier.size(3.dp).background(dot,RoundedCornerShape(50)))
+    var focused by remember { mutableStateOf(false) }
+    val item = work.primary
+    val style = remember(platformKey) { platformStyle(platformKey) }
+    val shape = RoundedCornerShape(9.dp)
+    val ratingText = work.rating?.let { String.format(java.util.Locale.US, "%.1f", it) }
+    Card(
+        onClick = { onOpen(work) },
+        modifier = (if (fixedHeight) modifier.fillMaxSize() else modifier.fillMaxWidth().aspectRatio(.60f))
+            .onFocusChanged { focused = it.isFocused }
+            .semantics { contentDescription = work.title + (ratingText?.let { "، تقييم TMDB " + it + " من 10" } ?: "") },
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 2.dp, vertical = 2.dp)) {
+            Box(
+                Modifier.fillMaxWidth().weight(1f)
+                    .clip(shape)
+                    .background(style.base)
+                    .border(if (focused) 2.5.dp else .65.dp,
+                        if (focused) style.accent else Color.White.copy(alpha = .12f), shape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(if(item.kind==MediaKind.SERIES)Icons.Rounded.Tv else Icons.Rounded.Movie,null,tint=WajedInk.muted)
+                if(item.posterUrl.isNotBlank()) AsyncImage(item.posterUrl,null,Modifier.fillMaxSize(),contentScale=ContentScale.Fit)
+                // Draw the focus ring above the artwork so it remains visible even on bright posters.
+                if (focused) {
+                    Box(Modifier.matchParentSize().border(2.5.dp, style.accent, shape))
+                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(25.dp)
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .85f)))),
+                        contentAlignment = Alignment.BottomCenter) {
+                        if (style.label.isNotBlank()) Text(style.label, color = Color.White,
+                            fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                            modifier = Modifier.padding(bottom = 4.dp))
+                    }
+                }
+                if(work.badge!=null) Text("جديد",color=style.badgeInk,fontWeight=FontWeight.Bold,fontSize=9.sp,
+                    modifier=Modifier.align(Alignment.TopStart).padding(5.dp)
+                        .background(if(platformKey=="netflix")Color(0xFFB50920)else if(platformKey=="yango")Color(0xFFFF86AE)else style.accent,RoundedCornerShape(50))
+                        .padding(horizontal=6.dp,vertical=3.dp))
+                ratingText?.let { rating ->
+                    Row(Modifier.align(Alignment.TopEnd).padding(5.dp)
+                        .background(Color.Black.copy(alpha=.80f),RoundedCornerShape(6.dp))
+                        .padding(horizontal=5.dp,vertical=3.dp),
+                        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
+                        Text("★",color=style.accent,fontSize=10.sp,fontWeight=FontWeight.Bold)
+                        Text(rating,color=Color.White,fontSize=10.sp,fontWeight=FontWeight.Bold,maxLines=1)
                     }
                 }
             }
-            if(work.badge!=null)Text("جديد",color=if(platformKey=="netflix")Color.White else Color(0xFF171021),fontWeight=FontWeight.Bold,fontSize=9.sp,
-                modifier=Modifier.align(Alignment.TopStart).padding(4.dp).background(brandColor,RoundedCornerShape(5.dp)).padding(horizontal=6.dp,vertical=3.dp))
-            work.rating?.let { rating->
-                Row(Modifier.align(Alignment.TopEnd).padding(4.dp)
-                    .background(Color(0xF2110B18),RoundedCornerShape(5.dp))
-                    .border(1.dp,brandColor,RoundedCornerShape(5.dp))
-                    .padding(horizontal=4.dp,vertical=3.dp),
-                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
-                    Text("★",color=brandColor,fontSize=10.sp,fontWeight=FontWeight.Bold)
-                    Text(String.format(java.util.Locale.US,"%.1f",rating),color=Color.White,fontSize=10.sp,fontWeight=FontWeight.Bold,maxLines=1)
-                }
+            Box(Modifier.fillMaxWidth().height(34.dp).padding(horizontal=2.dp),contentAlignment=Alignment.Center){
+                Text(work.title,color=Color.White,fontSize=12.sp,lineHeight=15.sp,maxLines=2,
+                    overflow=TextOverflow.Ellipsis,textAlign=TextAlign.Center,fontWeight=FontWeight.SemiBold)
             }
-        }
-        Box(Modifier.fillMaxWidth().height(39.dp).padding(horizontal=5.dp),contentAlignment=Alignment.Center){
-            Text(work.title,color=Color.White,fontSize=12.sp,lineHeight=15.sp,maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=TextAlign.Center,fontWeight=FontWeight.SemiBold)
+            Box(Modifier.fillMaxWidth().height(2.dp).padding(horizontal=18.dp)
+                .background(if(focused)Brush.horizontalGradient(listOf(Color.Transparent,style.accent,Color.Transparent))
+                    else Brush.horizontalGradient(listOf(Color.Transparent,Color.Transparent))))
         }
     }
 }

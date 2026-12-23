@@ -1,68 +1,68 @@
 package com.goldeniptv.player.ui.screens
 
-import com.goldeniptv.player.ui.theme.WajedInk
-
-import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.focusRestorer
-import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.goldeniptv.player.R
+import com.goldeniptv.player.data.model.MediaDetails
 import com.goldeniptv.player.data.model.MediaItem
+import com.goldeniptv.player.ui.theme.WajedInk
 
-private val SeriesGold = WajedInk.violet
+private const val ALL_SEASONS = "All"
+private val seasonPattern = Regex("""(?i)(?:season|الموسم|موسم|S)\s*0*(\d+)""")
+private val episodePattern = Regex("""(?i)S(\d+)\s*E(\d+)""")
+private val episodeLabelPattern = Regex("""(?i)(?:episode|الحلقة|حلقة|EP)\s*0*(\d+)""")
 
-@OptIn(ExperimentalComposeUiApi::class)
+private fun seasonKey(item: MediaItem) = item.category.ifBlank { "Season 1" }
+private fun seasonNumber(category: String): Int? =
+    seasonPattern.find(category)?.groupValues?.getOrNull(1)?.toIntOrNull()
+        ?: category.trim().toIntOrNull()
+private fun arabicSeason(category: String, number: Int? = null): String {
+    return when (val n = number ?: seasonNumber(category)) {
+        null -> category.ifBlank { "الموسم الأول" }
+        0 -> "حلقات خاصة"
+        1 -> "الموسم الأول"
+        2 -> "الموسم الثاني"
+        3 -> "الموسم الثالث"
+        4 -> "الموسم الرابع"
+        5 -> "الموسم الخامس"
+        else -> "الموسم $n"
+    }
+}
+
+private fun episodeNumber(episode: MediaItem): Int? = episode.episodeNumber?.takeIf { it > 0 }
+    ?: episodePattern.find(episode.title)?.groupValues?.getOrNull(2)?.toIntOrNull()?.takeIf { it > 0 }
+    ?: episodeLabelPattern.find(episode.title)?.groupValues?.getOrNull(1)?.toIntOrNull()?.takeIf { it > 0 }
+
 @Composable
 fun SeriesScreen(
     series: MediaItem,
@@ -72,184 +72,117 @@ fun SeriesScreen(
     onRetry: () -> Unit,
     onBack: () -> Unit,
     onPlay: (MediaItem) -> Unit,
-    loadDetails: suspend (MediaItem) -> com.goldeniptv.player.data.model.MediaDetails = { it.details }
+    loadDetails: suspend (MediaItem) -> MediaDetails = { it.details },
+    platformKey: String = "",
+    platformRating: Double? = null
 ) {
-    val detail by produceState(series.details, series) { if (series.details.plot.isBlank()) value = loadDetails(series) }
-    val seasons = remember(episodes) { episodes.map { it.category.ifBlank { "Season 1" } }.distinct().sortedWith(compareBy { it.filter(Char::isDigit).toIntOrNull() ?: Int.MAX_VALUE }) }
-    var selectedSeason by rememberSaveable(series.sourceKey, series.id) { mutableStateOf("All") }
+    val details by produceState(series.details, series) {
+        if(series.details.plot.isBlank()) value=loadDetails(series).withFallback(series.details)
+    }
+    val artwork = details.poster.ifBlank { series.posterUrl }
+    val style = remember(platformKey) { detailPalette(platformKey) }
+    val seasons = remember(episodes) {
+        episodes.map(::seasonKey).distinct().sortedWith(compareBy { seasonNumber(it) ?: Int.MAX_VALUE })
+    }
+    var selectedSeason by rememberSaveable(series.sourceKey,series.id) { mutableStateOf(ALL_SEASONS) }
     LaunchedEffect(seasons, loading) {
-        if (!loading && selectedSeason != "All" && selectedSeason !in seasons) selectedSeason = "All"
+        if(!loading && selectedSeason != ALL_SEASONS && selectedSeason !in seasons) selectedSeason=ALL_SEASONS
     }
-    val visibleEpisodes = remember(episodes, selectedSeason) {
-        if (selectedSeason == "All") episodes else episodes.filter { it.category.ifBlank { "Season 1" } == selectedSeason }
+    val visibleEpisodes=remember(episodes,selectedSeason) {
+        if(selectedSeason==ALL_SEASONS) episodes else episodes.filter { seasonKey(it)==selectedSeason }
     }
+    val firstEpisode=visibleEpisodes.firstOrNull()
+    val episodeFocus=remember(series.sourceKey,series.id) { FocusRequester() }
+    val backFocus=remember { FocusRequester() }
+    val retryFocus=remember { FocusRequester() }
+    val remote=WajedRemoteMode()
+    val episodeReady=!loading && failure==null && firstEpisode!=null
+    WajedInitialFocus(episodeFocus,remote && episodeReady)
+    WajedInitialFocus(retryFocus,remote && !loading && failure!=null)
+    WajedInitialFocus(backFocus,remote && (loading || (failure==null && !episodeReady)))
 
-    val episodeFocus = remember(series.sourceKey, series.id) { FocusRequester() }
-    val backFocus = remember { FocusRequester() }
-    val retryFocus = remember { FocusRequester() }
-    val remote = WajedRemoteMode()
-    val episodeReady = !loading && failure == null && visibleEpisodes.isNotEmpty()
-    WajedInitialFocus(episodeFocus, remote && episodeReady)
-    WajedInitialFocus(retryFocus, remote && !loading && failure != null)
-    WajedInitialFocus(backFocus, remote && (loading || (failure == null && !episodeReady)))
-    BoxWithConstraints(Modifier.fillMaxSize().background(wajedStageBrush())) {
-    val compact = maxHeight < 440.dp
-    Column(
-        Modifier
-            .fillMaxSize()
-            .padding(horizontal = if (compact) 8.dp else 18.dp, vertical = if (compact) 3.dp else 12.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack, modifier = Modifier.focusRequester(backFocus)) {
-                Icon(Icons.Rounded.ArrowBack, contentDescription = stringResource(R.string.back), tint = Color.White)
-            }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    stringResource(R.string.series).uppercase(),
-                    color = SeriesGold,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.5.sp
-                )
-                Text(
-                    series.title,
-                    color = WajedInk.text,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            if (LocalContentCounts.current) Text(
-                stringResource(R.string.episodes) + "  ·  " + episodes.size,
-                color = WajedInk.muted,
-                style = MaterialTheme.typography.labelMedium
-            )
-        }
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val wide=maxWidth>maxHeight
+            val compact=maxHeight<440.dp
+            val inset=if(compact)12.dp else 20.dp
+            val heroHeight=if(wide)(maxHeight*.46f).coerceIn(112.dp,270.dp)
+                else (maxHeight*.37f).coerceIn(142.dp,255.dp)
+            val gap=if(compact)7.dp else 10.dp
+            val cardWidth=((maxWidth-inset*2-gap*5)/6).coerceIn(89.dp,180.dp)
+            DetailBackdrop(style,artwork,wide) {
+                Column(Modifier.fillMaxSize().padding(horizontal=inset,vertical=5.dp),
+                    verticalArrangement=Arrangement.spacedBy(if(compact)4.dp else 9.dp)) {
+                    DetailHeader(style,compact,onBack,Modifier.focusRequester(backFocus))
+                    Row(Modifier.fillMaxWidth().height(heroHeight),
+                        horizontalArrangement=Arrangement.spacedBy(if(compact)12.dp else 20.dp),
+                        verticalAlignment=Alignment.CenterVertically) {
+                        DetailPoster(artwork,series.title,style,Modifier.fillMaxHeight().width(heroHeight*.67f),true)
+                        Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                            verticalArrangement=Arrangement.spacedBy(if(compact)3.dp else 7.dp)) {
+                            Text(series.title,color=Color.White,fontWeight=FontWeight.ExtraBold,
+                                fontSize=if(compact)22.sp else 30.sp,lineHeight=if(compact)27.sp else 35.sp,
+                                maxLines=2,overflow=TextOverflow.Ellipsis)
+                            MediaFacts(details.withPlatformRating(platformRating),style.accent)
+                            if(details.plot.isNotBlank()) Text(details.plot,color=Color(0xFFE4DFE6),
+                                fontSize=if(compact)11.sp else 14.sp,lineHeight=if(compact)15.sp else 20.sp,
+                                maxLines=if(compact)2 else 4,overflow=TextOverflow.Ellipsis)
+                            DetailPlayButton(style,"تشغيل الآن",onPlay={ firstEpisode?.let(onPlay) },enabled=episodeReady)
+                            if(!compact && details.cast.isNotBlank()) Text("بطولة: "+details.cast,color=WajedInk.muted,
+                                fontSize=11.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(
+                        Brush.horizontalGradient(listOf(Color.Transparent,style.accent.copy(alpha=.44f),Color.Transparent))))
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).focusGroup(),
+                        horizontalArrangement=Arrangement.spacedBy(if(compact) 5.dp else 12.dp),
+                        verticalAlignment=Alignment.CenterVertically) {
+                        SeasonTab("جميع الحلقات",selectedSeason==ALL_SEASONS,style) { selectedSeason=ALL_SEASONS }
+                        seasons.forEach { season ->
+                            SeasonTab(arabicSeason(season),selectedSeason==season,style) { selectedSeason=season }
+                        }
+                        if(LocalContentCounts.current && !loading)
+                            Text("${visibleEpisodes.size} حلقة",color=WajedInk.muted,fontSize=11.sp)
+                    }
 
-        Spacer(Modifier.height(if (compact) 3.dp else 12.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(wajedDepthFace(selected = true)).border(1.dp, wajedDepthRim(selected = true), RoundedCornerShape(14.dp))
-                .wajedBevel(14.dp)
-                .padding(if (compact) 6.dp else 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(width = if (compact) 49.dp else 82.dp, height = if (compact) 68.dp else 112.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(WajedInk.raised),
-                contentAlignment = Alignment.Center
-            ) {
-                if (series.posterUrl.isNotBlank()) {
-                    AsyncImage(
-                        model = series.posterUrl,
-                        contentDescription = series.title,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
-                    )
-                } else {
-                    WajedRaisedIcon(Icons.Rounded.Movie, 32.dp, false)
-                }
-            }
-            Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                Text(series.category, color = WajedInk.text, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                MediaFacts(detail)
-                if (detail.plot.isNotBlank()) Text(detail.plot, color = WajedInk.muted, fontSize = 12.sp,
-                    maxLines = if (compact) 2 else 4, overflow = TextOverflow.Ellipsis)
-                if (!compact && detail.cast.isNotBlank()) Text("بطولة: " + detail.cast, color = WajedInk.muted, fontSize = 11.sp, maxLines = 2)
-                Spacer(Modifier.height(4.dp))
-                if (LocalContentCounts.current) Text(
-                    if (loading) stringResource(R.string.series_loading) else stringResource(R.string.episodes) + "  ·  " + episodes.size,
-                    color = SeriesGold,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        }
-
-        Spacer(Modifier.height(if (compact) 4.dp else 15.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).focusRestorer().focusGroup(),
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            FilterChip(
-                selected = selectedSeason == "All",
-                onClick = { selectedSeason = "All" },
-                label = { Text("جميع الحلقات") }
-            )
-            seasons.forEach { season ->
-                FilterChip(
-                    selected = selectedSeason == season,
-                    onClick = { selectedSeason = season },
-                    label = { Text(season) }
-                )
-            }
-        }
-        Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
-
-        when {
-            loading -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                Text(stringResource(R.string.series_loading), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            failure != null -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(failure, color = WajedInk.muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                androidx.compose.material3.Button(onClick = onRetry, modifier = Modifier.focusRequester(retryFocus)) {
-                    Text("إعادة المحاولة")
-                }
-            }
-            episodes.isEmpty() -> Text(stringResource(R.string.no_episodes), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            visibleEpisodes.isEmpty() -> Text(stringResource(R.string.no_episodes), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            else -> LazyColumn(Modifier.fillMaxWidth().weight(1f).focusRequester(episodeFocus).focusRestorer().focusGroup(),
-                verticalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 8.dp)) {
-                items(visibleEpisodes, key = { "${it.sourceKey}:${it.id}" }) { episode ->
-                    var episodeFocused by remember(episode.id, episode.sourceKey) { mutableStateOf(false) }
-                    val episodeShape = RoundedCornerShape(13.dp)
-                    Card(
-                        onClick = { onPlay(episode) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .onFocusChanged { episodeFocused = it.isFocused },
-                        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-                        border = BorderStroke(if (episodeFocused) 2.dp else 1.dp, wajedDepthRim(episodeFocused)),
-                        shape = episodeShape
-                    ) {
-                        Row(
-                            Modifier.fillMaxWidth().background(wajedDepthFace(episodeFocused)).wajedBevel(13.dp, episodeFocused)
-                                .padding(horizontal = 10.dp, vertical = if (compact) 5.dp else 11.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .background(WajedInk.raised),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                WajedRaisedIcon(Icons.Rounded.PlayArrow, 31.dp, episodeFocused)
+                    when {
+                        loading -> Row(Modifier.fillMaxWidth().weight(1f),verticalAlignment=Alignment.CenterVertically,
+                            horizontalArrangement=Arrangement.spacedBy(9.dp)){
+                            CircularProgressIndicator(Modifier.size(24.dp),strokeWidth=2.dp,color=style.accent)
+                            Text(stringResource(R.string.series_loading),color=WajedInk.muted)
+                        }
+                        failure!=null -> Column(Modifier.fillMaxWidth().weight(1f),
+                            verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                            Text(failure,color=WajedInk.muted,maxLines=2,overflow=TextOverflow.Ellipsis)
+                            Button(onClick=onRetry,modifier=Modifier.focusRequester(retryFocus),
+                                colors=ButtonDefaults.buttonColors(containerColor=style.accent,contentColor=style.badgeInk)) {
+                                Text("إعادة المحاولة")
                             }
-                            Column(Modifier.weight(1f).padding(start = 11.dp)) {
-                                Text(
-                                    episode.title,
-                                    color = WajedInk.text,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 15.sp,
-                                    lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    episode.category,
-                                    color = WajedInk.muted,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontSize = 12.sp,
-                                    lineHeight = 16.sp
-                                )
+                        }
+                        visibleEpisodes.isEmpty() -> Box(Modifier.fillMaxWidth().weight(1f),contentAlignment=Alignment.Center) {
+                            Text(stringResource(R.string.no_episodes),color=WajedInk.muted)
+                        }
+                        wide -> key(selectedSeason) {
+                            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+                                val cardHeight=maxHeight.coerceAtMost(145.dp)
+                                LazyRow(Modifier.fillMaxSize().focusGroup(),horizontalArrangement=Arrangement.spacedBy(gap),
+                                    contentPadding=PaddingValues(vertical=2.dp)) {
+                                    items(visibleEpisodes,key={"${it.sourceKey}:${it.id}"}) { episode ->
+                                        val focus=if(episode==firstEpisode)Modifier.focusRequester(episodeFocus)else Modifier
+                                        EpisodeCard(episode,style,focus.width(cardWidth).height((cardHeight-4.dp).coerceAtLeast(52.dp))) { onPlay(episode) }
+                                    }
+                                }
                             }
-                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = WajedInk.muted)
+                        }
+                        else -> key(selectedSeason) {
+                            LazyVerticalGrid(columns=GridCells.Fixed(2),modifier=Modifier.fillMaxWidth().weight(1f).focusGroup(),
+                                horizontalArrangement=Arrangement.spacedBy(gap),verticalArrangement=Arrangement.spacedBy(gap),
+                                contentPadding=PaddingValues(bottom=6.dp)) {
+                                items(visibleEpisodes,key={"${it.sourceKey}:${it.id}"}) { episode ->
+                                    val focus=if(episode==firstEpisode)Modifier.focusRequester(episodeFocus)else Modifier
+                                    EpisodeCard(episode,style,focus.fillMaxWidth().height(88.dp)) { onPlay(episode) }
+                                }
+                            }
                         }
                     }
                 }
@@ -257,4 +190,42 @@ fun SeriesScreen(
         }
     }
 }
+
+@Composable
+private fun SeasonTab(label: String, selected:Boolean,style:PlatformVisualStyle,onClick:()->Unit) {
+    var focused by remember { mutableStateOf(false) }
+    Surface(onClick=onClick,modifier=Modifier.onFocusChanged { focused=it.isFocused },shape=RoundedCornerShape(8.dp),
+        color=if(focused)style.glow else Color.Transparent,
+        border=BorderStroke(1.dp,if(focused)style.accent else Color.Transparent)) {
+        Column(Modifier.padding(horizontal=8.dp,vertical=4.dp),horizontalAlignment=Alignment.CenterHorizontally,
+            verticalArrangement=Arrangement.spacedBy(3.dp)) {
+            Text(label,color=if(selected||focused)Color.White else WajedInk.muted,fontSize=13.sp,
+                fontWeight=if(selected)FontWeight.Bold else FontWeight.Medium,maxLines=1)
+            Box(Modifier.width(42.dp).height(2.dp).background(if(selected)style.accent else Color.Transparent))
+        }
+    }
+}
+
+@Composable
+private fun EpisodeCard(episode:MediaItem,style:PlatformVisualStyle,modifier:Modifier,onClick:()->Unit) {
+    var focused by remember(episode.sourceKey,episode.id) { mutableStateOf(false) }
+    val n=remember(episode) { episodeNumber(episode) }
+    val title=n?.let { "الحلقة $it" } ?: episode.title
+    Card(onClick=onClick,modifier=modifier.onFocusChanged { focused=it.isFocused },shape=RoundedCornerShape(10.dp),
+        colors=CardDefaults.cardColors(containerColor=Color.Transparent),
+        border=BorderStroke(if(focused)2.dp else 1.dp,if(focused)style.accent else Color.White.copy(alpha=.13f)),
+        elevation=CardDefaults.cardElevation(defaultElevation=0.dp)) {
+        Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
+            style.glow.copy(alpha=if(focused).72f else .30f),style.base.copy(alpha=.92f))))
+            .padding(5.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+            Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
+                Icon(Icons.Rounded.PlayArrow,"تشغيل",tint=if(focused)style.accent else Color.White,
+                    modifier=Modifier.size(27.dp))
+            }
+            Text(title,color=Color.White,fontSize=13.sp,fontWeight=FontWeight.Bold,
+                maxLines=1,overflow=TextOverflow.Ellipsis)
+            if(n!=null) Text(arabicSeason(seasonKey(episode),episode.seasonNumber),
+                color=WajedInk.muted,fontSize=10.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+        }
+    }
 }

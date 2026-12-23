@@ -84,9 +84,13 @@ fun GoldenApp(viewModel: GoldenViewModel, pendingNoticeId: Int = 0, onNoticeCons
     val state by viewModel.uiState
     val context = LocalContext.current
     var movieDetails by remember(state.activeProfileId, state.connected) { mutableStateOf<com.goldeniptv.player.data.model.MediaItem?>(null) }
+    var detailPlatform by rememberSaveable(state.activeProfileId, state.connected) { mutableStateOf("") }
+    var detailPlatformRating by rememberSaveable(state.activeProfileId, state.connected) { mutableStateOf<Double?>(null) }
     LaunchedEffect(pendingNoticeId, state.connected, state.activeTab, state.selectedItem, state.selectedSeries) {
         if (pendingNoticeId > 0 && state.connected) {
             movieDetails = null
+            detailPlatform = ""
+            detailPlatformRating = null
             if (state.selectedItem != null) viewModel.closePlayer()
             if (state.selectedSeries != null) viewModel.closeSeries()
             if (state.activeTab != "HOME") viewModel.setTab("HOME")
@@ -418,7 +422,8 @@ fun GoldenApp(viewModel: GoldenViewModel, pendingNoticeId: Int = 0, onNoticeCons
         state.connected && movieDetails != null -> {
             val item = requireNotNull(movieDetails)
             MediaDetailsScreen(item, viewModel::mediaDetails, viewModel.favoriteKey(item) in state.favoriteKeys,
-                { viewModel.toggleFavorite(item) }, { viewModel.play(item) }, { movieDetails = null })
+                { viewModel.toggleFavorite(item) }, { viewModel.play(item) }, { movieDetails = null }, platformKey = if (state.activeTab == "PLATFORMS") detailPlatform else "",
+                platformRating = if (state.activeTab == "PLATFORMS") detailPlatformRating else null)
         }
         state.selectedSeries != null -> SeriesScreen(
             series = state.selectedSeries!!,
@@ -428,7 +433,9 @@ fun GoldenApp(viewModel: GoldenViewModel, pendingNoticeId: Int = 0, onNoticeCons
             failure = state.episodeError,
             onRetry = { state.selectedSeries?.let(viewModel::openSeries) },
             onBack = viewModel::closeSeries,
-            onPlay = viewModel::play
+            onPlay = viewModel::play,
+            platformKey = if (state.activeTab == "PLATFORMS") detailPlatform else "",
+            platformRating = if (state.activeTab == "PLATFORMS") detailPlatformRating else null
         )
         state.connected && state.activeTab == "EPG" -> EpgScreen(
             channels = viewModel.visibleLiveChannels(),
@@ -478,7 +485,9 @@ fun GoldenApp(viewModel: GoldenViewModel, pendingNoticeId: Int = 0, onNoticeCons
         state.connected && state.activeTab == "PLATFORMS" -> {
             if (prepared == null) WajedStartupScreen(message = null)
             else catalogueState.SaveableStateProvider("PLATFORMS") {
-                PlatformsScreen(prepared.visible, tmdb, onOpen = { item ->
+                PlatformsScreen(prepared.visible, tmdb, onOpen = { item, platform, rating ->
+                    detailPlatform = platform
+                    detailPlatformRating = rating
                     if (item.kind == MediaKind.SERIES && item.streamUrl.isBlank()) viewModel.openSeries(item)
                     else if (item.kind == MediaKind.MOVIE) movieDetails = item
                     else viewModel.play(item)
@@ -522,6 +531,8 @@ fun GoldenApp(viewModel: GoldenViewModel, pendingNoticeId: Int = 0, onNoticeCons
             favoriteKey = viewModel::favoriteKey,
             onTab = viewModel::setTab,
             onSelect = { item ->
+                detailPlatform = ""
+                detailPlatformRating = null
                 if (item.kind == MediaKind.SERIES && item.streamUrl.isBlank()) viewModel.openSeries(item)
                 else if (item.kind == MediaKind.MOVIE && tab != "REQUESTS") movieDetails = item
                 else viewModel.play(item)

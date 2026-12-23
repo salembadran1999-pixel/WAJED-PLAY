@@ -70,7 +70,7 @@ private fun platformArtwork(key:String): Int? = when(key){
     else -> null
 }
 
-private data class PlatformVisualStyle(
+internal data class PlatformVisualStyle(
     val label: String,
     val accent: Color,
     val glow: Color,
@@ -78,7 +78,7 @@ private data class PlatformVisualStyle(
     val badgeInk: Color = Color.White,
 )
 
-private fun platformStyle(key: String): PlatformVisualStyle = when (key) {
+internal fun platformStyle(key: String): PlatformVisualStyle = when (key) {
     "shahid" -> PlatformVisualStyle("شاهد", Color(0xFF36E2C4), Color(0xFF075047), Color(0xFF04100F), Color(0xFF06231D))
     "netflix" -> PlatformVisualStyle("Netflix", Color(0xFFFF4050), Color(0xFF5C0714), Color(0xFF110508))
     "watchit" -> PlatformVisualStyle("WATCH IT", Color(0xFFFFC54B), Color(0xFF4B3008), Color(0xFF100D07), Color(0xFF271A00))
@@ -101,7 +101,7 @@ private fun Modifier.platformBackdrop(style: PlatformVisualStyle) = this
     }
 
 @Composable
-internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState, onOpen: (MediaItem) -> Unit, onBack: () -> Unit) {
+internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState, onOpen: (MediaItem, String, Double?) -> Unit, onBack: () -> Unit) {
     var selected by rememberSaveable { mutableStateOf("") }
     var type by rememberSaveable { mutableStateOf("all") }
     var credits by remember { mutableStateOf(false) }
@@ -117,10 +117,10 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
     val movies=remember(works){works.filter{it.kind==MediaKind.MOVIE}}
     var versionPicker by remember(selected) { mutableStateOf<PlatformShelfCatalogue.Work?>(null) }
     fun openWork(work:PlatformShelfCatalogue.Work) {
-        if(work.versions.size>1)versionPicker=work else onOpen(work.primary)
+        if(work.versions.size>1)versionPicker=work else onOpen(work.primary, selected, work.rating)
     }
     versionPicker?.let { work ->
-        PlatformVersionsDialog(work,onDismiss={versionPicker=null},onSelect={item->versionPicker=null;onOpen(item)})
+        PlatformVersionsDialog(work,onDismiss={versionPicker=null},onSelect={item->versionPicker=null;onOpen(item, selected, work.rating)})
     }
     val first=remember{FocusRequester()}
     val firstTile=remember{FocusRequester()}

@@ -84,17 +84,11 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
         if(selected.isBlank()||grouped==null)return@LaunchedEffect
         shelfState.value=withContext(Dispatchers.Default){
             val base=if(selected=="all") library else grouped[selected].orEmpty()
-            PlatformShelfCatalogue.build(tmdb.listings[selected]?:PlatformCatalogue.recentListing(base,tmdb.activityDates),tmdb.displayTitles,tmdb.ratings)
+            PlatformShelfCatalogue.build(tmdb.listings[selected]?:PlatformCatalogue.recentListing(base,tmdb.activityDates),tmdb.displayTitles,tmdb.ratings,tmdb.activityDates)
         }
     }
     val shelves=shelfState.value
-    // Keep genuine recent releases first, then highlight reviewed items within older content.
-    // The manual review status is not shown as a separate customer-facing section.
-    val works=remember(shelves,tmdb.manualKeys){
-        shelves?.let{ shelf->shelf.recent+shelf.remaining.sortedByDescending { work->
-            work.versions.any { PlatformCatalogue.itemKey(it) in tmdb.manualKeys }
-        }}.orEmpty()
-    }
+    val works=shelves?.newestFirst.orEmpty()
     val series=remember(works){works.filter{it.kind==MediaKind.SERIES}}
     val movies=remember(works){works.filter{it.kind==MediaKind.MOVIE}}
     var versionPicker by remember(selected) { mutableStateOf<PlatformShelfCatalogue.Work?>(null) }

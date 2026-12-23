@@ -79,12 +79,12 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
         value=withContext(Dispatchers.Default){ PlatformCatalogue.logoPathsByPlatform(tmdb.logoPaths) }
     }
     // Only catalogue changes rebuild grouping; opening a section uses the existing result.
-    val shelfState=remember(selected,grouped,tmdb.activityDates,tmdb.listings,tmdb.displayTitles){mutableStateOf<PlatformShelfCatalogue.Shelves?>(null)}
+    val shelfState=remember(selected,grouped,tmdb.activityDates,tmdb.listings,tmdb.displayTitles,tmdb.ratings){mutableStateOf<PlatformShelfCatalogue.Shelves?>(null)}
     LaunchedEffect(shelfState){
         if(selected.isBlank()||grouped==null)return@LaunchedEffect
         shelfState.value=withContext(Dispatchers.Default){
             val base=if(selected=="all") library else grouped[selected].orEmpty()
-            PlatformShelfCatalogue.build(tmdb.listings[selected]?:PlatformCatalogue.recentListing(base,tmdb.activityDates),tmdb.displayTitles)
+            PlatformShelfCatalogue.build(tmdb.listings[selected]?:PlatformCatalogue.recentListing(base,tmdb.activityDates),tmdb.displayTitles,tmdb.ratings)
         }
     }
     val shelves=shelfState.value
@@ -313,7 +313,7 @@ private fun PlatformPoster(work:PlatformShelfCatalogue.Work,platformKey:String,o
         "yango" -> "Yango Play" to Color(0xFFFF588A)
         else -> "" to Color(0xFF493652)
     }
-    Card(onClick={onOpen(work)},modifier=(if(fixedHeight)modifier.fillMaxSize() else modifier.fillMaxWidth().aspectRatio(.60f)).onFocusChanged{focused=it.isFocused}.semantics{contentDescription=work.title},
+    Card(onClick={onOpen(work)},modifier=(if(fixedHeight)modifier.fillMaxSize() else modifier.fillMaxWidth().aspectRatio(.60f)).onFocusChanged{focused=it.isFocused}.semantics{contentDescription=work.title+(work.rating?.let{"، تقييم TMDB "+String.format(java.util.Locale.US,"%.1f",it)+" من 10"}?:"")},
         shape=RoundedCornerShape(10.dp),border=BorderStroke(if(focused)3.dp else 1.5.dp,if(focused)WajedInk.amber else brandColor),
         colors=CardDefaults.cardColors(containerColor=if(focused)Color(0xFF3A2647)else Color(0xFF21162B))){
         Box(Modifier.fillMaxWidth().weight(1f).background(Color(0xFF302038)),contentAlignment=Alignment.Center){
@@ -333,8 +333,18 @@ private fun PlatformPoster(work:PlatformShelfCatalogue.Work,platformKey:String,o
                     }
                 }
             }
-            if(work.badge!=null)Text(if(work.badge=="تحديث حديث")"أضيف حديثًا" else work.badge,color=Color(0xFF21162B),fontWeight=FontWeight.Bold,fontSize=8.sp,
-                modifier=Modifier.align(Alignment.TopStart).padding(4.dp).background(WajedInk.amber,RoundedCornerShape(5.dp)).padding(horizontal=5.dp,vertical=2.dp))
+            if(work.badge!=null)Text("جديد",color=if(platformKey=="netflix")Color.White else Color(0xFF171021),fontWeight=FontWeight.Bold,fontSize=9.sp,
+                modifier=Modifier.align(Alignment.TopStart).padding(4.dp).background(brandColor,RoundedCornerShape(5.dp)).padding(horizontal=6.dp,vertical=3.dp))
+            work.rating?.let { rating->
+                Row(Modifier.align(Alignment.TopEnd).padding(4.dp)
+                    .background(Color(0xF2110B18),RoundedCornerShape(5.dp))
+                    .border(1.dp,brandColor,RoundedCornerShape(5.dp))
+                    .padding(horizontal=4.dp,vertical=3.dp),
+                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
+                    Text("★",color=brandColor,fontSize=10.sp,fontWeight=FontWeight.Bold)
+                    Text(String.format(java.util.Locale.US,"%.1f",rating),color=Color.White,fontSize=10.sp,fontWeight=FontWeight.Bold,maxLines=1)
+                }
+            }
         }
         Box(Modifier.fillMaxWidth().height(39.dp).padding(horizontal=5.dp),contentAlignment=Alignment.Center){
             Text(work.title,color=Color.White,fontSize=12.sp,lineHeight=15.sp,maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=TextAlign.Center,fontWeight=FontWeight.SemiBold)

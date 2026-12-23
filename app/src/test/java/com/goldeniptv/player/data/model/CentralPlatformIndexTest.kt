@@ -40,4 +40,39 @@ class CentralPlatformIndexTest {
         assertEquals("Rashash (2021)",movie.title)
         assertTrue(CentralPlatformIndex.match(listOf(movie),listOf(r.copy(year=2020))).displayTitles.isEmpty())
     }
+
+    @Test fun reviewedSeriesWithoutYearOnDifferentXtreamHost(){
+        val series=item("كان يا مكان").copy(kind=MediaKind.SERIES)
+        val r=row("كان يا مكان",0,providers=listOf("Shahid"),manual=true).copy(kind="tv")
+        val key=PlatformCatalogue.itemKey(series)
+        val result=CentralPlatformIndex.match(listOf(series),listOf(r))
+        assertEquals(listOf("Shahid"),result.providers[key])
+        assertTrue(key in result.manual)
+        assertTrue(CentralPlatformIndex.match(listOf(series),listOf(r.copy(manual=false))).providers.isEmpty())
+        assertTrue(CentralPlatformIndex.match(listOf(series),listOf(r.copy(title="كان يا مكان 2"))).providers.isEmpty())
+        assertTrue(CentralPlatformIndex.match(listOf(series),listOf(r.copy(kind="movie"))).providers.isEmpty())
+    }
+    @Test fun noYearManualFallbackDoesNotGuessRemakesOrMultipleLocalWorks(){
+        val movie=item("أسد")
+        val r=row("أسد",0,providers=listOf("Yango Play"),manual=true)
+        val other=movie.copy(id="other")
+        val conflicted=listOf(r,row("أسد",2000,id="b",tmdb=1),row("أسد",2026,id="c",tmdb=2))
+        assertTrue(CentralPlatformIndex.match(listOf(movie,other),listOf(r)).providers.isEmpty())
+        assertTrue(CentralPlatformIndex.match(listOf(movie),conflicted).providers.isEmpty())
+        assertTrue(CentralPlatformIndex.match(listOf(movie),listOf(r,r.copy(id="b",providers=listOf("Shahid")))).providers.isEmpty())
+    }
+    @Test fun exactManualDecisionOverridesSameSourceAutomaticVersion(){
+        val movie=item("A Film (2025)",source="https://source.example|client")
+        val same=CentralPlatformIndex.sameSourceId(movie,"movie")!!
+        val auto=row("A Film",2025,id=same,providers=listOf("Netflix"))
+        val manual=row("A Film",2025,id="manual",providers=listOf("Yango Play"),manual=true)
+        val result=CentralPlatformIndex.match(listOf(movie),listOf(auto,manual))
+        assertEquals(listOf("Yango Play"),result.providers[PlatformCatalogue.itemKey(movie)])
+        assertTrue(PlatformCatalogue.itemKey(movie) in result.manual)
+    }
+    @Test fun noYearManualWithKnownConflictingYearDoesNotMatch(){
+        val movie=item("أسد",year="2026")
+        val manual=row("أسد",2025,manual=true)
+        assertTrue(CentralPlatformIndex.match(listOf(movie),listOf(manual)).providers.isEmpty())
+    }
 }

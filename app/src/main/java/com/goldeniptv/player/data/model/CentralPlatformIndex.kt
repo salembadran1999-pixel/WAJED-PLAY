@@ -11,7 +11,7 @@ internal data class CentralPlatformRow(
     val id: String, val kind: String, val title: String, val year: Int,
     val tmdbId: Int, val imdbId: String, val originalTitle: String,
     val providers: List<String>, val added: Long, val manual: Boolean,
-    val displayTitle: String = ""
+    val displayTitle: String = "", val rating: Double? = null
 )
 
 internal object CentralPlatformIndex {
@@ -62,7 +62,7 @@ internal object CentralPlatformIndex {
         if(imdb.matches(i.imdbId)&&imdb.matches(r.imdbId)&&i.imdbId!=r.imdbId)return false
         return true
     }
-    data class Result(val providers:Map<String,List<String>>,val dates:Map<String,String>,val manual:Set<String>,val displayTitles:Map<String,String> = emptyMap())
+    data class Result(val providers:Map<String,List<String>>,val dates:Map<String,String>,val manual:Set<String>,val displayTitles:Map<String,String> = emptyMap(),val ratings:Map<String,Double> = emptyMap())
     fun match(items:List<MediaItem>,rows:Collection<CentralPlatformRow>):Result {
         val byId=rows.associateBy { it.id }
         val byTmdb=rows.filter { it.tmdbId>0 }.groupBy { it.kind+"|"+it.tmdbId }
@@ -76,7 +76,7 @@ internal object CentralPlatformIndex {
             .distinctBy(PlatformCatalogue::itemKey).map{it to PlatformCatalogue.identity(it)}
         val localByName=HashMap<String,MutableSet<String>>()
         for((item,identity) in local)for(k in names(identity))localByName.getOrPut(k){linkedSetOf()}.add(PlatformCatalogue.itemKey(item))
-        val providers=HashMap<String,List<String>>();val dates=HashMap<String,String>();val manual=HashSet<String>();val labels=HashMap<String,String>()
+        val providers=HashMap<String,List<String>>();val dates=HashMap<String,String>();val manual=HashSet<String>();val labels=HashMap<String,String>();val ratings=HashMap<String,Double>()
         val dateFormat=SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).apply { timeZone=TimeZone.getTimeZone("UTC") }
         val datesCache=HashMap<Long,String>()
         for((item,identity) in local) {
@@ -116,11 +116,14 @@ internal object CentralPlatformIndex {
             val key=PlatformCatalogue.itemKey(item)
             if(row.providers.isNotEmpty())providers[key]=row.providers
             if(row.manual)manual.add(key)
+            val rating=row.rating?.takeIf{it.isFinite()&&it in 0.0..10.0}
+                ?:selected.mapNotNull{it.rating?.takeIf{value->value.isFinite()&&value in 0.0..10.0}}.distinct().singleOrNull()
+            if(rating!=null&&row.providers.isNotEmpty())ratings[key]=rating
             val localized=selected.map{it.displayTitle.trim()}.filter{it.length in 1..500 && it.any{ch->ch in '\u0600'..'\u06ff'}}.distinct()
             if(localized.size==1)labels[key]=localized.single()
             if(row.added>0&&row.added<=System.currentTimeMillis()/1000)
                 dates[key]=datesCache.getOrPut(row.added){dateFormat.format(Date(row.added*1000))}
         }
-        return Result(providers,dates,manual,labels)
+        return Result(providers,dates,manual,labels,ratings)
     }
 }

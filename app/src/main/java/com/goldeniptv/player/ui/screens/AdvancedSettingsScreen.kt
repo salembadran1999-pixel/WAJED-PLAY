@@ -709,6 +709,12 @@ private fun GeneralSettings() {
                 runCatching { context.startActivity(intent) }
             }) { Text(stringResource(R.string.open_android_app_settings)) }
         }
+        SettingsPanelCard {
+            Text("مصادر بيانات المحتوى", color = WajedInk.text, fontWeight = FontWeight.Bold)
+            Text("بيانات الأفلام والمسلسلات: TMDB", color = WajedInk.muted, fontSize = 12.sp)
+            Text("بيانات توفر المحتوى على المنصات: JustWatch / TMDB", color = WajedInk.muted, fontSize = 12.sp)
+            Text("This product uses the TMDB API but is not endorsed or certified by TMDB.", color = WajedInk.muted, fontSize = 11.sp)
+        }
     }
 }
 

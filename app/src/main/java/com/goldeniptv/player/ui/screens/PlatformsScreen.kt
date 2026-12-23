@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -107,7 +108,7 @@ private fun Modifier.platformBackdrop(style: PlatformVisualStyle) = this
 internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState, onOpen: (MediaItem, String, Double?) -> Unit, onBack: () -> Unit) {
     var selected by rememberSaveable { mutableStateOf("") }
     var type by rememberSaveable { mutableStateOf("all") }
-    var credits by remember { mutableStateOf(false) }
+    var lastSelected by rememberSaveable { mutableStateOf("") }
     val grouped = tmdb.groups
     val available = remember(grouped){PlatformCatalogue.featuredPlatforms(grouped.orEmpty())}
     val logos by produceState<Map<String,String>>(emptyMap(),tmdb.logoPaths) {
@@ -126,14 +127,15 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
         PlatformVersionsDialog(work,onDismiss={versionPicker=null},onSelect={item->versionPicker=null;onOpen(item, selected, work.rating)})
     }
     val first=remember{FocusRequester()}
-    val firstTile=remember{FocusRequester()}
+    val platformKeys=available.map{it.key}
+    val tileFocus=remember(platformKeys){platformKeys.associateWith{FocusRequester()}}
     val firstContent=remember{FocusRequester()}
     val remote=WajedRemoteMode()
-    WajedInitialFocus(first,remote)
-    LaunchedEffect(remote,selected,available.isNotEmpty()){
-        if(remote&&selected.isBlank()&&available.isNotEmpty()){
+    LaunchedEffect(remote,selected,platformKeys){
+        if(remote&&selected.isBlank()){
             withFrameNanos{}
-            runCatching{firstTile.requestFocus()}
+            val target=tileFocus[lastSelected] ?: platformKeys.firstOrNull()?.let{tileFocus[it]} ?: first
+            runCatching{target.requestFocus()}
         }
     }
     LaunchedEffect(remote,selected,type,shelves!=null){
@@ -148,10 +150,6 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
         else onBack()
     }
     BackHandler(enabled=versionPicker==null&&selected.isNotBlank()){back()}
-    if(credits)AlertDialog(onDismissRequest={credits=false},
-        title={Text("مصادر بيانات المنصات")},
-        text={Text("تُعرض الأعمال من فهرس المنصات المركزي والتصنيفات المتاحة في اشتراكك.\nThis product uses the TMDB API but is not endorsed or certified by TMDB.")},
-        confirmButton={TextButton(onClick={credits=false}){Text("إغلاق")}})
     val label=available.firstOrNull{it.key==selected}?.label ?: "المنصة"
     val heading=when(type){"series"->"$label · المسلسلات";"movie"->"$label · الأفلام";else->label}
     val visual = remember(selected) { platformStyle(selected) }
@@ -165,9 +163,12 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
             if(selected.isBlank())Image(painterResource(R.drawable.wajed_premium_home_backdrop),null,Modifier.matchParentSize(),contentScale=ContentScale.Crop)
             Column(Modifier.fillMaxSize().padding(horizontal=padding,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
                 if(selected.isBlank()){
+                    val columns=if(portrait)2 else 3
+                    val topLeft=platformKeys.take(columns).lastOrNull()?.let{tileFocus[it]} ?: FocusRequester.Cancel
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr){
                         Box(Modifier.fillMaxWidth().height(headerHeight),contentAlignment=Alignment.Center){
-                            HubAction("رجوع",Icons.Rounded.ArrowBack,Modifier.align(Alignment.CenterStart).focusRequester(first),true){back()}
+                            HubAction("رجوع",Icons.Rounded.ArrowBack,Modifier.align(Alignment.CenterStart)
+                                .focusRequester(first).focusProperties{down=topLeft},false){back()}
                             Text("المنصات",color=Color.White,fontWeight=FontWeight.ExtraBold,fontSize=if(portrait)21.sp else 26.sp)
                             WajedBrandLockup(compact=true,wordmarkWidth=if(portrait)64.dp else 98.dp,modifier=Modifier.align(Alignment.CenterEnd))
                         }
@@ -182,21 +183,29 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
                         }
                     }else{
                         // Exactly the available six featured platforms; no scroll container.
-                        val columns=if(portrait)2 else 3
                         val rows=available.chunked(columns)
                         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()){
-                            val gap=if(portrait)8.dp else 10.dp
-                            val cellHeight=(maxHeight-gap*(rows.size-1))/rows.size
-                            val cellWidth=(maxWidth-gap*(columns-1))/columns
+                            val gap=if(portrait)9.dp else 12.dp
+                            val cellHeight=((maxHeight-gap*(rows.size-1))/rows.size).coerceAtLeast(1.dp)
+                            val cellWidth=((maxWidth-gap*(columns-1))/columns).coerceAtLeast(1.dp)
+                            fun tileAt(index:Int)=platformKeys.getOrNull(index)?.let{tileFocus[it]} ?: FocusRequester.Cancel
                             Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(gap)){
                                 rows.forEach{row->
-                                    Row(Modifier.fillMaxWidth().height(cellHeight),horizontalArrangement=Arrangement.spacedBy(gap)){
+                                    Row(Modifier.fillMaxWidth().height(cellHeight),horizontalArrangement=Arrangement.spacedBy(gap,Alignment.CenterHorizontally)){
                                         row.forEach{platform->
                                             key(platform.key){
+                                                val index=platformKeys.indexOf(platform.key)
+                                                val focusModifier=Modifier.focusRequester(tileFocus.getValue(platform.key))
+                                                    .focusProperties {
+                                                        // RTL grid: index zero is the rightmost tile.
+                                                        right=if(index%columns>0)tileAt(index-1) else FocusRequester.Cancel
+                                                        left=if(index%columns<columns-1)tileAt(index+1) else FocusRequester.Cancel
+                                                        up=if(index>=columns)tileAt(index-columns) else first
+                                                        down=tileAt(index+columns)
+                                                    }
                                                 Box(Modifier.width(cellWidth).fillMaxHeight()){
-                                                    PlatformTile(platform.key,platform.label,logos[platform.key],cellHeight,
-                                                        if(platform.key==available.first().key)Modifier.focusRequester(firstTile) else Modifier){
-                                                        selected=platform.key;type="all"
+                                                    PlatformTile(platform.key,platform.label,logos[platform.key],cellHeight,focusModifier){
+                                                        lastSelected=platform.key;selected=platform.key;type="all"
                                                     }
                                                 }
                                             }
@@ -206,12 +215,8 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
                             }
                         }
                     }
-                    Row(Modifier.fillMaxWidth().height(28.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                        if(!portrait)Text("OK · اختيار    •    رجوع",color=Color.White,fontSize=11.sp)
-                        if(tmdb.syncing)Text("تحديث الخلفية",fontSize=10.sp,color=WajedInk.muted)
-                        Spacer(Modifier.weight(1f))
-                        TextButton(onClick={credits=true},contentPadding=PaddingValues(horizontal=6.dp,vertical=0.dp)){Text("TMDB · JustWatch",fontSize=10.sp,color=WajedInk.muted)}
-                    }
+                    // Keep the skyline clear; navigation hints and metadata attribution are not shown here.
+                    Spacer(Modifier.height(if(portrait)8.dp else (screenHeight*.075f).coerceIn(15.dp,40.dp)))
                 }else{
                     // Compact header: platform identity, back, WAJED branding. No search or filters.
                     Row(
@@ -284,17 +289,38 @@ private fun HubAction(label:String,icon:androidx.compose.ui.graphics.vector.Imag
 private fun PlatformTile(key:String,label:String,path:String?,height:androidx.compose.ui.unit.Dp,modifier:Modifier=Modifier,click:()->Unit){
     var focused by remember{mutableStateOf(false)}
     val artwork=platformArtwork(key)
+    val visual=remember(key){platformStyle(key)}
     val shape=RoundedCornerShape(17.dp)
     Card(onClick=click,modifier=modifier.onFocusChanged{focused=it.isFocused}.fillMaxWidth().height(height).semantics{contentDescription=label},
-        shape=shape,border=BorderStroke(if(focused)3.dp else 1.15.dp,if(focused)Color(0xFFFFCD63) else Color(0xFF8B468D)),
-        colors=CardDefaults.cardColors(containerColor=Color(0xFF24102E))){
-        BoxWithConstraints(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF341738),Color(0xFF1F1028)))),contentAlignment=Alignment.Center){
-            val logoSize = (maxHeight * .55f).coerceIn(32.dp, 80.dp)
-            if(artwork!=null)Image(painterResource(artwork),null,Modifier.fillMaxSize(if(key=="yango")1f else .96f),contentScale=if(key=="yango")ContentScale.Crop else ContentScale.Fit)
-            else Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp),modifier=Modifier.padding(8.dp)){
+        shape=shape,
+        border=BorderStroke(if(focused)3.dp else 1.25.dp,visual.accent.copy(alpha=if(focused)1f else .56f)),
+        colors=CardDefaults.cardColors(containerColor=visual.base)){
+        BoxWithConstraints(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(listOf(visual.glow.copy(alpha=if(focused).95f else .75f),visual.base,visual.base)))
+                .drawBehind{
+                    drawRect(Brush.radialGradient(
+                        colors=listOf(visual.accent.copy(alpha=if(focused).28f else .13f),Color.Transparent),
+                        center=Offset(size.width*.5f,size.height),
+                        radius=size.width.coerceAtLeast(1f)*.62f))
+                },
+            contentAlignment=Alignment.Center){
+            val logoSize=(maxHeight*.55f).coerceIn(24.dp,80.dp)
+            if(artwork!=null){
+                // Keep the supplied wordmarks in their original proportions; no tint or redraw.
+                // Yango has a square brand artwork with intentionally wide empty top/bottom margins.
+                Image(painterResource(artwork),null,
+                    Modifier.fillMaxWidth(if(key=="yango") .96f else .87f)
+                        .fillMaxHeight(if(key=="yango") .94f else .86f)
+                        .clip(RoundedCornerShape(12.dp)),
+                    contentScale=if(key=="yango")ContentScale.Crop else ContentScale.Fit)
+            }else Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp),modifier=Modifier.padding(8.dp)){
                 PlatformLogo(label,path,Modifier.size(logoSize))
                 Text(label,color=Color.White,fontWeight=FontWeight.Bold,fontSize=13.sp,maxLines=2,textAlign=TextAlign.Center,overflow=TextOverflow.Ellipsis)
             }
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth(if(focused).72f else .52f)
+                .height(if(focused)3.dp else 1.dp)
+                .background(Brush.horizontalGradient(listOf(Color.Transparent,visual.accent.copy(alpha=if(focused)1f else .62f),Color.Transparent))))
         }
     }
 }

@@ -12,6 +12,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.goldeniptv.player.data.model.CentralPlatformIndex
 import com.goldeniptv.player.data.model.CentralPlatformRow
 import com.goldeniptv.player.data.model.MediaItem
+import com.goldeniptv.player.data.model.MediaKind
+import kotlin.random.Random
 import com.goldeniptv.player.data.model.PlatformCatalogue
 import com.goldeniptv.player.notifications.PanelMessages
 import com.goldeniptv.player.notifications.GoldenDeviceRegistrar
@@ -78,15 +80,28 @@ private class CentralCache(context:Context):SQLiteOpenHelper(context,"wajed_cent
 
 /** Download the central index once and update by revision; no library identities are uploaded. */
 @Composable
-internal fun rememberTmdbCatalogue(library:List<MediaItem>,enabled:Boolean,profile:String):TmdbCatalogueState {
+internal fun rememberTmdbCatalogue(library:List<MediaItem>,enabled:Boolean,profile:String,
+    fastSync:Boolean=false,onRefreshSubscription:()->Unit={}):TmdbCatalogueState {
     val context=LocalContext.current.applicationContext
     val owner=LocalLifecycleOwner.current
     var state by remember(library,profile){mutableStateOf(TmdbCatalogueState())}
+    val fast by rememberUpdatedState(fastSync)
+    val refreshSubscription by rememberUpdatedState(onRefreshSubscription)
+    var refreshPending by remember(profile){mutableStateOf(false)}
+    var lastRefreshAt by remember(profile){mutableStateOf(-120_000L)}
     LaunchedEffect(library,profile,enabled,owner){
         if(library.isEmpty()||!enabled){state=state.copy(syncing=false);return@LaunchedEffect}
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED){
             val cache=CentralCache.get(context)
             val index=withContext(Dispatchers.Default){PlatformCatalogue.categoryIndex(library)}
+            // Avoid reloading the subscription for items already present.
+            val knownIds=withContext(Dispatchers.Default){ index.items.mapNotNull { item ->
+                when(item.kind){
+                    MediaKind.MOVIE->CentralPlatformIndex.sameSourceId(item,"movie")
+                    MediaKind.SERIES->CentralPlatformIndex.sameSourceId(item,"tv")
+                    else->null
+                }
+            }.toHashSet() }
             suspend fun publish(unavailable:Boolean=false){
                 val rows=withContext(Dispatchers.IO){cache.rows()}
                 val updated=withContext(Dispatchers.Default){
@@ -109,17 +124,33 @@ internal fun rememberTmdbCatalogue(library:List<MediaItem>,enabled:Boolean,profi
                 }
                 try{
                     var more:Boolean
+                    val hadCursor=withContext(Dispatchers.IO){cache.cursor().first.isNotEmpty()}
                     do {
                         val (epoch,revision)=withContext(Dispatchers.IO){cache.cursor()}
                         val page=PanelMessages.platformIndex(context,epoch,revision)
                         more=page.more
                         if(more&&!page.reset&&page.next<=revision)throw IllegalStateException("Index cursor did not advance")
                         changed=withContext(Dispatchers.IO){cache.apply(page)}||changed
+                        val now=System.currentTimeMillis()/1000L
+                        if(hadCursor&&!page.reset&&page.rows.any { it.providers.isNotEmpty()&&it.added>0L&&now-it.added in 0L..3600L&&it.id !in knownIds }) {
+                            refreshPending=true
+                        }
                         if(more)delay(80)
                     }while(more)
                     if(changed){publish();changed=false}
                     if(state.unavailable)state=state.copy(unavailable=false)
-                    delay(15_000)
+                    // Only while browsing platforms, refresh the customer's own subscription
+                    // when a newly published work is not present locally. Bound full downloads.
+                    val elapsed=android.os.SystemClock.elapsedRealtime()
+                    if(fast&&refreshPending&&elapsed-lastRefreshAt>=120_000L){
+                        refreshPending=false;lastRefreshAt=elapsed
+                        refreshSubscription()
+                    }
+                    // Read deltas quickly on the platform screen and keep a slower pace elsewhere.
+                    // Random jitter avoids synchronized requests from many devices.
+                    val fastDelay=Random.nextLong(5_000L,8_001L)
+                    var waited=0L
+                    while(waited < (if(fast)fastDelay else 15_000L)){delay(1_000L);waited+=1_000L}
                 }catch(e:CancellationException){throw e}catch(e:Exception){
                     if(e.message=="HTTP 401")try{GoldenDeviceRegistrar.ensurePanelEnrollment(context,force=true)}catch(c:CancellationException){throw c}catch(_:Exception){}
                     state=state.copy(unavailable=true,syncing=false);delay(20_000)

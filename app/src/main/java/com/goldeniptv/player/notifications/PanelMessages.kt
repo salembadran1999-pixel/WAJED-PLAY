@@ -111,7 +111,7 @@ internal object PanelMessages {
                 if(!Regex("[a-f0-9]{64}").matches(id)||kind !in setOf("movie","tv"))throw IOException("Invalid central index identity")
                 val active=r.optBoolean("active");val p=r.optJSONArray("providers")?:JSONArray()
                 val providers=if(active)(0 until p.length()).map { p.getString(it) }.filter { it in setOf("Shahid","Netflix","WATCH IT","STARZPLAY","Disney+","Yango Play") } else emptyList()
-                add(com.goldeniptv.player.data.model.CentralPlatformRow(id,kind,r.optString("title"),r.optInt("year"),r.optInt("tmdb_id"),r.optString("imdb_id"),r.optString("original_title"),providers,r.optLong("added"),active&&r.optBoolean("manual")))
+                add(com.goldeniptv.player.data.model.CentralPlatformRow(id,kind,r.optString("title"),r.optInt("year"),r.optInt("tmdb_id"),r.optString("imdb_id"),r.optString("original_title"),providers,r.optLong("added"),active&&r.optBoolean("manual"),r.optString("display_title").take(500)))
             }
         }
         return PlatformPage(current,next,response.optBoolean("more"),response.optBoolean("reset"),rows)

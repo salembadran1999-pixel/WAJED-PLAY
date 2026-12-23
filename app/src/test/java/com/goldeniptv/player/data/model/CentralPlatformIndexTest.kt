@@ -32,4 +32,12 @@ class CentralPlatformIndexTest {
         val manual=CentralPlatformIndex.match(listOf(movie),listOf(row("A Film",2025,providers=emptyList(),manual=true)))
         assertTrue(PlatformCatalogue.itemKey(movie) in manual.manual)
     }
+    @Test fun localizedLabelDoesNotReplaceIdentity(){
+        val movie=item("Rashash (2021)")
+        val r=row("Rashash",2021).copy(displayTitle="رشاش")
+        val match=CentralPlatformIndex.match(listOf(movie),listOf(r))
+        assertEquals("رشاش",match.displayTitles[PlatformCatalogue.itemKey(movie)])
+        assertEquals("Rashash (2021)",movie.title)
+        assertTrue(CentralPlatformIndex.match(listOf(movie),listOf(r.copy(year=2020))).displayTitles.isEmpty())
+    }
 }

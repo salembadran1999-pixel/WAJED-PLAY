@@ -7,6 +7,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -67,7 +72,6 @@ private fun platformArtwork(key:String): Int? = when(key){
 internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState, onOpen: (MediaItem) -> Unit, onBack: () -> Unit) {
     var selected by rememberSaveable { mutableStateOf("") }
     var type by rememberSaveable { mutableStateOf("all") }
-    var page by rememberSaveable { mutableIntStateOf(0) }
     var credits by remember { mutableStateOf(false) }
     val grouped = tmdb.groups
     val available = remember(grouped){PlatformCatalogue.featuredPlatforms(grouped.orEmpty())}
@@ -75,12 +79,12 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
         value=withContext(Dispatchers.Default){ PlatformCatalogue.logoPathsByPlatform(tmdb.logoPaths) }
     }
     // Only catalogue changes rebuild grouping; opening a section uses the existing result.
-    val shelfState=remember(selected,grouped,tmdb.activityDates,tmdb.listings){mutableStateOf<PlatformShelfCatalogue.Shelves?>(null)}
+    val shelfState=remember(selected,grouped,tmdb.activityDates,tmdb.listings,tmdb.displayTitles){mutableStateOf<PlatformShelfCatalogue.Shelves?>(null)}
     LaunchedEffect(shelfState){
         if(selected.isBlank()||grouped==null)return@LaunchedEffect
         shelfState.value=withContext(Dispatchers.Default){
             val base=if(selected=="all") library else grouped[selected].orEmpty()
-            PlatformShelfCatalogue.build(tmdb.listings[selected]?:PlatformCatalogue.recentListing(base,tmdb.activityDates))
+            PlatformShelfCatalogue.build(tmdb.listings[selected]?:PlatformCatalogue.recentListing(base,tmdb.activityDates),tmdb.displayTitles)
         }
     }
     val shelves=shelfState.value
@@ -105,15 +109,15 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
             runCatching{firstTile.requestFocus()}
         }
     }
-    LaunchedEffect(remote,selected,type,page,shelves!=null){
+    LaunchedEffect(remote,selected,type,shelves!=null){
         if(remote&&selected.isNotBlank()&&shelves!=null){
             withFrameNanos{}
             runCatching{if(shelves.empty)first.requestFocus() else firstContent.requestFocus()}
         }
     }
     fun back(){
-        if(selected.isNotBlank()&&type!="all"){type="all";page=0}
-        else if(selected.isNotBlank()){selected="";type="all";page=0}
+        if(selected.isNotBlank()&&type!="all"){type="all"}
+        else if(selected.isNotBlank()){selected="";type="all"}
         else onBack()
     }
     BackHandler(enabled=versionPicker==null&&selected.isNotBlank()){back()}
@@ -164,7 +168,7 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
                                                 Box(Modifier.width(cellWidth).fillMaxHeight()){
                                                     PlatformTile(platform.key,platform.label,logos[platform.key],cellHeight,
                                                         if(platform.key==available.first().key)Modifier.focusRequester(firstTile) else Modifier){
-                                                        selected=platform.key;type="all";page=0
+                                                        selected=platform.key;type="all"
                                                     }
                                                 }
                                             }
@@ -191,18 +195,26 @@ internal fun PlatformsScreen(library: List<MediaItem>, tmdb: TmdbCatalogueState,
                     if(shelves==null)Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){CircularProgressIndicator(color=WajedInk.amber)}
                     else if(shelves.empty)Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){Text("لا يوجد محتوى متاح",color=WajedInk.muted)}
                     else if(type=="all"){
-                        // Both shelves use bounded space, with older items filling empty preview slots.
-                        Column(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(6.dp)){
-                            if(series.isNotEmpty())PlatformPreviewShelf(
+                        val contentWidth=screenWidth-padding*2
+                        val cardWidth=if(portrait)112.dp else ((contentWidth-9.dp*6)/7).coerceIn(92.dp,150.dp)
+                        LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(14.dp),contentPadding=PaddingValues(bottom=12.dp)){
+                            if(series.isNotEmpty())item(key="series"){PlatformPreviewShelf(
                                 title=if(series.any{it.badge!=null})"أحدث المسلسلات" else "المسلسلات",works=series,
-                                modifier=Modifier.weight(1f),portrait=portrait,onAll={type="series";page=0},onOpen=::openWork,firstFocus=firstContent)
-                            if(movies.isNotEmpty())PlatformPreviewShelf(
+                                width=cardWidth,portrait=portrait,onAll={type="series"},onOpen=::openWork,firstFocus=firstContent)}
+                            if(movies.isNotEmpty())item(key="movies"){PlatformPreviewShelf(
                                 title=if(movies.any{it.badge!=null})"أحدث الأفلام" else "الأفلام",works=movies,
-                                modifier=Modifier.weight(1f),portrait=portrait,onAll={type="movie";page=0},onOpen=::openWork,firstFocus=if(series.isEmpty())firstContent else null)
+                                width=cardWidth,portrait=portrait,onAll={type="movie"},onOpen=::openWork,firstFocus=if(series.isEmpty())firstContent else null)}
                         }
                     }else{
-                        PlatformPagedWorks(if(type=="series")series else movies,page,{page=it},
-                            Modifier.weight(1f),portrait,::openWork,firstContent)
+                        val all=if(type=="series")series else movies
+                        LazyVerticalGrid(columns=GridCells.Adaptive(if(portrait)105.dp else 114.dp),
+                            modifier=Modifier.weight(1f).fillMaxWidth(),
+                            horizontalArrangement=Arrangement.spacedBy(9.dp),verticalArrangement=Arrangement.spacedBy(9.dp),
+                            contentPadding=PaddingValues(bottom=12.dp)){
+                            items(all,key={it.key}){work->
+                                PlatformPoster(work,::openWork,if(work.key==all.first().key)Modifier.focusRequester(firstContent)else Modifier, fixedHeight=false)
+                            }
+                        }
                     }
                 }
             }
@@ -266,25 +278,16 @@ private fun PlatformPageAction(label:String,icon:androidx.compose.ui.graphics.ve
 }
 
 @Composable
-private fun PlatformPreviewShelf(title:String,works:List<PlatformShelfCatalogue.Work>,modifier:Modifier,portrait:Boolean,onAll:()->Unit,onOpen:(PlatformShelfCatalogue.Work)->Unit,firstFocus:FocusRequester?){
-    Column(modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)){
-        Row(Modifier.fillMaxWidth().height(32.dp),verticalAlignment=Alignment.CenterVertically){
+private fun PlatformPreviewShelf(title:String,works:List<PlatformShelfCatalogue.Work>,width:Dp,portrait:Boolean,onAll:()->Unit,onOpen:(PlatformShelfCatalogue.Work)->Unit,firstFocus:FocusRequester?){
+    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(6.dp)){
+        Row(Modifier.fillMaxWidth().height(33.dp),verticalAlignment=Alignment.CenterVertically){
             Text(title,color=WajedInk.amber,fontSize=if(portrait)16.sp else 18.sp,fontWeight=FontWeight.ExtraBold,modifier=Modifier.weight(1f))
             PlatformPageAction("عرض الكل",Icons.Rounded.ArrowBack,onClick=onAll)
         }
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()){
-            val gap=if(portrait)6.dp else 8.dp
-            val targetWidth=(maxHeight-28.dp).coerceAtLeast(38.dp)*.82f
-            val columns=if(portrait)3 else ((maxWidth+gap)/(targetWidth+gap)).toInt().coerceIn(4,12)
-            val width=minOf((maxWidth-gap*(columns-1))/columns,targetWidth)
-            // Fill the row with recent works first, then older works. No horizontal scroll.
-            Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.spacedBy(gap)){
-                works.take(columns).forEachIndexed{i,work->
-                    key(work.key){
-                        Box(Modifier.width(width).fillMaxHeight()){
-                            PlatformPoster(work,onOpen,if(i==0&&firstFocus!=null)Modifier.focusRequester(firstFocus) else Modifier)
-                        }
-                    }
+        LazyRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp),contentPadding=PaddingValues(vertical=2.dp)){
+            items(works,key={it.key}){work->
+                Box(Modifier.width(width).height(width*1.43f+39.dp)){
+                    PlatformPoster(work,onOpen,if(work.key==works.first().key&&firstFocus!=null)Modifier.focusRequester(firstFocus)else Modifier)
                 }
             }
         }
@@ -292,56 +295,20 @@ private fun PlatformPreviewShelf(title:String,works:List<PlatformShelfCatalogue.
 }
 
 @Composable
-private fun PlatformPagedWorks(works:List<PlatformShelfCatalogue.Work>,page:Int,onPage:(Int)->Unit,modifier:Modifier,portrait:Boolean,onOpen:(PlatformShelfCatalogue.Work)->Unit,firstFocus:FocusRequester){
-    BoxWithConstraints(modifier.fillMaxWidth()){
-        val columns=if(portrait)3 else 7
-        val rows=if(portrait)3 else 2
-        val capacity=columns*rows
-        val pages=((works.size+capacity-1)/capacity).coerceAtLeast(1)
-        val current=page.coerceIn(0,pages-1)
-        LaunchedEffect(current,page){if(current!=page)onPage(current)}
-        val chunk=works.drop(current*capacity).take(capacity).chunked(columns)
-        val gap=if(portrait)6.dp else 8.dp
-        val cellHeight=((maxHeight-(if(pages>1)32.dp+gap else 0.dp)-gap*(rows-1))/rows).coerceAtLeast(28.dp)
-        val cellWidth=minOf((maxWidth-gap*(columns-1))/columns,(cellHeight-28.dp).coerceAtLeast(24.dp)*.80f)
-        Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(gap)){
-            Column(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(gap)){
-                chunk.forEachIndexed{r,row->
-                    Row(Modifier.fillMaxWidth().height(cellHeight),horizontalArrangement=Arrangement.spacedBy(gap)){
-                        row.forEachIndexed{c,work->
-                            key(work.key){
-                                Box(Modifier.width(cellWidth).fillMaxHeight()){
-                                    PlatformPoster(work,onOpen,if(r==0&&c==0)Modifier.focusRequester(firstFocus)else Modifier)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            if(pages>1)Row(Modifier.fillMaxWidth().height(32.dp),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
-                PlatformPageAction("السابق",Icons.Rounded.ArrowForward,current>0){onPage(current-1)}
-                Text("${current+1} / $pages",color=Color.White,fontSize=12.sp,modifier=Modifier.padding(horizontal=18.dp))
-                PlatformPageAction("التالي",Icons.Rounded.ArrowBack,current<pages-1){onPage(current+1)}
-            }
-        }
-    }
-}
-
-@Composable
-private fun PlatformPoster(work:PlatformShelfCatalogue.Work,onOpen:(PlatformShelfCatalogue.Work)->Unit,modifier:Modifier=Modifier){
+private fun PlatformPoster(work:PlatformShelfCatalogue.Work,onOpen:(PlatformShelfCatalogue.Work)->Unit,modifier:Modifier=Modifier,fixedHeight:Boolean=true){
     var focused by remember{mutableStateOf(false)}
     val item=work.primary
-    Card(onClick={onOpen(work)},modifier=modifier.fillMaxSize().onFocusChanged{focused=it.isFocused}.semantics{contentDescription=work.title},
+    Card(onClick={onOpen(work)},modifier=(if(fixedHeight)modifier.fillMaxSize() else modifier.fillMaxWidth().aspectRatio(.60f)).onFocusChanged{focused=it.isFocused}.semantics{contentDescription=work.title},
         shape=RoundedCornerShape(10.dp),border=BorderStroke(if(focused)3.dp else 1.dp,if(focused)WajedInk.amber else Color(0xFF493652)),
         colors=CardDefaults.cardColors(containerColor=if(focused)Color(0xFF3A2647)else Color(0xFF21162B))){
         Box(Modifier.fillMaxWidth().weight(1f).background(Color(0xFF302038)),contentAlignment=Alignment.Center){
             Icon(if(item.kind==MediaKind.SERIES)Icons.Rounded.Tv else Icons.Rounded.Movie,null,tint=WajedInk.muted)
             if(item.posterUrl.isNotBlank())AsyncImage(item.posterUrl,null,Modifier.fillMaxSize(),contentScale=ContentScale.Fit)
-            if(work.badge!=null)Text("جديد",color=Color(0xFF21162B),fontWeight=FontWeight.Bold,fontSize=9.sp,
+            if(work.badge!=null)Text(if(work.badge=="تحديث حديث")"أضيف حديثًا" else work.badge,color=Color(0xFF21162B),fontWeight=FontWeight.Bold,fontSize=8.sp,
                 modifier=Modifier.align(Alignment.TopStart).padding(4.dp).background(WajedInk.amber,RoundedCornerShape(5.dp)).padding(horizontal=5.dp,vertical=2.dp))
         }
-        Box(Modifier.fillMaxWidth().height(28.dp).padding(horizontal=3.dp),contentAlignment=Alignment.Center){
-            Text(work.title,color=Color.White,fontSize=10.sp,lineHeight=12.sp,maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=TextAlign.Center,fontWeight=FontWeight.SemiBold)
+        Box(Modifier.fillMaxWidth().height(39.dp).padding(horizontal=5.dp),contentAlignment=Alignment.Center){
+            Text(work.title,color=Color.White,fontSize=12.sp,lineHeight=15.sp,maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=TextAlign.Center,fontWeight=FontWeight.SemiBold)
         }
     }
 }

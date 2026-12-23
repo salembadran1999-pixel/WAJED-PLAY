@@ -35,4 +35,10 @@ class PlatformShelfCatalogueTest {
         val a=item("1","Example")
         assertEquals(1,PlatformShelfCatalogue.build(listing(listOf(a,a),listOf(a))).recent.single().versions.size)
     }
+    @Test fun arabicDisplayTitlePreservesOriginalPlaybackItem(){
+        val a=item("1","Rashash (2021)",MediaKind.SERIES)
+        val result=PlatformShelfCatalogue.build(listing(listOf(a)),mapOf(PlatformCatalogue.itemKey(a) to "رشاش"))
+        assertEquals("رشاش (2021)",result.recent.single().title)
+        assertEquals(a,result.recent.single().primary)
+    }
 }

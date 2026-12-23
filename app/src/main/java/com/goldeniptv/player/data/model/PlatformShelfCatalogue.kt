@@ -65,7 +65,7 @@ internal object PlatformShelfCatalogue {
             else -> null
         }
     }
-    fun build(listing:PlatformCatalogue.RecentListing):Shelves {
+    fun build(listing:PlatformCatalogue.RecentListing,displayTitles:Map<String,String> = emptyMap()):Shelves {
         val original=listing.recent+listing.remaining
         val seen=HashSet<String>()
         val buckets=linkedMapOf<Pair<MediaKind,String>,MutableList<Group>>()
@@ -86,7 +86,12 @@ internal object PlatformShelfCatalogue {
             val first=g.members.first()
             val best=g.members.firstOrNull { it.item.posterUrl.isNotBlank() } ?: first
             val badge=g.members.firstNotNullOfOrNull { it.badge }
-            val work=Work(best.item,g.members.map{it.item},first.display,badge)
+            val labels=g.members.mapNotNull { m->displayTitles[PlatformCatalogue.itemKey(m.item)]?.trim()?.takeIf { it.isNotBlank() } }.distinct()
+            val original=g.members.map{it.item.details.originalTitle.trim()}.filter{it.isNotBlank() && it.any{ch->ch in '\u0600'..'\u06ff'}}.distinct()
+            val label=labels.singleOrNull() ?: original.singleOrNull()
+            val shown=if(first.display.any{it in '\u0600'..'\u06ff'} || label==null)first.display
+                else if(first.identity.year>0 && yearSuffix.find(label)==null) "$label (${first.identity.year})" else label
+            val work=Work(best.item,g.members.map{it.item},shown,badge)
             if(g.members.any { PlatformCatalogue.itemKey(it.item) in recentIds })recent.add(work) else remaining.add(work)
         }
         return Shelves(recent,remaining)

@@ -321,9 +321,9 @@ private fun ReferenceTile(
     ) {
         BoxWithConstraints(Modifier.fillMaxSize().background(premiumGlass(focused)), contentAlignment = Alignment.Center) {
             if (control) {
+                val size = iconSize.coerceAtMost(maxHeight * .68f).coerceAtMost(maxWidth * .28f)
                 Row(Modifier.fillMaxSize().padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center) {
-                    val size = iconSize.coerceAtMost(maxHeight * .68f).coerceAtMost(maxWidth * .28f)
                     if (art != null) Image(painterResource(art), null, Modifier.size(size), contentScale = ContentScale.Fit)
                     Spacer(Modifier.width(4.dp))
                     Text(label, color = WajedInk.text, fontSize = labelSize.sp, lineHeight = (labelSize + 3).sp,

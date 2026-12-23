@@ -39,6 +39,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -149,9 +150,9 @@ internal fun WajedReferenceHome(
             val short = wide && maxHeight < 365.dp
             val gap = if (short) 6.dp else if (compact) 9.dp else 14.dp
             val pad = if (wide) (maxWidth * .026f).coerceIn(12.dp, 38.dp) else 14.dp
-            val headerHeight = if (wide) (maxHeight * .245f).coerceIn(58.dp, 160.dp) else 174.dp
+            val headerHeight = if (wide) (maxHeight * .205f).coerceIn(54.dp, 146.dp) else 174.dp
             // Leave the bottom skyline visible, just as in the approved design.
-            val footerHeight = if (wide) (maxHeight * .12f).coerceIn(22.dp, 85.dp) else 35.dp
+            val footerHeight = if (wide) (maxHeight * .105f).coerceIn(20.dp, 72.dp) else 35.dp
 
             HomeBackdrop(Modifier.matchParentSize())
             if (wide) {
@@ -162,21 +163,21 @@ internal fun WajedReferenceHome(
                         onAccount = { onTab("ACCOUNT") }, onParental = onParental
                     )
                     BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-                        val controlsHeight = if (short) 42.dp else if (compact) 49.dp else 64.dp
+                        val controlsHeight = if (short) 42.dp else if (compact) 48.dp else 58.dp
                         val adSide = (maxHeight - controlsHeight - gap).coerceAtLeast(1.dp).coerceAtMost(maxWidth * .43f)
                         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
                             Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(gap),
                                 verticalAlignment = Alignment.CenterVertically) {
-                                if (showLive) ReferenceTile("مباشر", Icons.Rounded.LiveTv, Modifier.weight(.32f).fillMaxHeight().focusRequester(firstFocus).then(if (complete) Modifier.focusProperties { right = movieFocus } else Modifier),
-                                    iconSize = if (short) 91.dp else if (compact) 116.dp else 160.dp, labelSize = if (compact) 21 else 30, onClick = { onTab("LIVE") })
-                                Column(Modifier.weight(.68f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
+                                if (showLive) ReferenceTile("مباشر", Icons.Rounded.LiveTv, Modifier.weight(.30f).fillMaxHeight().focusRequester(firstFocus).then(if (complete) Modifier.focusProperties { right = movieFocus } else Modifier),
+                                    iconSize = if (short) 82.dp else if (compact) 105.dp else 145.dp, labelSize = if (compact) 20 else 27, onClick = { onTab("LIVE") })
+                                Column(Modifier.weight(.70f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
                                     if (showMovies || showSeries) Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                                        if (showMovies) ReferenceTile("أفلام", Icons.Rounded.Movie, Modifier.weight(1f).fillMaxHeight().focusRequester(if (!showLive) firstFocus else movieFocus).then(if (complete) Modifier.focusProperties { left = firstFocus; right = seriesFocus; down = favoriteFocus } else Modifier), if (short) 46.dp else if (compact) 60.dp else 90.dp, if (compact) 15 else 22) { onTab("MOVIES") }
-                                        if (showSeries) ReferenceTile("مسلسلات", Icons.Rounded.Tv, Modifier.weight(1f).fillMaxHeight().focusRequester(if (!showLive && !showMovies) firstFocus else seriesFocus).then(if (complete) Modifier.focusProperties { left = movieFocus; down = latestFocus } else Modifier), if (short) 46.dp else if (compact) 60.dp else 90.dp, if (compact) 15 else 22) { onTab("SERIES") }
+                                        if (showMovies) ReferenceTile("أفلام", Icons.Rounded.Movie, Modifier.weight(1f).fillMaxHeight().focusRequester(if (!showLive) firstFocus else movieFocus).then(if (complete) Modifier.focusProperties { left = firstFocus; right = seriesFocus; down = favoriteFocus } else Modifier), if (short) 54.dp else if (compact) 70.dp else 100.dp, if (compact) 15 else 22) { onTab("MOVIES") }
+                                        if (showSeries) ReferenceTile("مسلسلات", Icons.Rounded.Tv, Modifier.weight(1f).fillMaxHeight().focusRequester(if (!showLive && !showMovies) firstFocus else seriesFocus).then(if (complete) Modifier.focusProperties { left = movieFocus; down = latestFocus } else Modifier), if (short) 54.dp else if (compact) 70.dp else 100.dp, if (compact) 15 else 22) { onTab("SERIES") }
                                     }
                                     Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                                        ReferenceTile("طلبات المحتوى", Icons.Rounded.PostAdd, Modifier.weight(1f).fillMaxHeight().focusRequester(if (!showLive && !showMovies && !showSeries) firstFocus else favoriteFocus).then(if (complete) Modifier.focusProperties { left = firstFocus; right = latestFocus; up = movieFocus } else Modifier), if (short) 46.dp else if (compact) 60.dp else 90.dp, if (compact) 15 else 22) { onTab("REQUESTS") }
-                                        ReferenceTile("المنصات", Icons.Rounded.Apps, Modifier.weight(1f).fillMaxHeight().focusRequester(latestFocus).then(if (complete) Modifier.focusProperties { left = favoriteFocus; up = seriesFocus } else Modifier), if (short) 46.dp else if (compact) 60.dp else 90.dp, if (compact) 14 else 20) { onTab("PLATFORMS") }
+                                        ReferenceTile("طلبات المحتوى", Icons.Rounded.PostAdd, Modifier.weight(1f).fillMaxHeight().focusRequester(if (!showLive && !showMovies && !showSeries) firstFocus else favoriteFocus).then(if (complete) Modifier.focusProperties { left = firstFocus; right = latestFocus; up = movieFocus } else Modifier), if (short) 54.dp else if (compact) 70.dp else 100.dp, if (compact) 15 else 22) { onTab("REQUESTS") }
+                                        ReferenceTile("المنصات", Icons.Rounded.Apps, Modifier.weight(1f).fillMaxHeight().focusRequester(latestFocus).then(if (complete) Modifier.focusProperties { left = favoriteFocus; up = seriesFocus } else Modifier), if (short) 54.dp else if (compact) 70.dp else 100.dp, if (compact) 15 else 22) { onTab("PLATFORMS") }
                                     }
                                 }
                                 ReferenceAd(ads, adIndex, { adFocused = it }, Modifier.size(adSide))
@@ -300,7 +301,7 @@ private fun ReferenceTile(
     val radius = if (control) 14.dp else 20.dp
     val live = icon == Icons.Rounded.LiveTv
     val art = when (icon) {
-        Icons.Rounded.LiveTv -> R.drawable.wajed_home_live
+        Icons.Rounded.LiveTv -> R.drawable.wajed_premium_live_icon
         Icons.Rounded.Movie -> R.drawable.wajed_home_movies
         Icons.Rounded.Tv -> R.drawable.wajed_home_series
         Icons.Rounded.PostAdd -> R.drawable.wajed_home_requests
@@ -331,13 +332,13 @@ private fun ReferenceTile(
                         fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             } else {
-                val available = (maxHeight - (labelSize * 2 + 14).dp).coerceAtLeast(10.dp)
-                val width = (iconSize * if (icon == Icons.Rounded.Apps) 1.45f else 1.18f).coerceAtMost(maxWidth * .82f)
-                val height = (iconSize * if (live) 1.05f else .79f).coerceAtMost(available)
+                val available = (maxHeight - (labelSize + 18).dp).coerceAtLeast(10.dp)
+                val width = (iconSize * if (icon == Icons.Rounded.Apps) 1.45f else 1.15f).coerceAtMost(maxWidth * if (live) .72f else .64f)
+                val height = (iconSize * if (live) 1.02f else .90f).coerceAtMost(available).coerceAtMost(maxHeight * if (live) .60f else .56f)
                 Column(Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 3.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     if (art != null) Image(painterResource(art), null, Modifier.width(width).height(height), contentScale = ContentScale.Fit)
-                    Spacer(Modifier.height(if (live) 12.dp else 5.dp))
+                    Spacer(Modifier.height(if (live) 10.dp else 5.dp))
                     Text(label, color = WajedInk.text, fontSize = labelSize.sp, lineHeight = (labelSize + 5).sp,
                         fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
@@ -350,6 +351,7 @@ private fun ReferenceTile(
 private fun ReferenceAd(ads: List<GoldenAd>, index: Int, onFocus: (Boolean) -> Unit, modifier: Modifier) {
     val ad = ads.getOrNull(index)
     var loaded by remember(ad?.imageUrl) { mutableStateOf(false) }
+    var wideArtwork by remember(ad?.imageUrl) { mutableStateOf(false) }
     val context = LocalContext.current
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(16.dp)
@@ -376,15 +378,31 @@ private fun ReferenceAd(ads: List<GoldenAd>, index: Int, onFocus: (Boolean) -> U
                 }
             }
             if (ad != null) {
+                if (loaded && wideArtwork) {
+                    // Soft full-bleed backdrop preserves every word on the original wide ad.
+                    AsyncImage(model = ad.imageUrl, contentDescription = null,
+                        modifier = Modifier.matchParentSize().blur(18.dp),
+                        contentScale = ContentScale.Crop, alpha = .65f)
+                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(
+                        Color(0xB311071B), Color(0x5011071B), Color(0xD011071B)))))
+                }
                 AsyncImage(model = ad.imageUrl, contentDescription = ad.title.ifBlank { "إعلان" },
                     modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
-                    onSuccess = { loaded = true }, onError = { loaded = false })
+                    onSuccess = { result ->
+                        val drawable = result.result.drawable
+                        wideArtwork = drawable.intrinsicWidth > 0 && drawable.intrinsicHeight > 0 &&
+                            (drawable.intrinsicWidth.toFloat() / drawable.intrinsicHeight !in .92f..1.08f)
+                        loaded = true
+                    }, onError = { loaded = false })
             }
-            if (ad != null && loaded) Text("إعلان", color = HomeText, fontWeight = FontWeight.Medium, fontSize = 10.sp,
-                modifier = Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(20.dp))
-                    .background(Color(0xD90D111D)).border(1.dp, WajedInk.line, RoundedCornerShape(20.dp)).padding(horizontal = 10.dp, vertical = 5.dp))
-            if (ads.size > 1 && loaded) Row(Modifier.align(Alignment.TopEnd).padding(7.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                ads.forEachIndexed { i, _ -> Box(Modifier.size(if (i == index) 7.dp else 5.dp).clip(CircleShape).background(if (i == index) HomeAccent else Color(0x99FFFFFF))) }
+            if (ad != null && loaded) Text("إعلان", color = HomeText, fontWeight = FontWeight.Medium, fontSize = 9.sp,
+                modifier = Modifier.align(Alignment.TopStart).padding(7.dp).clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xBB150B21)).border(1.dp, WajedInk.line, RoundedCornerShape(12.dp)).padding(horizontal = 7.dp, vertical = 3.dp))
+            if (ads.size > 1 && loaded) Row(Modifier.align(Alignment.BottomCenter).padding(7.dp)
+                .background(Color(0xB4150B21), RoundedCornerShape(20.dp)).padding(horizontal = 7.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                ads.forEachIndexed { i, _ -> Box(Modifier.width(if (i == index) 13.dp else 5.dp).height(5.dp)
+                    .clip(CircleShape).background(if (i == index) WajedInk.amber else Color(0x99FFFFFF))) }
             }
         }
     }

@@ -33,21 +33,29 @@ internal data class TmdbCatalogueState(
     val manualKeys: Set<String> = emptySet(),
     val groups: Map<String,List<MediaItem>>? = null,
     val listings: Map<String,PlatformCatalogue.RecentListing> = emptyMap(),
-    val displayTitles: Map<String,String> = emptyMap()
+    val displayTitles: Map<String,String> = emptyMap(),
+    val ratings: Map<String,Double> = emptyMap()
 )
 
-private class CentralCache(context:Context):SQLiteOpenHelper(context,"wajed_central_platforms.db",null,2) {
+private class CentralCache(context:Context):SQLiteOpenHelper(context,"wajed_central_platforms.db",null,3) {
     override fun onCreate(db:SQLiteDatabase) {
-        db.execSQL("CREATE TABLE rows (id TEXT PRIMARY KEY,kind TEXT NOT NULL,title TEXT NOT NULL,year INTEGER NOT NULL,tmdb INTEGER NOT NULL,imdb TEXT NOT NULL,original TEXT NOT NULL,providers TEXT NOT NULL,added INTEGER NOT NULL,manual INTEGER NOT NULL,display_title TEXT NOT NULL DEFAULT '' )")
+        db.execSQL("CREATE TABLE rows (id TEXT PRIMARY KEY,kind TEXT NOT NULL,title TEXT NOT NULL,year INTEGER NOT NULL,tmdb INTEGER NOT NULL,imdb TEXT NOT NULL,original TEXT NOT NULL,providers TEXT NOT NULL,added INTEGER NOT NULL,manual INTEGER NOT NULL,display_title TEXT NOT NULL DEFAULT '',rating REAL )")
         db.execSQL("CREATE TABLE cursor (id INTEGER PRIMARY KEY,epoch TEXT NOT NULL,revision INTEGER NOT NULL)")
     }
-    override fun onUpgrade(db:SQLiteDatabase,oldVersion:Int,newVersion:Int){if(oldVersion<2)db.execSQL("ALTER TABLE rows ADD COLUMN display_title TEXT NOT NULL DEFAULT ''")}
+    override fun onUpgrade(db:SQLiteDatabase,oldVersion:Int,newVersion:Int){
+        if(oldVersion<2)db.execSQL("ALTER TABLE rows ADD COLUMN display_title TEXT NOT NULL DEFAULT ''")
+        if(oldVersion<3){
+            db.execSQL("ALTER TABLE rows ADD COLUMN rating REAL")
+            // Re-fetch the published rows once: older clients may have advanced past rating revisions.
+            db.delete("cursor",null,null)
+        }
+    }
     fun cursor():Pair<String,Long> = readableDatabase.rawQuery("SELECT epoch,revision FROM cursor WHERE id=1",null).use { if(it.moveToFirst())it.getString(0) to it.getLong(1) else "" to 0L }
-    fun rows():List<CentralPlatformRow> = readableDatabase.rawQuery("SELECT id,kind,title,year,tmdb,imdb,original,providers,added,manual,display_title FROM rows",null).use { c ->
+    fun rows():List<CentralPlatformRow> = readableDatabase.rawQuery("SELECT id,kind,title,year,tmdb,imdb,original,providers,added,manual,display_title,rating FROM rows",null).use { c ->
         buildList {
             while(c.moveToNext()){
                 val p=JSONArray(c.getString(7))
-                add(CentralPlatformRow(c.getString(0),c.getString(1),c.getString(2),c.getInt(3),c.getInt(4),c.getString(5),c.getString(6),(0 until p.length()).map { p.getString(it) },c.getLong(8),c.getInt(9)!=0,c.getString(10)))
+                add(CentralPlatformRow(c.getString(0),c.getString(1),c.getString(2),c.getInt(3),c.getInt(4),c.getString(5),c.getString(6),(0 until p.length()).map { p.getString(it) },c.getLong(8),c.getInt(9)!=0,c.getString(10),if(c.isNull(11))null else c.getDouble(11)))
             }
         }
     }
@@ -64,7 +72,7 @@ private class CentralCache(context:Context):SQLiteOpenHelper(context,"wajed_cent
                     continue
                 }
                 val values=ContentValues().apply {
-                    put("id",r.id);put("kind",r.kind);put("title",r.title);put("year",r.year);put("tmdb",r.tmdbId);put("imdb",r.imdbId);put("original",r.originalTitle);put("providers",JSONArray(r.providers).toString());put("added",r.added);put("manual",if(r.manual)1 else 0);put("display_title",r.displayTitle)
+                    put("id",r.id);put("kind",r.kind);put("title",r.title);put("year",r.year);put("tmdb",r.tmdbId);put("imdb",r.imdbId);put("original",r.originalTitle);put("providers",JSONArray(r.providers).toString());put("added",r.added);put("manual",if(r.manual)1 else 0);put("display_title",r.displayTitle);if(r.rating==null)putNull("rating")else put("rating",r.rating)
                 }
                 db.insertWithOnConflict("rows",null,values,SQLiteDatabase.CONFLICT_REPLACE);changed=true
             }
@@ -108,7 +116,7 @@ internal fun rememberTmdbCatalogue(library:List<MediaItem>,enabled:Boolean,profi
                     val match=CentralPlatformIndex.match(index.items,rows)
                     val groups=PlatformCatalogue.featuredGroups(index,match.providers,match.manual)
                     val lists=groups.mapValues { PlatformCatalogue.recentListing(it.value,match.dates) }
-                    TmdbCatalogueState(verified=match.providers,activityDates=match.dates,manualKeys=match.manual,groups=groups,listings=lists,unavailable=unavailable,displayTitles=match.displayTitles)
+                    TmdbCatalogueState(verified=match.providers,activityDates=match.dates,manualKeys=match.manual,groups=groups,listings=lists,unavailable=unavailable,displayTitles=match.displayTitles,ratings=match.ratings)
                 }
                 state=updated
             }

@@ -40,6 +40,21 @@ internal object CentralPlatformIndex {
     }
     private fun titleKey(kind:String,title:String,year:Int):String? =
         normalize(title).takeIf { it.isNotBlank()&&year in 1880..2100 }?.let { "$kind|$year|$it" }
+    // Name-only keys are used only for explicitly reviewed items, not automatic matches.
+    private fun nameKey(kind:String,title:String):String? =
+        normalize(title).takeIf { it.isNotBlank() }?.let { "$kind|$it" }
+    private fun names(i:PlatformCatalogue.TmdbIdentity):List<String> =
+        listOfNotNull(nameKey(i.kind,i.title),nameKey(i.kind,i.originalTitle)).distinct()
+    private fun names(r:CentralPlatformRow):List<String> =
+        listOfNotNull(nameKey(r.kind,r.title),nameKey(r.kind,r.originalTitle),nameKey(r.kind,r.displayTitle)).distinct()
+    private fun sharesAuthoritativeId(i:PlatformCatalogue.TmdbIdentity,r:CentralPlatformRow):Boolean =
+        (i.tmdbId>0&&i.tmdbId==r.tmdbId)||(imdb.matches(i.imdbId)&&i.imdbId==r.imdbId)
+    private fun conflicts(rows:List<CentralPlatformRow>):Boolean =
+        rows.map{it.year}.filter{it>0}.distinct().size>1 ||
+        rows.map{it.tmdbId}.filter{it>0}.distinct().size>1 ||
+        rows.map{it.imdbId}.filter{imdb.matches(it)}.distinct().size>1
+    private fun compatibleRows(a:CentralPlatformRow,b:CentralPlatformRow):Boolean =
+        a.kind==b.kind&&!conflicts(listOf(a,b))
     private fun compatible(i:PlatformCatalogue.TmdbIdentity,r:CentralPlatformRow):Boolean {
         if(i.kind!=r.kind)return false
         if(i.year>0&&r.year>0&&i.year!=r.year)return false
@@ -53,28 +68,49 @@ internal object CentralPlatformIndex {
         val byTmdb=rows.filter { it.tmdbId>0 }.groupBy { it.kind+"|"+it.tmdbId }
         val byImdb=rows.filter { imdb.matches(it.imdbId) }.groupBy { it.kind+"|"+it.imdbId }
         val byTitle=HashMap<String,MutableList<CentralPlatformRow>>()
-        for(r in rows) for(k in listOfNotNull(titleKey(r.kind,r.title,r.year),titleKey(r.kind,r.originalTitle,r.year)).distinct())
+        for(r in rows) for(k in listOfNotNull(titleKey(r.kind,r.title,r.year),titleKey(r.kind,r.originalTitle,r.year),if(r.manual)titleKey(r.kind,r.displayTitle,r.year) else null).distinct())
             byTitle.getOrPut(k){mutableListOf()}.add(r)
+        val byName=HashMap<String,MutableList<CentralPlatformRow>>()
+        for(r in rows) for(k in names(r))byName.getOrPut(k){mutableListOf()}.add(r)
+        val local=items.filter{it.kind==MediaKind.MOVIE||it.kind==MediaKind.SERIES}
+            .distinctBy(PlatformCatalogue::itemKey).map{it to PlatformCatalogue.identity(it)}
+        val localByName=HashMap<String,MutableSet<String>>()
+        for((item,identity) in local)for(k in names(identity))localByName.getOrPut(k){linkedSetOf()}.add(PlatformCatalogue.itemKey(item))
         val providers=HashMap<String,List<String>>();val dates=HashMap<String,String>();val manual=HashSet<String>();val labels=HashMap<String,String>()
         val dateFormat=SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).apply { timeZone=TimeZone.getTimeZone("UTC") }
         val datesCache=HashMap<Long,String>()
-        for(item in items) {
-            if(item.kind!=MediaKind.MOVIE&&item.kind!=MediaKind.SERIES)continue
-            val identity=PlatformCatalogue.identity(item)
+        for((item,identity) in local) {
+            val itemNames=names(identity)
             val same=sameSourceId(item,identity.kind)?.let(byId::get)?.takeIf {
-                compatible(identity,it) && normalize(identity.title)==normalize(it.title)
+                compatible(identity,it) && (itemNames.any { key->key in names(it) } || sharesAuthoritativeId(identity,it))
             }
-            val ids=(if(identity.tmdbId>0)byTmdb[identity.kind+"|"+identity.tmdbId].orEmpty() else emptyList())+
-                (if(imdb.matches(identity.imdbId))byImdb[identity.kind+"|"+identity.imdbId].orEmpty() else emptyList())
+            val ids=((if(identity.tmdbId>0)byTmdb[identity.kind+"|"+identity.tmdbId].orEmpty() else emptyList())+
+                (if(imdb.matches(identity.imdbId))byImdb[identity.kind+"|"+identity.imdbId].orEmpty() else emptyList()))
+                .distinctBy { it.id }.filter { compatible(identity,it) }
             val exact=listOfNotNull(titleKey(identity.kind,identity.title,identity.year),titleKey(identity.kind,identity.originalTitle,identity.year))
-                .flatMap { byTitle[it].orEmpty() }
-            val matches=if(same!=null)listOf(same) else (if(ids.isNotEmpty())ids else exact).distinctBy { it.id }.filter { compatible(identity,it) }
-            if(matches.isEmpty())continue
-            // Ambiguous same-title works or conflicting manual decisions are not auto-assigned.
-            if(matches.map { it.tmdbId }.filter { it>0 }.distinct().size>1 ||
-                matches.map { it.imdbId }.filter { imdb.matches(it) }.distinct().size>1)continue
-            val reviewed=matches.filter { it.manual }
-            val selected=if(reviewed.isNotEmpty())reviewed else matches
+                .flatMap { byTitle[it].orEmpty() }.distinctBy { it.id }.filter { compatible(identity,it) }
+            val nameRows=itemNames.flatMap { byName[it].orEmpty() }.distinctBy { it.id }
+            val strictManual=(ids+exact).distinctBy{it.id}.filter{it.manual&&(same==null||compatibleRows(same,it))}
+            // In the manual-only fallback require exact full title equality, the same media kind,
+            // a single local work under that title, and no known conflicting year or IDs.
+            // Never fuzzy-match films/series or guess a remake when evidence conflicts.
+            val uniqueLocal=itemNames.flatMap{localByName[it].orEmpty()}.distinct().size==1
+            val manualByName=if(strictManual.isEmpty()&&uniqueLocal&&
+                !conflicts(nameRows)&&nameRows.all{compatible(identity,it)}) {
+                nameRows.filter{it.manual&&(identity.year==0||it.year==0)&&
+                    (same==null||compatibleRows(same,it))}
+            } else emptyList()
+            val reviewed=if(strictManual.isNotEmpty())strictManual else manualByName
+            val selected=when {
+                same?.manual==true->listOf(same)
+                reviewed.isNotEmpty()->reviewed
+                same!=null->listOf(same)
+                ids.isNotEmpty()->ids
+                else->exact
+            }
+            if(selected.isEmpty()||conflicts(selected))continue
+            // Explicit assignments take precedence over automatic rows, but conflicting manual
+            // choices remain unresolved to avoid moving the wrong work to a platform.
             if(selected.map { it.providers.sorted() }.distinct().size>1)continue
             val row=selected.maxByOrNull { it.added } ?: continue
             val key=PlatformCatalogue.itemKey(item)

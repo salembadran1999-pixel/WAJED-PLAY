@@ -301,7 +301,9 @@ fun GoldenApp(viewModel: GoldenViewModel, pendingNoticeId: Int = 0, onNoticeCons
     val tmdb = rememberTmdbCatalogue(prepared?.visible.orEmpty(),
         state.connected && !state.isLoading && !restarting && state.selectedItem == null && state.selectedSeries == null &&
             movieDetails == null && state.activeTab != "LIVE",
-        state.activeProfileId)
+        state.activeProfileId,
+        fastSync = state.activeTab == "PLATFORMS",
+        onRefreshSubscription = viewModel::refreshSettingsCatalogue)
     val liveHandoff = remember(state.activeProfileId, state.connected) { LivePlayerHandoff() }
     val liveSound = remember(state.activeProfileId, state.connected) { PlayerSoundState() }
     DisposableEffect(liveHandoff) { onDispose { liveHandoff.clear() } }

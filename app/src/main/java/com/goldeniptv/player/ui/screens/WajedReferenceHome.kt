@@ -151,8 +151,16 @@ internal fun WajedReferenceHome(
     val showLive = interfaceSettings.live
     val showMovies = interfaceSettings.movies
     val showSeries = interfaceSettings.series
+    val showPlatforms = interfaceSettings.platforms
     val complete = showLive && showMovies && showSeries
     WajedInitialFocus(firstFocus, tv)
+    // If a remote update hides the platform tile, restore a valid D-pad target.
+    LaunchedEffect(showPlatforms, tv) {
+        if (tv && !showPlatforms) {
+            withFrameNanos { }
+            runCatching { firstFocus.requestFocus() }
+        }
+    }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         BoxWithConstraints(Modifier.fillMaxSize().background(WajedInk.canvas)) {
@@ -184,11 +192,11 @@ internal fun WajedReferenceHome(
                                 Column(Modifier.weight(.70f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
                                     if (showMovies || showSeries) Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                                         if (showMovies) ReferenceTile("أفلام", Icons.Rounded.Movie, Modifier.weight(1f).fillMaxHeight().focusRequester(if (!showLive) firstFocus else movieFocus).then(if (complete) Modifier.focusProperties { left = firstFocus; right = seriesFocus; down = favoriteFocus } else Modifier), if (short) 54.dp else if (compact) 70.dp else 100.dp, if (compact) 15 else 22) { onTab("MOVIES") }
-                                        if (showSeries) ReferenceTile("مسلسلات", Icons.Rounded.Tv, Modifier.weight(1f).fillMaxHeight().focusRequester(if (!showLive && !showMovies) firstFocus else seriesFocus).then(if (complete) Modifier.focusProperties { left = movieFocus; down = latestFocus } else Modifier), if (short) 54.dp else if (compact) 70.dp else 100.dp, if (compact) 15 else 22) { onTab("SERIES") }
+                                        if (showSeries) ReferenceTile("مسلسلات", Icons.Rounded.Tv, Modifier.weight(1f).fillMaxHeight().focusRequester(if (!showLive && !showMovies) firstFocus else seriesFocus).then(if (complete) Modifier.focusProperties { left = movieFocus; down = if (showPlatforms) latestFocus else favoriteFocus } else Modifier), if (short) 54.dp else if (compact) 70.dp else 100.dp, if (compact) 15 else 22) { onTab("SERIES") }
                                     }
                                     Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                                        ReferenceTile("طلبات المحتوى", Icons.Rounded.PostAdd, Modifier.weight(1f).fillMaxHeight().focusRequester(if (!showLive && !showMovies && !showSeries) firstFocus else favoriteFocus).then(if (complete) Modifier.focusProperties { left = firstFocus; right = latestFocus; up = movieFocus } else Modifier), if (short) 54.dp else if (compact) 70.dp else 100.dp, if (compact) 15 else 22) { onTab("REQUESTS") }
-                                        ReferenceTile("المنصات", Icons.Rounded.Apps, Modifier.weight(1f).fillMaxHeight().focusRequester(latestFocus).then(if (complete) Modifier.focusProperties { left = favoriteFocus; up = seriesFocus } else Modifier), if (short) 54.dp else if (compact) 70.dp else 100.dp, if (compact) 15 else 22) { onTab("PLATFORMS") }
+                                        ReferenceTile("طلبات المحتوى", Icons.Rounded.PostAdd, Modifier.weight(1f).fillMaxHeight().focusRequester(if (!showLive && !showMovies && !showSeries) firstFocus else favoriteFocus).then(if (complete) Modifier.focusProperties { left = firstFocus; if (showPlatforms) right = latestFocus; up = movieFocus } else Modifier), if (short) 54.dp else if (compact) 70.dp else 100.dp, if (compact) 15 else 22) { onTab("REQUESTS") }
+                                        if (showPlatforms) ReferenceTile("المنصات", Icons.Rounded.Apps, Modifier.weight(1f).fillMaxHeight().focusRequester(latestFocus).then(if (complete) Modifier.focusProperties { left = favoriteFocus; up = seriesFocus } else Modifier), if (short) 54.dp else if (compact) 70.dp else 100.dp, if (compact) 15 else 22) { onTab("PLATFORMS") }
                                     }
                                 }
                                 ReferenceAd(ads, adIndex, { adFocused = it }, Modifier.size(adSide))
@@ -214,7 +222,7 @@ internal fun WajedReferenceHome(
                     }
                     Row(Modifier.fillMaxWidth().height(105.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ReferenceTile("طلبات المحتوى", Icons.Rounded.PostAdd, Modifier.weight(1f).fillMaxHeight().then(if (!showLive && !showMovies && !showSeries) Modifier.focusRequester(firstFocus) else Modifier), 36.dp, 16) { onTab("REQUESTS") }
-                        ReferenceTile("المنصات", Icons.Rounded.Apps, Modifier.weight(1f).fillMaxHeight(), 36.dp, 14) { onTab("PLATFORMS") }
+                        if (showPlatforms) ReferenceTile("المنصات", Icons.Rounded.Apps, Modifier.weight(1f).fillMaxHeight(), 36.dp, 14) { onTab("PLATFORMS") }
                     }
                     ReferenceAd(ads, adIndex, { adFocused = it }, Modifier.fillMaxWidth().aspectRatio(1f))
                     Row(Modifier.fillMaxWidth().height(62.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

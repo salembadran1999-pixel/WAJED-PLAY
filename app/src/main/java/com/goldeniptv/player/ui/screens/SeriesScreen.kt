@@ -26,6 +26,11 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalContext
+import com.goldeniptv.player.notifications.PanelMessages
+import com.goldeniptv.player.notifications.FollowStatus
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,6 +81,16 @@ fun SeriesScreen(
     platformKey: String = "",
     platformRating: Double? = null
 ) {
+    val context=LocalContext.current
+    val followScope=rememberCoroutineScope()
+    var follow by remember(series.sourceKey,series.id) { mutableStateOf<FollowStatus?>(null) }
+    var followBusy by remember(series.sourceKey,series.id) { mutableStateOf(false) }
+    var followError by remember(series.sourceKey,series.id) { mutableStateOf(false) }
+    LaunchedEffect(series.sourceKey,series.id) {
+        try { follow=PanelMessages.seriesFollow(context,series,"status") }
+        catch(e:CancellationException){throw e}
+        catch(_:Exception){follow=null}
+    }
     val details by produceState(series.details, series) {
         if(series.details.plot.isBlank()) value=loadDetails(series).withFallback(series.details)
     }
@@ -127,7 +142,23 @@ fun SeriesScreen(
                             if(details.plot.isNotBlank()) Text(details.plot,color=Color(0xFFE4DFE6),
                                 fontSize=if(compact)11.sp else 14.sp,lineHeight=if(compact)15.sp else 20.sp,
                                 maxLines=if(compact)2 else 4,overflow=TextOverflow.Ellipsis)
-                            DetailPlayButton(style,"تشغيل الآن",onPlay={ firstEpisode?.let(onPlay) },enabled=episodeReady)
+                            Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
+                                // Keep the play control and subscription actions independent.
+                                Box(Modifier.weight(1f,fill=false)) {
+                                    DetailPlayButton(style,"تشغيل الآن",onPlay={ firstEpisode?.let(onPlay) },enabled=episodeReady)
+                                }
+                                if(follow?.available==true) OutlinedButton(enabled=!followBusy,onClick={
+                                    val action=if(follow?.following==true) "unfollow" else "follow"
+                                    followBusy=true;followError=false
+                                    followScope.launch {
+                                        try { follow=PanelMessages.seriesFollow(context,series,action) }
+                                        catch(e:CancellationException){throw e}
+                                        catch(_:Exception){followError=true}
+                                        finally { followBusy=false }
+                                    }
+                                }) { Text(if(followBusy) "..." else if(follow?.following==true) "إلغاء المتابعة" else "متابعة +",fontSize=if(compact)11.sp else 13.sp) }
+                            }
+                            if(followError) Text("تعذر تحديث المتابعة. حاول مجدداً.",color=Color.White,fontSize=11.sp)
                             if(!compact && details.cast.isNotBlank()) Text("بطولة: "+details.cast,color=WajedInk.muted,
                                 fontSize=11.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
                         }
@@ -229,3 +260,4 @@ private fun EpisodeCard(episode:MediaItem,style:PlatformVisualStyle,modifier:Mod
         }
     }
 }
+

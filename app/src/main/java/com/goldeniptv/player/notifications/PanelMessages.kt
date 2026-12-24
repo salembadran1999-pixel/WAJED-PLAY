@@ -48,13 +48,36 @@ internal data class PanelServiceStatus(
         ((remainingAtSyncMs - (now - syncedElapsedMs).coerceAtLeast(0L)).coerceAtLeast(0L) + 999L) / 1000L
 }
 
+internal data class HomeExperience(
+    val order: List<String> = listOf("LIVE","MOVIES","SERIES","REQUESTS","PLATFORMS"),
+    val accent: String = "", val surface: String = "", val background: String = "",
+    val icons: Map<String,String> = emptyMap()
+) {
+    companion object {
+        fun parse(raw: JSONObject?): HomeExperience {
+            val defaults=HomeExperience()
+            val keys=defaults.order
+            val a=raw?.optJSONArray("order")
+            val order=(0 until (a?.length() ?: 0)).mapNotNull { a?.optString(it)?.takeIf { key -> key in keys } }.distinct()
+            fun color(key:String)=raw?.optString(key)?.takeIf { it.matches(Regex("#[0-9a-fA-F]{6}")) }.orEmpty()
+            fun url(value:String):String = value.takeIf { it.length <= 500 && runCatching {
+                val u=Uri.parse(it); u.scheme=="https" && !u.host.isNullOrBlank() && u.userInfo==null && u.fragment==null
+            }.getOrDefault(false) }.orEmpty()
+            val icons=raw?.optJSONObject("icons")
+            return HomeExperience(order + keys.filterNot { it in order },color("accent"),color("surface"),
+                url(raw?.optString("background").orEmpty()),keys.associateWith { url(icons?.optString(it).orEmpty()) })
+        }
+    }
+}
+internal data class FollowStatus(val available:Boolean,val following:Boolean)
 internal data class PanelInterface(
     val live: Boolean = true, val movies: Boolean = true, val series: Boolean = true,
     val requests: Boolean = false, val playlists: Boolean = false, val routing: Boolean = false,
     val contentCounts: Boolean = false,
     val platforms: Boolean = true,
     val requestsVisible: Boolean = true,
-    val serviceStatus: PanelServiceStatus = PanelServiceStatus()
+    val serviceStatus: PanelServiceStatus = PanelServiceStatus(),
+    val experience: HomeExperience = HomeExperience()
 )
 internal data class PanelManagedPlaylist(val uid: String, val status: String, val hostId: Int, val data: JSONObject)
 
@@ -92,7 +115,7 @@ internal object PanelMessages {
             else PanelServiceStatus()
         return PanelInterface(prefs.getBoolean("live",true), prefs.getBoolean("movies",true),
             prefs.getBoolean("series",true), prefs.getBoolean("requests",false),
-            prefs.getBoolean("playlists",false),prefs.getBoolean("routing",false), prefs.getBoolean("content_counts",false), prefs.getBoolean("platforms",true), prefs.getBoolean("requests_visible",true), status)
+            prefs.getBoolean("playlists",false),prefs.getBoolean("routing",false), prefs.getBoolean("content_counts",false), prefs.getBoolean("platforms",true), prefs.getBoolean("requests_visible",true), status, HomeExperience.parse(runCatching { JSONObject(prefs.getString("experience","{}").orEmpty()) }.getOrNull()))
     }
 
     suspend fun refreshInterface(context: Context): PanelInterface {
@@ -115,14 +138,26 @@ internal object PanelMessages {
                 (end-time)*1000L, SystemClock.elapsedRealtime())
         }
         val result = PanelInterface(icons.optBoolean("show_live",true),icons.optBoolean("show_movies",true),
-            icons.optBoolean("show_series",true),n.optBoolean("customer_requests"),n.optBoolean("managed_playlists"),n.optBoolean("smart_routing"), icons.optBoolean("show_content_counts",false), icons.optBoolean("show_platforms",true), icons.optBoolean("show_requests",true), status)
+            icons.optBoolean("show_series",true),n.optBoolean("customer_requests"),n.optBoolean("managed_playlists"),n.optBoolean("smart_routing"), icons.optBoolean("show_content_counts",false), icons.optBoolean("show_platforms",true), icons.optBoolean("show_requests",true), status, HomeExperience.parse(n.optJSONObject("experience")))
         context.getSharedPreferences("wajed_interface",Context.MODE_PRIVATE).edit()
             .putBoolean("live",result.live).putBoolean("movies",result.movies).putBoolean("series",result.series)
             .putBoolean("requests",result.requests).putBoolean("playlists",result.playlists).putBoolean("routing",result.routing).putBoolean("content_counts",result.contentCounts).putBoolean("platforms",result.platforms).putBoolean("requests_visible",result.requestsVisible)
+            .putString("experience", n.optJSONObject("experience")?.toString() ?: "{}")
             .putString("service_mode",status.mode).putString("service_message",status.message)
             .putLong("service_remaining",status.remainingAtSyncMs).putLong("service_elapsed",status.syncedElapsedMs)
             .putLong("service_wall",System.currentTimeMillis()).apply()
         return result
+    }
+
+    suspend fun seriesFollow(context: Context, series: MediaItem, action: String): FollowStatus {
+        if (!hasManagedSession(context) || series.kind != MediaKind.SERIES ||
+            !series.id.matches(Regex("[0-9]{1,20}")) || !series.sourceKey.contains('|')) return FollowStatus(false,false)
+        val source=series.sourceKey.substringBeforeLast('|').trimEnd('/')
+        if (!(source.startsWith("https://") || source.startsWith("http://"))) return FollowStatus(false,false)
+        val hash=MessageDigest.getInstance("SHA-256").digest(source.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 255) }
+        val result=post(context,"series-follow.php",JSONObject().put("source",hash).put("series_id",series.id).put("action",action))
+        if(!result.optBoolean("ok")) throw IOException("Follow unavailable")
+        return FollowStatus(result.optBoolean("available"),result.optBoolean("following"))
     }
 
     suspend fun metadata(context: Context, data: JSONObject) {
@@ -364,5 +399,6 @@ internal object PanelMessages {
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }
+
 
 

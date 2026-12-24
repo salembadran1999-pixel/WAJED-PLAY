@@ -17,3 +17,13 @@ fun shouldOfferResume(
     val progress = positionMs.toDouble() / durationMs.toDouble()
     return remainingMs > 30_000L && progress < 0.95
 }
+
+/** Resolve history against the current subscription. Never guess when titles collide. */
+internal fun resumeParentSeries(episode: MediaItem, visible: List<MediaItem>): MediaItem? {
+    if (episode.kind != MediaKind.EPISODE) return null
+    return visible.singleOrNull { series ->
+        series.kind == MediaKind.SERIES && series.sourceKey == episode.sourceKey &&
+            (if (episode.parentSeriesId.isNotBlank()) series.id == episode.parentSeriesId
+            else episode.title.startsWith(series.title + " -", ignoreCase = true))
+    }
+}

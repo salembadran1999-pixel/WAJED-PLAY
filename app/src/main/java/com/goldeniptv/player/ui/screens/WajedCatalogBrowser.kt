@@ -629,6 +629,7 @@ private fun CatalogDetails(
     }
 }
 
+private const val FOLLOWED = "__wajed_browser_followed__"
 private const val WATCHED = "__wajed_browser_watched__"
 private enum class VodSort(val label: String) {
     PROVIDER("ترتيب المصدر"), NEWEST("الأحدث إضافة"), NAME("الاسم")
@@ -669,6 +670,18 @@ private fun WajedVodBrowser(
     var sortOpen by remember(tab) { mutableStateOf(false) }
     var actionItem by remember(tab) { mutableStateOf<MediaItem?>(null) }
 
+    val followContext = LocalContext.current
+    var followed by remember(tab, library) { mutableStateOf(emptyList<MediaItem>()) }
+    var followUnavailable by remember(tab) { mutableStateOf(false) }
+    LaunchedEffect(library, movies, chosenCategory) {
+        if (!movies && !latest) {
+            try {
+                followed = com.goldeniptv.player.notifications.PanelMessages.followedSeries(followContext, library)
+                followUnavailable = false
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { followUnavailable = true }
+        }
+    }
     val favoriteItems = remember(section, savedFavorites) { section.favorites(savedFavorites) }
     // Resume movies from the current visible catalogue, not an old stream URL.
     // Series history contains playable episode entries rather than parent IDs.
@@ -688,17 +701,19 @@ private fun WajedVodBrowser(
     }
     val watchedByKey = remember(watched) { watched.associateBy { itemKey(it.item) } }
     val providerCategories = section.categories
-    val categories = remember(section, favoriteItems.size, watched.size, movies, latest, library.size) {
+    val categories = remember(section, favoriteItems.size, watched.size, followed.size, movies, latest, library.size) {
         buildList {
             if (!latest) add(BrowserCategory(WATCHED, if (movies) "استئناف المشاهدة" else "شوهدت مؤخرًا", watched.size))
+            if (!movies && !latest) add(BrowserCategory(FOLLOWED, "المسلسلات التي أتابعها", followed.size))
             add(BrowserCategory(ALL, "الجميع", library.size))
             if (!latest) add(BrowserCategory(FAV, "المفضلة", favoriteItems.size))
             providerCategories.forEach { add(BrowserCategory(it.key, it.label, it.count)) }
         }
     }
-    val base = remember(section, library, favoriteItems, watched, chosenCategory) {
+    val base = remember(section, library, favoriteItems, watched, followed, chosenCategory) {
         when (chosenCategory) {
             WATCHED -> watched.map { it.item }
+            FOLLOWED -> followed
             ALL -> library
             FAV -> favoriteItems
             else -> section.category(chosenCategory)
@@ -811,6 +826,7 @@ private fun WajedVodBrowser(
                                 if (filtering) CircularProgressIndicator(Modifier.size(28.dp), color = BrowserAccent)
                                 else Text(
                                     if (chosenCategory == WATCHED) "لا توجد مشاهدات سابقة"
+                                    else if (chosenCategory == FOLLOWED) if (followUnavailable) "تعذر جلب المتابعات؛ حاول مجدداً" else "لا توجد مسلسلات متابعة في اشتراكك"
                                     else if (chosenCategory == FAV) "لا توجد عناصر في المفضلة"
                                     else if (latest && library.isEmpty()) "لا توجد إضافات بتاريخ متاح من المصدر"
                                     else "لا توجد نتائج",

@@ -73,7 +73,7 @@ internal fun WajedNoticeDialog(
             BoxWithConstraints(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.Center) {
                 val wide = maxWidth > maxHeight
                 val hasImage = !notice?.image.orEmpty().isBlank()
-                if (notice != null && notice.requestId > 0) {
+                if (notice != null && (notice.requestId > 0 || (notice.contentType in setOf("series","movie") && notice.contentName.isNotBlank()))) {
                     ContentNoticePanel(notice, catalogue, refreshing,
                         Modifier.width(minOf(maxWidth * .94f, 760.dp)).heightIn(max = maxHeight * .91f),
                         wide, maxHeight < 430.dp, onRefresh, onPlay, ::close, index, notices.size,
@@ -164,9 +164,10 @@ private fun ContentNoticePanel(
 ) {
     val kind = if (notice.contentType == "series") MediaKind.SERIES else MediaKind.MOVIE
     val title = notice.contentName.ifBlank { notice.title }
+    val contentAlert = notice.requestId == 0 && notice.contentName.isNotBlank()
     val matches by produceState<List<MediaItem>>(emptyList(), notice.id, catalogue, title) {
         value = emptyList()
-        if (notice.requestFulfilled && notice.contentName.isNotBlank()) value = withContext(Dispatchers.Default) {
+        if ((notice.requestFulfilled || contentAlert) && notice.contentName.isNotBlank()) value = withContext(Dispatchers.Default) {
             val result = ContentRequestSearch.find(catalogue, title, kind)
             if (notice.categoryName.isBlank()) result else result.filter {
                 ContentRequestSearch.titleKey(it.category) == ContentRequestSearch.titleKey(notice.categoryName)
@@ -174,7 +175,7 @@ private fun ContentNoticePanel(
         }
     }
     val artwork = matches.firstOrNull()?.let { it.posterUrl.ifBlank { it.logoUrl } }
-    val success = notice.requestFulfilled
+    val success = notice.requestFulfilled || contentAlert
     val statusColor = if (success) Color(0xFF9BF3AC) else Color(0xFFFFCF67)
     val shape = RoundedCornerShape(21.dp)
     Column(modifier.clip(shape).background(
@@ -187,7 +188,7 @@ private fun ContentNoticePanel(
                 Icon(if (success) Icons.Rounded.CheckCircle else Icons.Rounded.Info, null, tint = statusColor, modifier = Modifier.size(24.dp))
             }
             Column(Modifier.weight(1f)) {
-                Text(if (success) "تمت إضافة طلبك" else "تحديث طلبك", color = statusColor, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text(if(contentAlert) "محتوى جديد" else if (success) "تمت إضافة طلبك" else "تحديث طلبك", color = statusColor, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 Text("WAJED PLAY", color = WajedInk.muted, fontSize = 11.sp)
             }
             IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.Close, "إغلاق", tint = Color.White) }
@@ -195,6 +196,7 @@ private fun ContentNoticePanel(
         val body: @Composable () -> Unit = {
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text(title, color = Color.White, fontSize = if (compact) 20.sp else if (wide) 25.sp else 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (contentAlert) Text(notice.body, color = Color.White, fontSize = 13.sp)
                 if (success) {
                     val category = matches.singleOrNull()?.category ?: notice.categoryName
                     Text(if (matches.isEmpty()) "القسم المبلغ عنه" else "مكان المحتوى", color = WajedInk.muted, fontSize = 12.sp)

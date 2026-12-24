@@ -215,7 +215,7 @@ internal fun rememberTmdbCatalogue(library:List<MediaItem>,enabled:Boolean,profi
                     // Random jitter avoids synchronized requests from many devices.
                     val fastDelay=Random.nextLong(5_000L,8_001L)
                     var waited=0L
-                    while(waited < (if(fast)fastDelay else 15_000L)){delay(1_000L);waited+=1_000L}
+                    while(waited < (if(fast)fastDelay else 15_000L + fastDelay)){delay(1_000L);waited+=1_000L}
                 }catch(e:CancellationException){throw e}catch(e:Exception){
                     if(e.message=="HTTP 401")try{GoldenDeviceRegistrar.ensurePanelEnrollment(context,force=true)}catch(c:CancellationException){throw c}catch(_:Exception){}
                     state=state.copy(unavailable=true,syncing=false);delay(20_000)

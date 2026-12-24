@@ -63,6 +63,8 @@ class XtreamApi(
         if (status.equals("Disabled", true) || status.equals("Banned", true) || status.equals("Expired", true)) {
             throw IOException("This Xtream account is $status.")
         }
+        val expiry = user.optString("exp_date").toLongOrNull()
+        if (expiry != null && expiry in 1_000_000_000L..9_999_999_999L && expiry <= System.currentTimeMillis()/1000L) throw IOException("This Xtream account is expired.")
         val activeConnections = listOf(
             "active_cons",
             "active_connections"
@@ -157,6 +159,7 @@ class XtreamApi(
                         extension = ext,
                         sourceKey = "${credentials.serverUrl}|${credentials.username}",
                         seasonNumber = seasonNumber,
+                        parentSeriesId = seriesId,
                         episodeNumber = providerEpisodeNumber
                             ?: titleEpisodeNumber
                             ?: (index + 1)

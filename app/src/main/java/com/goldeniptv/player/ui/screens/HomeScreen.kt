@@ -213,7 +213,7 @@ internal fun HomeScreen(
                     popup = next
                     seen.edit().putBoolean("notice_" + next.id,true).apply()
                 }
-            } catch (e: CancellationException) { throw e } catch (_: Exception) { notices = emptyList(); noticeError = true }
+            } catch (e: CancellationException) { throw e } catch (_: Exception) { noticeError = true }
             if (ticks++ % 15 == 0 && pendingUpdate == null) {
                 try {
                     val update = PanelMessages.update(panelContext)

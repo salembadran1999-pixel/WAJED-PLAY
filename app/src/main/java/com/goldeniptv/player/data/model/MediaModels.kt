@@ -23,7 +23,8 @@ data class MediaItem(
     val episodeNumber: Int? = null,
     val platformHints: List<String> = emptyList(),
     val secondaryCategories: List<String> = emptyList(),
-    val details: MediaDetails = MediaDetails()
+    val details: MediaDetails = MediaDetails(),
+    val parentSeriesId: String = ""
 ) {
     val categoryKey: String
         get() {

@@ -1,4 +1,4 @@
-name: WAJED PLAY - Debug APK
+name: WAJED PLAY - APK
 
 on:
   workflow_dispatch:
@@ -20,6 +20,9 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v5
+
+      - name: Validate panel patch syntax
+        run: find panel-updates/2.6.3 -name "*.php" -print0 | xargs -0 -n1 php -l
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
@@ -123,3 +126,36 @@ jobs:
           path: build/wajed-apk/WAJED-PLAY.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Build production APK (only with configured release signing secrets)
+        shell: bash
+        env:
+          GOLDEN_KEYSTORE_BASE64: ${{ secrets.GOLDEN_KEYSTORE_BASE64 }}
+          GOLDEN_KEYSTORE_PASSWORD: ${{ secrets.GOLDEN_KEYSTORE_PASSWORD }}
+          GOLDEN_KEY_ALIAS: ${{ secrets.GOLDEN_KEY_ALIAS }}
+          GOLDEN_KEY_PASSWORD: ${{ secrets.GOLDEN_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$GOLDEN_KEYSTORE_BASE64" || -z "$GOLDEN_KEYSTORE_PASSWORD" || -z "$GOLDEN_KEY_ALIAS" || -z "$GOLDEN_KEY_PASSWORD" ]]; then
+            echo "::warning::Release signing secrets are missing; only compatibility debug APK is available."
+            exit 0
+          fi
+          umask 077
+          trap 'rm -f app/golden-release.jks' EXIT
+          printf '%s' "$GOLDEN_KEYSTORE_BASE64" | base64 --decode > app/golden-release.jks
+          ./gradlew --no-daemon testReleaseUnitTest assembleRelease -PwajedRequireAudioEngine=true -PwajedArmOnly=true -PwajedDirectUpdates=true
+          apk=app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 "$apk"
+          python3 scripts/verify-smart-audio-apk.py "$apk" arm64-v8a armeabi-v7a
+          mkdir -p build/wajed-release
+          cp "$apk" build/wajed-release/WAJED-PLAY-production.apk
+
+      - name: Upload signed production APK (when available)
+        uses: actions/upload-artifact@v5
+        with:
+          name: WAJED-PLAY-production-${{ github.run_number }}
+          path: build/wajed-release/WAJED-PLAY-production.apk
+          if-no-files-found: ignore
+          retention-days: 30
+

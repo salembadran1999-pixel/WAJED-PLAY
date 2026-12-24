@@ -37,7 +37,7 @@ class MediaRepository(context: Context) {
         appContext,
         GoldenDatabase::class.java,
         "golden_iptv.db"
-    ).addMigrations(GoldenDatabase.MIGRATION_1_2, GoldenDatabase.MIGRATION_2_3).build()
+    ).addMigrations(GoldenDatabase.MIGRATION_1_2, GoldenDatabase.MIGRATION_2_3, GoldenDatabase.MIGRATION_3_4).build()
 
     /** Emits only saved favorites, avoiding a full-library scan on the UI thread. */
     fun favoriteItems(profileId: String): Flow<FavoriteSnapshot> =
@@ -125,7 +125,8 @@ class MediaRepository(context: Context) {
                 streamUrl = vault.encryptForStorage(item.streamUrl),
                 category = item.category,
                 posterUrl = item.posterUrl,
-                sourceKey = vault.encryptForStorage(item.sourceKey)
+                sourceKey = vault.encryptForStorage(item.sourceKey),
+                parentSeriesId = item.parentSeriesId
             )
         )
     }
@@ -146,13 +147,25 @@ class MediaRepository(context: Context) {
                     streamUrl = vault.decryptFromStorage(row.streamUrl),
                     category = row.category,
                     posterUrl = row.posterUrl,
-                    sourceKey = vault.decryptFromStorage(row.sourceKey)
+                    sourceKey = vault.decryptFromStorage(row.sourceKey),
+                    parentSeriesId = row.parentSeriesId
                 )
                 WatchHistoryEntry(item, row.positionMs, row.durationMs, row.updatedAt)
             } catch (_: Exception) {
                 null
             }
         }
+
+    suspend fun watchedEpisodeIds(episodes: List<MediaItem>, profileId: String): Set<String> {
+        val keys = episodes.associateBy { mediaKey(it, profileId) }
+        val completed = keys.keys.chunked(400).flatMap { database.watchProgressDao().watchedKeys(profileId, it) }
+        return completed.mapNotNull { keys[it]?.id }.toSet()
+    }
+
+    suspend fun markWatched(item: MediaItem, profileId: String) {
+        val duration = database.watchProgressDao().get(mediaKey(item, profileId), profileId)?.durationMs?.coerceAtLeast(1L) ?: 1L
+        saveProgress(item, duration, duration, profileId)
+    }
 
     suspend fun removeHistory(item: MediaItem, profileId: String) {
         database.watchProgressDao().delete(mediaKey(item, profileId), profileId)

@@ -149,6 +149,28 @@ internal object PanelMessages {
         return result
     }
 
+    suspend fun followedSeries(context: Context, library: List<MediaItem>): List<MediaItem> {
+        if (!hasManagedSession(context)) return emptyList()
+        val result = post(context, "series-follow.php", JSONObject().put("action", "list"))
+        if (!result.optBoolean("ok")) throw IOException("Follow unavailable")
+        val rows = result.optJSONArray("items") ?: return emptyList()
+        val keys = (0 until rows.length()).mapNotNull { i -> rows.optJSONObject(i)?.let { it.optString("source") to it.optString("series_id") } }.toSet()
+        return withContext(Dispatchers.Default) {
+            val hashes = mutableMapOf<String,String>()
+            library.filter { item ->
+                if (item.kind != MediaKind.SERIES || !item.sourceKey.contains('|')) false else {
+                    val source = item.sourceKey.substringBeforeLast('|').trimEnd('/')
+                    val hash = hashes.getOrPut(source) { MessageDigest.getInstance("SHA-256").digest(source.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 255) } }
+                    (hash to item.id) in keys
+                }
+            }
+        }
+    }
+
+    suspend fun reportExperience(context: Context, data: JSONObject) {
+        if (hasManagedSession(context)) post(context, "app-performance.php", data)
+    }
+
     suspend fun seriesFollow(context: Context, series: MediaItem, action: String): FollowStatus {
         if (!hasManagedSession(context) || series.kind != MediaKind.SERIES ||
             !series.id.matches(Regex("[0-9]{1,20}")) || !series.sourceKey.contains('|')) return FollowStatus(false,false)

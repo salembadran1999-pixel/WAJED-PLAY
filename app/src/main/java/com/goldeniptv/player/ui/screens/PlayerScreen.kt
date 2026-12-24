@@ -577,8 +577,20 @@ internal fun PlayerScreen(
         var reconnectJob: Job? = null
         var stableJob: Job? = null
         var reconnectAttempts = 0
+        val started = android.os.SystemClock.elapsedRealtime()
+        var firstFrame = 0L
+        var bufferStart = 0L
+        var bufferMs = 0L
+        var bufferCount = 0
+        var lastError = 0
         val listener = object : Player.Listener {
+            override fun onRenderedFirstFrame() {
+                if (firstFrame == 0L) firstFrame = android.os.SystemClock.elapsedRealtime() - started
+            }
             override fun onPlayerError(error: PlaybackException) {
+                lastError = error.errorCode
+                com.goldeniptv.player.notifications.ExperienceReports.send(context, "playback_error",
+                    org.json.JSONObject().put("kind", item.kind.name).put("error", lastError))
                 if (formats.retry(player, error)) {
                     playbackError = false
                     return
@@ -634,7 +646,7 @@ internal fun PlayerScreen(
                 stableJob?.cancel()
                 if (playing) {
                     stableJob = scope.launch {
-                        delay(15_000L)
+                        delay(25_000L)
                         // Reset the retry allowance only after sustained playback.
                         if (player.isPlaying) reconnectAttempts = 0
                     }
@@ -642,6 +654,14 @@ internal fun PlayerScreen(
                 if (!playing && !isLive) controlsVisible = true
             }
             override fun onPlaybackStateChanged(playbackState: Int) {
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (playbackState == Player.STATE_BUFFERING && bufferStart == 0L) {
+                    bufferStart = now
+                    if (firstFrame > 0L) bufferCount++
+                } else if (playbackState != Player.STATE_BUFFERING && bufferStart != 0L) {
+                    if (firstFrame > 0L) bufferMs += now - bufferStart
+                    bufferStart = 0L
+                }
                 isBuffering = playbackState == Player.STATE_BUFFERING ||
                     (playbackState == Player.STATE_IDLE && reconnectJob?.isActive == true && !playbackError)
                 audioWarning = currentAudioWarning(player)
@@ -674,7 +694,7 @@ internal fun PlayerScreen(
             var lastPosition = Long.MIN_VALUE
             var lastBuffered = Long.MIN_VALUE
             while (isActive) {
-                delay(4_000L)
+                delay(3_000L)
                 val now = android.os.SystemClock.elapsedRealtime()
                 val position = player.currentPosition
                 val buffered = player.bufferedPosition
@@ -684,7 +704,7 @@ internal fun PlayerScreen(
                     lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
                 if (!eligible || position != lastPosition || buffered != lastBuffered) {
                     lastProgressAt = now
-                } else if (now - lastProgressAt >= 30_000L) {
+                } else if (now - lastProgressAt >= 24_000L) {
                     lastProgressAt = now
                     if (UniversalPlaybackPolicy.reconnectDelayMs(reconnectAttempts) != null) {
                         reconnectAttempts++
@@ -703,6 +723,9 @@ internal fun PlayerScreen(
             }
         }
         onDispose {
+            if (firstFrame > 0L || lastError != 0) com.goldeniptv.player.notifications.ExperienceReports.send(context, "playback_summary",
+                org.json.JSONObject().put("kind", item.kind.name).put("error", lastError)
+                    .put("first_frame_ms", firstFrame).put("buffer_count", bufferCount).put("buffer_ms", bufferMs))
             stallWatch.cancel()
             reconnectJob?.cancel()
             stableJob?.cancel()

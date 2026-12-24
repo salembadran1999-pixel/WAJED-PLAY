@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -119,6 +120,7 @@ internal fun WajedReferenceHome(
     val context = LocalContext.current
     val tv = WajedRemoteMode()
     val firstFocus = remember { FocusRequester() }
+    var lastSection by rememberSaveable { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -164,6 +166,7 @@ internal fun WajedReferenceHome(
         }
     }
     val hasMainTiles=sections.isNotEmpty()
+    val focusedSection = lastSection.takeIf { key -> sections.any { it.key == key } } ?: sections.firstOrNull()?.key
     WajedInitialFocus(firstFocus,tv)
     LaunchedEffect(sections.map { it.key },tv) {
         if(tv){withFrameNanos {};runCatching { firstFocus.requestFocus() }}
@@ -196,16 +199,16 @@ internal fun WajedReferenceHome(
                                 verticalAlignment = Alignment.CenterVertically) {
                                 sections.firstOrNull()?.let { section ->
                                     key(section.key) {
-                                        ReferenceTile(section.label,section.icon,Modifier.weight(.30f).fillMaxHeight().focusRequester(firstFocus),
-                                            if(short) 82.dp else if(compact)105.dp else 145.dp,if(compact)20 else 27,remoteKey=section.key) { onTab(section.key) }
+                                        ReferenceTile(section.label,section.icon,Modifier.weight(.30f).fillMaxHeight().then(if(section.key == focusedSection) Modifier.focusRequester(firstFocus) else Modifier),
+                                            if(short) 82.dp else if(compact)105.dp else 145.dp,if(compact)20 else 27,remoteKey=section.key) { lastSection = section.key; onTab(section.key) }
                                     }
                                 }
                                 if(sections.size>1) Column(Modifier.weight(.70f).fillMaxHeight(),verticalArrangement=Arrangement.spacedBy(gap)) {
                                     sections.drop(1).chunked(2).forEach { pair ->
                                         Row(Modifier.weight(1f).fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(gap)) {
                                             pair.forEach { section -> key(section.key) {
-                                                ReferenceTile(section.label,section.icon,Modifier.weight(1f).fillMaxHeight(),
-                                                    if(short)54.dp else if(compact)70.dp else 100.dp,if(compact)15 else 22,remoteKey=section.key) { onTab(section.key) }
+                                                ReferenceTile(section.label,section.icon,Modifier.weight(1f).fillMaxHeight().then(if(section.key == focusedSection) Modifier.focusRequester(firstFocus) else Modifier),
+                                                    if(short)54.dp else if(compact)70.dp else 100.dp,if(compact)15 else 22,remoteKey=section.key) { lastSection = section.key; onTab(section.key) }
                                             } }
                                         }
                                     }
@@ -227,12 +230,12 @@ internal fun WajedReferenceHome(
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     ReferenceHeader(state, true, Modifier.fillMaxWidth().height(headerHeight), onNotifications, { onTab("ACCOUNT") }, onParental, portrait = true)
                     sections.firstOrNull()?.let { section -> key(section.key) {
-                        ReferenceTile(section.label,section.icon,Modifier.fillMaxWidth().height(138.dp).focusRequester(firstFocus),75.dp,22,remoteKey=section.key) { onTab(section.key) }
+                        ReferenceTile(section.label,section.icon,Modifier.fillMaxWidth().height(138.dp).then(if(section.key == focusedSection) Modifier.focusRequester(firstFocus) else Modifier),75.dp,22,remoteKey=section.key) { lastSection = section.key; onTab(section.key) }
                     } }
                     sections.drop(1).chunked(2).forEach { pair ->
                         Row(Modifier.fillMaxWidth().height(105.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                             pair.forEach { section -> key(section.key) {
-                                ReferenceTile(section.label,section.icon,Modifier.weight(1f).fillMaxHeight(),36.dp,16,remoteKey=section.key) { onTab(section.key) }
+                                ReferenceTile(section.label,section.icon,Modifier.weight(1f).fillMaxHeight().then(if(section.key == focusedSection) Modifier.focusRequester(firstFocus) else Modifier),36.dp,16,remoteKey=section.key) { lastSection = section.key; onTab(section.key) }
                             } }
                         }
                     }

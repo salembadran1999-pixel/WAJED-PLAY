@@ -97,7 +97,7 @@ fun GoldenApp(viewModel: GoldenViewModel, pendingNoticeId: Int = 0, onNoticeCons
                 try {
                     // A bounded first check avoids flashing the catalogue during an active mode,
                     // without adding a long network timeout to normal or offline startup.
-                    val next = if (!firstCheckDone) withTimeoutOrNull(2500L) {
+                    val next = if (!firstCheckDone) withTimeoutOrNull(1500L) {
                         PanelMessages.refreshInterface(context)
                     } else PanelMessages.refreshInterface(context)
                     if (next != null) { panelInterface = next; received = true }
@@ -135,6 +135,13 @@ fun GoldenApp(viewModel: GoldenViewModel, pendingNoticeId: Int = 0, onNoticeCons
 private fun GoldenAppContent(viewModel: GoldenViewModel, pendingNoticeId: Int, onNoticeConsumed: () -> Unit, panelInterface: PanelInterface) {
     val state by viewModel.uiState
     val context = LocalContext.current
+    val entryStarted = remember(state.activeProfileId) { android.os.SystemClock.elapsedRealtime() }
+    LaunchedEffect(state.error, state.connected) {
+        if (state.connected && state.error != null) {
+            Toast.makeText(context, state.error.orEmpty(), Toast.LENGTH_LONG).show()
+            viewModel.clearLoginError()
+        }
+    }
     val expiryLifecycle=LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(expiryLifecycle,state.connected,state.activeProfileId,state.sourceName,state.xtreamUsername) {
         if(state.connected) expiryLifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -352,6 +359,14 @@ private fun GoldenAppContent(viewModel: GoldenViewModel, pendingNoticeId: Int, o
         }
     }
     val prepared = catalogueSlot.value
+    var reportedEntry by remember(state.activeProfileId, state.connected) { mutableStateOf(false) }
+    LaunchedEffect(prepared != null, state.connected) {
+        if (state.connected && prepared != null && !reportedEntry) {
+            reportedEntry = true
+            com.goldeniptv.player.notifications.ExperienceReports.send(context, "startup",
+                org.json.JSONObject().put("startup_ms", android.os.SystemClock.elapsedRealtime() - entryStarted))
+        }
+    }
     LaunchedEffect(restarting, state.isLoading, preparedFor, snapshot.items) {
         if (restarting && !state.isLoading && prepared != null && preparedFor==snapshot.items) viewModel.finishRestartRefresh()
     }
@@ -365,8 +380,9 @@ private fun GoldenAppContent(viewModel: GoldenViewModel, pendingNoticeId: Int, o
         if(state.connected)tickerLifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             delay(8_000L)
             while(isActive){
+                com.goldeniptv.player.notifications.ExperienceReports.send(context, "heartbeat")
                 viewModel.refreshAutomaticIfStale()
-                delay(60_000L)
+                delay(60_000L + kotlin.random.Random.nextLong(0L, 8000L))
             }
         }
     }
@@ -448,7 +464,7 @@ private fun GoldenAppContent(viewModel: GoldenViewModel, pendingNoticeId: Int, o
                     },
                     onBack = viewModel::closePlayer,
                     onClearProgress = viewModel::clearProgress,
-                    onCompleted = viewModel::clearProgress,
+                    onCompleted = viewModel::completePlayback,
                     nextEpisode = nextEpisode,
                     onPlayNext = viewModel::play,
                     onZap = viewModel::zapLive,
@@ -479,6 +495,7 @@ private fun GoldenAppContent(viewModel: GoldenViewModel, pendingNoticeId: Int, o
             series = state.selectedSeries!!,
             loadDetails = viewModel::mediaDetails,
             episodes = state.episodes,
+            watchedEpisodeIds = state.watchedEpisodeIds,
             loading = state.isLoadingEpisodes,
             failure = state.episodeError,
             onRetry = { state.selectedSeries?.let(viewModel::openSeries) },

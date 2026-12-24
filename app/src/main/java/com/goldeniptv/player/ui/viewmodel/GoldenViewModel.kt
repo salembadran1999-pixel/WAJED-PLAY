@@ -22,6 +22,7 @@ import com.goldeniptv.player.data.model.MediaKind
 import com.goldeniptv.player.data.model.SavedSource
 import com.goldeniptv.player.data.model.UserProfile
 import com.goldeniptv.player.data.model.WatchHistoryEntry
+import com.goldeniptv.player.data.model.resumeParentSeries
 import com.goldeniptv.player.data.model.XtreamCredentials
 import com.goldeniptv.player.ui.presentation.SessionResumePolicy
 import com.goldeniptv.player.ui.presentation.ResumeMode
@@ -54,6 +55,8 @@ import java.util.UUID
     val connected: Boolean = false,
     val remoteSession: Boolean = false,
     val isLoading: Boolean = false,
+    val backgroundRefreshing: Boolean = false,
+    val watchedEpisodeIds: Set<String> = emptySet(),
     val loadingMessage: String? = null,
     val error: String? = null,
     val items: List<MediaItem> = emptyList(),
@@ -186,7 +189,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
         lastAutoRefresh = -120_000L
         playRequestGeneration++
         uiState.value = uiState.value.copy(episodeError = null, isLoadingEpisodes = false,
-            guideStatus = null, partialNotice = null, fullscreenCatalogueRefresh = false)
+            guideStatus = null, partialNotice = null, fullscreenCatalogueRefresh = false, backgroundRefreshing = false, watchedEpisodeIds = emptySet())
     }
     fun dismissPartialNotice() {
         uiState.value = uiState.value.copy(partialNotice = null)
@@ -299,7 +302,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
             val key = SubscriptionCatalogueCache.identity(profile,credentials,if(credentials==null)url else "")
             val (account,cached) = kotlinx.coroutines.coroutineScope {
                 val auth=async { credentials?.let { repository.testXtream(it) } }
-                val disk=async { if(!persistRemote && credentials!=null)catalogueCache.read(profile,key) else null }
+                val disk=async { if(credentials!=null)catalogueCache.read(profile,key) else null }
                 auth.await() to disk.await()
             }
             var partial = false
@@ -416,7 +419,15 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
         loginJob = viewModelScope.launch {
             uiState.value = uiState.value.copy(isLoading = true, error = null, testResult = null)
             try {
-                val library = repository.connectXtream(credentials)
+                val key = SubscriptionCatalogueCache.identity(profile, credentials)
+                val (account, cached) = kotlinx.coroutines.coroutineScope {
+                    val auth = async { repository.testXtream(credentials) }
+                    val disk = async { catalogueCache.read(profile, key) }
+                    auth.await() to disk.await()
+                }
+                var partial = false
+                val library = cached?.items ?: repository.loadXtreamLibraryAfterPanelAuthentication(credentials) { partial = true }
+                if (library.isEmpty()) throw java.io.IOException("Empty catalogue")
                 if (!valid()) return@launch
                 val guideUrl = epgUrl.trim()
                 val sourceId = sourceId("XTREAM", credentials.serverUrl, credentials.username)
@@ -441,6 +452,10 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
                 activeEpgUrl = guideUrl
                 activeXtreamCredentials = credentials
                 activeGoldenHostId = null
+                activeCacheKey = key
+                activeCacheUpdatedAt = cached?.savedAt ?: if (partial) 0L else System.currentTimeMillis()
+                if (cached == null) saveCatalogue(profile, key, library, activeCacheUpdatedAt)
+                observeExpiry(credentials, account, false)
                 uiState.value = uiState.value.copy(
                     connected = true,
                     isLoading = false,
@@ -449,6 +464,10 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
                     guideStatus = null,
                     selectedItem = null, lastLiveItem = null, previousLiveItem = null, selectedSeries = null, episodes = emptyList(),
                     sourceName = "Xtream · ${credentials.serverUrl}",
+                    xtreamUsername = account.username, xtreamStatus = account.status,
+                    subscriptionExpiryDate = account.expiresAt.takeUnless { it.isBlank() || it == "0" || it == "null" }?.let(::formatXtreamDate).orEmpty(),
+                    allowedConnections = account.maxConnections, activeConnections = account.activeConnections,
+                    partialNotice = if (partial) "بعض الأقسام غير متاحة؛ حدّث المكتبة من الإعدادات." else null,
                     savedSources = savedSources,
                     activeSourceId = if (rememberAccount) sourceId else "",
                     activeTab = "HOME",
@@ -917,6 +936,12 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
 
     fun play(item: MediaItem) {
         // Non-catalogue entry points (guide, search) use the current visible package.
+        val current = uiState.value
+        if (current.parentalEnabled && !current.parentalUnlocked &&
+            (isRestrictedCategory(item.title) || isRestrictedCategory(item.category) ||
+                (item.kind == MediaKind.EPISODE && item.parentSeriesId.isNotBlank() &&
+                    current.items.any { it.kind == MediaKind.SERIES && it.sourceKey == item.sourceKey && it.id == item.parentSeriesId &&
+                        (isRestrictedCategory(it.title) || isRestrictedCategory(it.category)) }))) return
         if (item.kind == MediaKind.LIVE) {
             playLive(item, visibleLiveChannels().filter { it.sourceKey == item.sourceKey && it.categoryKey == item.categoryKey })
             return
@@ -926,10 +951,34 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
         val request = ++playRequestGeneration
         viewModelScope.launch {
             val profileId = uiState.value.activeProfileId
-            val savedPosition = withContext(Dispatchers.IO) { repository.getProgress(item, profileId) }
+            var target = item
+            var episodeList = uiState.value.episodes
+            if (item.kind == MediaKind.EPISODE && episodeList.none { it.id == item.id && it.sourceKey == item.sourceKey }) {
+                val credentials = activeXtreamCredentials ?: return@launch
+                if (item.sourceKey != "${credentials.serverUrl}|${credentials.username}") return@launch
+                val current = uiState.value
+                val visible = withContext(Dispatchers.Default) { filterCatalogue(current.items, current) }
+                val series = resumeParentSeries(item, visible) ?: run {
+                    if (request == playRequestGeneration) uiState.value = uiState.value.copy(error = "افتح المسلسل من المكتبة لاستكمال هذه الحلقة القديمة.")
+                    return@launch
+                }
+                try {
+                    episodeList = repository.loadSeriesEpisodes(credentials, series.id)
+                    target = episodeList.singleOrNull { it.id == item.id } ?: run {
+                        if (request == playRequestGeneration) uiState.value = uiState.value.copy(error = "الحلقة غير متاحة في اشتراكك الحالي.")
+                        return@launch
+                    }
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) {
+                    if (request == playRequestGeneration) uiState.value = uiState.value.copy(error = "تعذر تحميل الحلقة. افتح المسلسل وحاول مجدداً.")
+                    return@launch
+                }
+            }
+            val savedPosition = withContext(Dispatchers.IO) { repository.getProgress(target, profileId) }
             if (request != playRequestGeneration || uiState.value.activeProfileId != profileId || !uiState.value.connected) return@launch
             uiState.value = uiState.value.copy(
-                selectedItem = item,
+                selectedItem = target,
+                episodes = episodeList,
                 resumePositionMs = savedPosition,
                 error = null
             )
@@ -954,6 +1003,18 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun completePlayback(item: MediaItem) {
+        if (item.kind != MediaKind.EPISODE) { clearProgress(item); return }
+        val profileId = uiState.value.activeProfileId
+        viewModelScope.launch {
+            progressWrites.withLock { repository.markWatched(item, profileId) }
+            if (uiState.value.activeProfileId == profileId) {
+                uiState.value = uiState.value.copy(watchedEpisodeIds = uiState.value.watchedEpisodeIds + item.id)
+                refreshHistory()
+            }
+        }
+    }
+
     fun clearProgress(item: MediaItem) {
         val profileId = uiState.value.activeProfileId
         viewModelScope.launch {
@@ -965,7 +1026,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
                     it.item.kind == item.kind &&
                     it.item.sourceKey == item.sourceKey
                 }
-                uiState.value = current.copy(history = updated)
+                uiState.value = current.copy(history = updated, watchedEpisodeIds = if(item.kind == MediaKind.EPISODE) current.watchedEpisodeIds - item.id else current.watchedEpisodeIds)
             }
         }
     }
@@ -989,13 +1050,15 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
         playRequestGeneration++
         episodeJob?.cancel()
         val credentials = activeXtreamCredentials ?: return
+        val profile = uiState.value.activeProfileId
         uiState.value = uiState.value.copy(selectedSeries = item, isLoadingEpisodes = true,
-            episodes = emptyList(), episodeError = null)
+            episodes = emptyList(), episodeError = null, watchedEpisodeIds = emptySet())
         episodeJob = viewModelScope.launch {
             try {
                 val episodes = repository.loadSeriesEpisodes(credentials, item.id)
-                if (uiState.value.selectedSeries == item && activeXtreamCredentials == credentials)
-                    uiState.value = uiState.value.copy(episodes = episodes, isLoadingEpisodes = false)
+                val watched = repository.watchedEpisodeIds(episodes, profile)
+                if (uiState.value.selectedSeries == item && activeXtreamCredentials == credentials && uiState.value.activeProfileId == profile)
+                    uiState.value = uiState.value.copy(episodes = episodes, isLoadingEpisodes = false, watchedEpisodeIds = watched)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -1238,9 +1301,20 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
         return true
     }
 
+    private var pinFailures = 0
+    private var pinRetryAt = 0L
     fun unlockParental(pin: String): Boolean {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now < pinRetryAt) return false
         val valid = vault.verifyParentalPin(pin)
-        if (valid) uiState.value = uiState.value.copy(parentalUnlocked = true)
+        if (valid) {
+            pinFailures = 0
+            pinRetryAt = 0L
+            uiState.value = uiState.value.copy(parentalUnlocked = true)
+        } else if (++pinFailures >= 5) {
+            pinFailures = 0
+            pinRetryAt = now + 30_000L
+        }
         return valid
     }
 
@@ -1287,7 +1361,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
     fun refreshAutomaticCatalogue(): Boolean {
         val elapsed=android.os.SystemClock.elapsedRealtime()
         val current=uiState.value
-        if(!current.connected||current.isLoading||current.fullscreenCatalogueRefresh||current.selectedItem!=null||current.selectedSeries!=null||elapsed-lastAutoRefresh<120_000L)return false
+        if(!current.connected||current.isLoading||current.backgroundRefreshing||current.fullscreenCatalogueRefresh||current.selectedItem!=null||current.selectedSeries!=null||elapsed-lastAutoRefresh<120_000L)return false
         lastAutoRefresh=elapsed
         refreshCatalogue(fullscreen=false,automatic=true)
         return true
@@ -1296,6 +1370,10 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
     private fun refreshCatalogue(fullscreen: Boolean,automatic:Boolean=false) {
         val snapshot = uiState.value
         if (!snapshot.connected || snapshot.isLoading || snapshot.fullscreenCatalogueRefresh) return
+        if (snapshot.backgroundRefreshing) {
+            if (automatic) return
+            catalogueRefreshJob?.cancel()
+        }
         val credentials = activeXtreamCredentials
         val playlist = if (credentials == null) activePlaylistUrl.ifBlank {
             (snapshot.savedSources.firstOrNull { it.id == snapshot.activeSourceId }?.playlistUrl
@@ -1306,7 +1384,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
             uiState.value = snapshot.copy(catalogueRefreshStatus = "لا يوجد مصدر متاح للتحديث")
             return
         }
-        uiState.value = snapshot.copy(isLoading = true, fullscreenCatalogueRefresh = fullscreen,
+        uiState.value = snapshot.copy(isLoading = !automatic, backgroundRefreshing = automatic, fullscreenCatalogueRefresh = fullscreen,
             loadingMessage = if (fullscreen) "جارٍ الاتصال بمصدر الاشتراك…" else null,
             catalogueRefreshStatus = if(automatic)null else "جارٍ تحديث القوائم")
         catalogueRefreshJob = viewModelScope.launch {
@@ -1339,9 +1417,9 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
                     val published=withContext(Dispatchers.Default){if(items==snapshot.items)snapshot.items else items}
                     if(!sameSession())return@launch
                     uiState.value = if (items.isEmpty() && snapshot.items.isNotEmpty())
-                        uiState.value.copy(isLoading = false, loadingMessage = null, catalogueRefreshStatus = if(automatic)null else "المصدر أعاد قائمة فارغة؛ تم الاحتفاظ بالقوائم الحالية")
+                        uiState.value.copy(isLoading = false, backgroundRefreshing = false, loadingMessage = null, catalogueRefreshStatus = if(automatic)null else "المصدر أعاد قائمة فارغة؛ تم الاحتفاظ بالقوائم الحالية")
                     else uiState.value.copy(
-                        items = published, isLoading = false, loadingMessage = if (fullscreen) "جارٍ تجهيز المحتوى للعرض…" else null, catalogueRefreshStatus = if(automatic)null else if (missing.isEmpty())
+                        items = published, isLoading = false, backgroundRefreshing = false, loadingMessage = if (fullscreen) "جارٍ تجهيز المحتوى للعرض…" else null, catalogueRefreshStatus = if(automatic)null else if (missing.isEmpty())
                             "تم تحديث القوائم: ${items.size} عنصر" else "تم تحديث الأقسام المتاحة والاحتفاظ بالأقسام التي تعذر تحميلها"
                     )
                 }
@@ -1349,7 +1427,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
                 throw cancelled
             } catch (_: Exception) {
                 if (sameSession()) uiState.value = uiState.value.copy(
-                    isLoading = false, loadingMessage = null, catalogueRefreshStatus = if(automatic)null else "تعذر التحديث؛ تم الاحتفاظ بالقوائم الحالية"
+                    isLoading = false, backgroundRefreshing = false, loadingMessage = null, catalogueRefreshStatus = if(automatic)null else "تعذر التحديث؛ تم الاحتفاظ بالقوائم الحالية"
                 )
             }
         }

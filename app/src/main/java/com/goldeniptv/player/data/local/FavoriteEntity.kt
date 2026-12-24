@@ -39,7 +39,8 @@ data class WatchProgressEntity(
     @ColumnInfo(defaultValue = "''") val streamUrl: String = "",
     @ColumnInfo(defaultValue = "''") val category: String = "",
     @ColumnInfo(defaultValue = "''") val posterUrl: String = "",
-    @ColumnInfo(defaultValue = "''") val sourceKey: String = ""
+    @ColumnInfo(defaultValue = "''") val sourceKey: String = "",
+    @ColumnInfo(defaultValue = "''") val parentSeriesId: String = ""
 )
 
 @Dao
@@ -65,6 +66,9 @@ interface WatchProgressDao {
     @Query("SELECT * FROM watch_progress WHERE mediaKey = :key AND profileId = :profileId LIMIT 1")
     suspend fun get(key: String, profileId: String): WatchProgressEntity?
 
+    @Query("SELECT mediaKey FROM watch_progress WHERE profileId = :profileId AND kind = 'EPISODE' AND durationMs > 0 AND positionMs >= durationMs * 0.95 AND mediaKey IN (:keys)")
+    suspend fun watchedKeys(profileId: String, keys: List<String>): List<String>
+
     @Query("SELECT * FROM watch_progress WHERE profileId = :profileId AND title != '' ORDER BY updatedAt DESC LIMIT 100")
     suspend fun recent(profileId: String): List<WatchProgressEntity>
 
@@ -80,7 +84,7 @@ interface WatchProgressDao {
 
 @Database(
     entities = [FavoriteEntity::class, WatchProgressEntity::class],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class GoldenDatabase : RoomDatabase() {
@@ -99,6 +103,11 @@ abstract class GoldenDatabase : RoomDatabase() {
                 database.execSQL("ALTER TABLE watch_progress ADD COLUMN category TEXT NOT NULL DEFAULT ''")
                 database.execSQL("ALTER TABLE watch_progress ADD COLUMN posterUrl TEXT NOT NULL DEFAULT ''")
                 database.execSQL("ALTER TABLE watch_progress ADD COLUMN sourceKey TEXT NOT NULL DEFAULT ''")
+            }
+        }
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE watch_progress ADD COLUMN parentSeriesId TEXT NOT NULL DEFAULT ''")
             }
         }
         val MIGRATION_2_3 = object : Migration(2, 3) {

@@ -77,10 +77,62 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import com.goldeniptv.player.ui.viewmodel.GoldenViewModel
 
 @Composable
 fun GoldenApp(viewModel: GoldenViewModel, pendingNoticeId: Int = 0, onNoticeConsumed: () -> Unit = {}) {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var panelInterface by remember { mutableStateOf(PanelMessages.cachedInterface(context)) }
+    var retrySignal by remember { mutableStateOf(0) }
+    var checking by remember { mutableStateOf(false) }
+    var firstCheckDone by remember { mutableStateOf(false) }
+    // Check from app startup including the activation screen, independent of Xtream or a managed login.
+    LaunchedEffect(lifecycle, retrySignal) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                checking = true
+                var received = false
+                try {
+                    // A bounded first check avoids flashing the catalogue during an active mode,
+                    // without adding a long network timeout to normal or offline startup.
+                    val next = if (!firstCheckDone) withTimeoutOrNull(2500L) {
+                        PanelMessages.refreshInterface(context)
+                    } else PanelMessages.refreshInterface(context)
+                    if (next != null) { panelInterface = next; received = true }
+                }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) { /* Retain last verified status while the panel is unavailable. */ }
+                finally { checking = false; firstCheckDone = true }
+                val current = panelInterface.serviceStatus
+                delay(if (current.active) {
+                    if (current.remainingSeconds() == 0L) 3000L else 5000L
+                } else if (!received) 5000L else 15000L)
+            }
+        }
+    }
+    val service = panelInterface.serviceStatus
+    if (service.active) {
+        // Uncompose the entire player/catalogue, rather than drawing a bypassable overlay.
+        LaunchedEffect(Unit) {
+            val current = viewModel.uiState.value
+            if (current.selectedItem != null) viewModel.closePlayer()
+            if (current.selectedSeries != null) viewModel.closeSeries()
+            if (current.activeTab != "HOME") viewModel.setTab("HOME")
+        }
+        WajedServiceModeScreen(service, checking,
+            onRetry = { if (!checking) retrySignal++ },
+            onExit = { (context as? Activity)?.finish() })
+    } else if (!firstCheckDone) {
+        WajedStartupScreen(message = "جارٍ الاتصال باللوحة…", starting = true)
+    } else {
+        GoldenAppContent(viewModel, pendingNoticeId, onNoticeConsumed, panelInterface)
+    }
+}
+
+@Composable
+private fun GoldenAppContent(viewModel: GoldenViewModel, pendingNoticeId: Int, onNoticeConsumed: () -> Unit, panelInterface: PanelInterface) {
     val state by viewModel.uiState
     val context = LocalContext.current
     var movieDetails by remember(state.activeProfileId, state.connected) { mutableStateOf<com.goldeniptv.player.data.model.MediaItem?>(null) }
@@ -97,17 +149,6 @@ fun GoldenApp(viewModel: GoldenViewModel, pendingNoticeId: Int = 0, onNoticeCons
         }
     }
     val tickerLifecycle = LocalLifecycleOwner.current.lifecycle
-    var panelInterface by remember { mutableStateOf(PanelMessages.cachedInterface(context)) }
-    LaunchedEffect(state.connected, tickerLifecycle) {
-        if (state.connected) tickerLifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (isActive) {
-                try { panelInterface = PanelMessages.refreshInterface(context) }
-                catch (e: CancellationException) { throw e }
-                catch (_: Exception) { /* Keep last known presentation preferences. */ }
-                delay(30_000L)
-            }
-        }
-    }
     val tickerLive = state.connected && state.selectedItem?.kind == MediaKind.LIVE
     var ticker by remember(state.activeProfileId, tickerLive) { mutableStateOf<PanelTicker?>(null) }
     var tickerVisible by remember(state.activeProfileId, tickerLive) { mutableStateOf(false) }

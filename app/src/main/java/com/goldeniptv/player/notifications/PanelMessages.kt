@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import androidx.core.content.FileProvider
 import com.goldeniptv.player.BuildConfig
 import com.goldeniptv.player.core.security.CredentialVault
@@ -36,12 +37,24 @@ internal data class PanelTicker(val revision: Long, val messages: List<String>, 
     val visibleSeconds: Int, val gapSeconds: Int, val fontSize: Int, val background: String, val foreground: String)
 internal data class PanelUpdate(val version: String, val code: Int, val notes: String, val mandatory: Boolean, val size: Long, val sha: String, val releaseId: Int)
 
+/** Server-authoritative temporary presentation mode. The countdown uses a monotonic clock. */
+internal data class PanelServiceStatus(
+    val mode: String = "normal", val message: String = "",
+    val remainingAtSyncMs: Long = 0L,
+    val syncedElapsedMs: Long = SystemClock.elapsedRealtime()
+) {
+    val active: Boolean get() = mode == "maintenance" || mode == "update"
+    fun remainingSeconds(now: Long = SystemClock.elapsedRealtime()): Long =
+        ((remainingAtSyncMs - (now - syncedElapsedMs).coerceAtLeast(0L)).coerceAtLeast(0L) + 999L) / 1000L
+}
+
 internal data class PanelInterface(
     val live: Boolean = true, val movies: Boolean = true, val series: Boolean = true,
     val requests: Boolean = false, val playlists: Boolean = false, val routing: Boolean = false,
     val contentCounts: Boolean = false,
     val platforms: Boolean = true,
-    val requestsVisible: Boolean = true
+    val requestsVisible: Boolean = true,
+    val serviceStatus: PanelServiceStatus = PanelServiceStatus()
 )
 internal data class PanelManagedPlaylist(val uid: String, val status: String, val hostId: Int, val data: JSONObject)
 
@@ -66,9 +79,20 @@ internal object PanelMessages {
 
     fun cachedInterface(context: Context): PanelInterface {
         val prefs = context.getSharedPreferences("wajed_interface", Context.MODE_PRIVATE)
+        val mode = prefs.getString("service_mode","normal").orEmpty()
+        val savedElapsed = prefs.getLong("service_elapsed",0L)
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val wallDelta = (System.currentTimeMillis() - prefs.getLong("service_wall",0L)).coerceAtLeast(0L)
+        val elapsedDelta = nowElapsed - savedElapsed
+        // Across a reboot, wall time is an estimate until the next server response.
+        val delta = if (elapsedDelta >= 0 && kotlin.math.abs(elapsedDelta - wallDelta) <= 300_000L) elapsedDelta else wallDelta
+        val remaining = (prefs.getLong("service_remaining",0L) - delta).coerceAtLeast(0L)
+        val status = if (mode in setOf("maintenance","update")) PanelServiceStatus(mode,
+            prefs.getString("service_message","").orEmpty().take(240), remaining, nowElapsed)
+            else PanelServiceStatus()
         return PanelInterface(prefs.getBoolean("live",true), prefs.getBoolean("movies",true),
             prefs.getBoolean("series",true), prefs.getBoolean("requests",false),
-            prefs.getBoolean("playlists",false),prefs.getBoolean("routing",false), prefs.getBoolean("content_counts",false), prefs.getBoolean("platforms",true), prefs.getBoolean("requests_visible",true))
+            prefs.getBoolean("playlists",false),prefs.getBoolean("routing",false), prefs.getBoolean("content_counts",false), prefs.getBoolean("platforms",true), prefs.getBoolean("requests_visible",true), status)
     }
 
     suspend fun refreshInterface(context: Context): PanelInterface {
@@ -80,11 +104,24 @@ internal object PanelMessages {
             }
         if (!n.optBoolean("ok")) throw IOException("Panel unavailable")
         val icons = n.optJSONObject("icons") ?: throw IOException("Invalid panel settings")
+        val service = n.optJSONObject("service_status")
+        val mode = service?.optString("mode", "normal") ?: "normal"
+        if (mode !in setOf("normal", "maintenance", "update")) throw IOException("Invalid service mode")
+        val status = if (mode == "normal") PanelServiceStatus() else {
+            val time = service?.optLong("server_time",0L) ?: 0L
+            val end = service?.optLong("ends_at",0L) ?: 0L
+            if (time <= 0L || end < time || end - time > 604800L) throw IOException("Invalid service deadline")
+            PanelServiceStatus(mode, service?.optString("message").orEmpty().take(240),
+                (end-time)*1000L, SystemClock.elapsedRealtime())
+        }
         val result = PanelInterface(icons.optBoolean("show_live",true),icons.optBoolean("show_movies",true),
-            icons.optBoolean("show_series",true),n.optBoolean("customer_requests"),n.optBoolean("managed_playlists"),n.optBoolean("smart_routing"), icons.optBoolean("show_content_counts",false), icons.optBoolean("show_platforms",true), icons.optBoolean("show_requests",true))
+            icons.optBoolean("show_series",true),n.optBoolean("customer_requests"),n.optBoolean("managed_playlists"),n.optBoolean("smart_routing"), icons.optBoolean("show_content_counts",false), icons.optBoolean("show_platforms",true), icons.optBoolean("show_requests",true), status)
         context.getSharedPreferences("wajed_interface",Context.MODE_PRIVATE).edit()
             .putBoolean("live",result.live).putBoolean("movies",result.movies).putBoolean("series",result.series)
-            .putBoolean("requests",result.requests).putBoolean("playlists",result.playlists).putBoolean("routing",result.routing).putBoolean("content_counts",result.contentCounts).putBoolean("platforms",result.platforms).putBoolean("requests_visible",result.requestsVisible).apply()
+            .putBoolean("requests",result.requests).putBoolean("playlists",result.playlists).putBoolean("routing",result.routing).putBoolean("content_counts",result.contentCounts).putBoolean("platforms",result.platforms).putBoolean("requests_visible",result.requestsVisible)
+            .putString("service_mode",status.mode).putString("service_message",status.message)
+            .putLong("service_remaining",status.remainingAtSyncMs).putLong("service_elapsed",status.syncedElapsedMs)
+            .putLong("service_wall",System.currentTimeMillis()).apply()
         return result
     }
 

@@ -135,6 +135,15 @@ fun GoldenApp(viewModel: GoldenViewModel, pendingNoticeId: Int = 0, onNoticeCons
 private fun GoldenAppContent(viewModel: GoldenViewModel, pendingNoticeId: Int, onNoticeConsumed: () -> Unit, panelInterface: PanelInterface) {
     val state by viewModel.uiState
     val context = LocalContext.current
+    val expiryLifecycle=LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(expiryLifecycle,state.connected,state.activeProfileId,state.sourceName,state.xtreamUsername) {
+        if(state.connected) expiryLifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while(isActive) {
+                viewModel.syncXtreamExpiry()
+                delay(60_000L)
+            }
+        }
+    }
     var movieDetails by remember(state.activeProfileId, state.connected) { mutableStateOf<com.goldeniptv.player.data.model.MediaItem?>(null) }
     var detailPlatform by rememberSaveable(state.activeProfileId, state.connected) { mutableStateOf("") }
     var detailPlatformRating by rememberSaveable(state.activeProfileId, state.connected) { mutableStateOf<Double?>(null) }
@@ -697,5 +706,6 @@ private fun GoldenAppContent(viewModel: GoldenViewModel, pendingNoticeId: Int, o
         )
     }
 }
+
 
 

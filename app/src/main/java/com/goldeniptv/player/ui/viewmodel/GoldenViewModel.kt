@@ -8,6 +8,8 @@ import com.goldeniptv.player.BuildConfig
 import com.goldeniptv.player.R
 import com.goldeniptv.player.core.security.CredentialVault
 import com.goldeniptv.player.notifications.GoldenDeviceRegistrar
+import com.goldeniptv.player.notifications.PanelMessages
+import com.goldeniptv.player.data.model.XtreamAccount
 import com.goldeniptv.player.core.backup.GoldenBackupPayload
 import com.goldeniptv.player.core.settings.PlayerPreferences
 import com.goldeniptv.player.data.model.EpgProgram
@@ -112,6 +114,49 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
     private val vault = CredentialVault(application)
     private var activeXtreamCredentials: XtreamCredentials? = null
     private var activeGoldenHostId: Int? = null
+    private var expiryObservation: Pair<XtreamCredentials,XtreamAccount>? = null
+    private var expiryObservedAt = 0L
+    private var expiryReportedAt = 0L
+    private var expiryReportIdentity = ""
+    private var expiryRetryAt = 0L
+    private var expiryManaged = false
+    private fun observeExpiry(credentials: XtreamCredentials, account: XtreamAccount, managed: Boolean) {
+        expiryObservation=credentials to account
+        expiryObservedAt=android.os.SystemClock.elapsedRealtime()
+        expiryReportedAt=0L
+        expiryManaged=managed
+    }
+    /** Called by the visible lifecycle; no catalogue reload and no startup delay. */
+    suspend fun syncXtreamExpiry() {
+        val context=getApplication<Application>()
+        if(!uiState.value.connected || !PanelMessages.hasManagedSession(context))return
+        val credentials=activeXtreamCredentials ?: return
+        val profile=uiState.value.activeProfileId
+        val generation=deliveryGeneration
+        val token=vault.readDeviceAuthToken() ?: return
+        fun valid()=uiState.value.connected && profile==uiState.value.activeProfileId &&
+            generation==deliveryGeneration && activeXtreamCredentials==credentials && vault.readDeviceAuthToken()==token
+        val now=android.os.SystemClock.elapsedRealtime()
+        val key=MessageDigest.getInstance("SHA-256").digest((credentials.serverUrl.trimEnd('/')+"|"+credentials.username).toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
+        val identity="$profile|$key"
+        if(expiryReportIdentity==identity && expiryReportedAt>0L && now-expiryReportedAt<6*60*60_000L)return
+        if(expiryReportIdentity==identity && now<expiryRetryAt)return
+        try {
+            val old=expiryObservation
+            val account=if(old!=null && old.first==credentials && now-expiryObservedAt<6*60*60_000L)old.second
+                else repository.testXtream(credentials)
+            if(!valid())return
+            expiryObservation=credentials to account
+            expiryObservedAt=android.os.SystemClock.elapsedRealtime()
+            val expiry=account.expiresAt.toLongOrNull()?.takeIf { it in 1L..4102444800L }
+            // Never substitute the activation package date for the provider date.
+            uiState.value=uiState.value.copy(subscriptionExpiryDate=expiry?.let { formatXtreamDate(it.toString()) }.orEmpty())
+            val enabled=PanelMessages.reportXtreamExpiry(context,key,expiry,expiryManaged)
+            if(valid()){expiryReportIdentity=identity;if(enabled) expiryReportedAt=android.os.SystemClock.elapsedRealtime() else expiryRetryAt=android.os.SystemClock.elapsedRealtime()+5*60_000L}
+        }catch(e:CancellationException){throw e}
+        catch(_:Exception){ /* Optional reporting must never disturb playback. */ }
+    }
     private var activeEpgUrl: String = ""
     private var favoritesJob: Job? = null
     private var episodeJob: Job? = null
@@ -125,6 +170,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
     private fun resetRequests() {
         deliveryGeneration++
         lastOpenedDelivery = null
+        expiryObservation=null; expiryReportedAt=0L; expiryRetryAt=0L; expiryManaged=false
         liveQueue = emptyList()
         liveQueueIndex = -1
         loginJob?.cancel()
@@ -271,6 +317,8 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
             guideJob?.cancel()
             playRequestGeneration++
             activeXtreamCredentials = credentials
+            expiryObservation=null; expiryReportedAt=0L; expiryManaged=data.optBoolean("managed")
+            if(credentials!=null && account!=null) observeExpiry(credentials,account,expiryManaged)
             activeGoldenHostId = data.optInt("managed_host_id").takeIf { data.optBoolean("managed") && it > 0 }
             activeEpgUrl = credentials?.let(ProviderLinks::guide).orEmpty()
             directSession = true
@@ -594,9 +642,9 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
                                 ?.let(::formatXtreamDate)
                                 ?.takeIf { it.isNotBlank() }
                                 ?: packageStartDate,
-                            subscriptionExpiryDate = (xtreamAccount.expiresAt
+                            subscriptionExpiryDate = xtreamAccount.expiresAt
                                 .takeIf { it.isNotBlank() && it != "0" && it != "null" }
-                                ?: packageExpiryDate).let(::formatXtreamDate),
+                                ?.let(::formatXtreamDate).orEmpty(),
                             subscriptionValidityDays = packageValidityDays,
                             resolvedHostName = selectedHostName,
                             resolvedHostRole = selectedHostRole,
@@ -617,6 +665,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
                         vault.setResumeMode(profileId, "manual")
                         connectedCredentials = credentials
                         activeXtreamCredentials = credentials
+                        observeExpiry(credentials,xtreamAccount,false)
                         activeGoldenHostId = resolvedHost.first
                         activeEpgUrl = credentials.serverUrl.trimEnd('/').toHttpUrlOrNull()?.newBuilder()
                             ?.addPathSegment("xmltv.php")
@@ -1269,7 +1318,8 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
             try {
                 var missing = emptyList<MediaKind>()
                 val items = if (credentials != null) {
-                    repository.testXtream(credentials)
+                    val account=repository.testXtream(credentials)
+                    if(sameSession()) observeExpiry(credentials,account,expiryManaged)
                     if (sameSession() && fullscreen) uiState.value = uiState.value.copy(
                         loadingMessage = getApplication<Application>().getString(R.string.golden_loading_catalogue))
                     val downloaded = repository.loadXtreamLibraryAfterPanelAuthentication(credentials) { missing = it }
@@ -1471,3 +1521,4 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
         return restrictedTerms.any { text.contains(it) }
     }
 }
+

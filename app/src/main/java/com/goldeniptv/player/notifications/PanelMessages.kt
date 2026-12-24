@@ -160,6 +160,15 @@ internal object PanelMessages {
         return FollowStatus(result.optBoolean("available"),result.optBoolean("following"))
     }
 
+    /** Only the provider expiry and an account fingerprint are sent; no login password. */
+    suspend fun reportXtreamExpiry(context: Context, key: String, expiry: Long?, managed: Boolean): Boolean {
+        if (!hasManagedSession(context)) return false
+        val json=JSONObject().put("account_key",key).put("expiry",expiry ?: JSONObject.NULL).put("managed",managed)
+        val result=post(context,"xtream-expiry.php",json)
+        if (!result.optBoolean("ok")) throw IOException("Expiry report unavailable")
+        return result.optBoolean("enabled")
+    }
+
     suspend fun metadata(context: Context, data: JSONObject) {
         post(context,"device-metadata.php", data)
     }
@@ -399,6 +408,7 @@ internal object PanelMessages {
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }
+
 
 
 

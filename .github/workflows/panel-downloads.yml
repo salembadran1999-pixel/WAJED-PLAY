@@ -1,0 +1,18 @@
+name: Panel public downloads tests
+on:
+  push:
+    branches: [feature/wajed-app-v2]
+    paths: ['panel-updates/2.6.3/**', '.github/workflows/panel-downloads.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Lint and check public download service
+        run: |
+          set -e
+          find panel-updates/2.6.3 -name '*.php' -print0 | xargs -0 -n1 php -l
+          bash panel-updates/2.6.3/tests/http-public-downloads.sh

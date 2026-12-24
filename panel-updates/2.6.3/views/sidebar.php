@@ -33,6 +33,7 @@ $menuGroups = [
     ],
     'التطبيق والإعدادات' => [
         ['updates.php', 'تحديثات التطبيق', 'update'],
+        ['downloads.php', 'إدارة التحميلات', 'update'],
         ['branding.php', 'الهوية والشعار', 'image'],
         ['visibility.php', 'إظهار وإخفاء', 'settings'],
         ['maintenance.php', 'الصيانة والتحديث', 'settings'],

@@ -52,17 +52,20 @@ class XtreamApi(
         val order: Int
     )
 
-    suspend fun authenticate(credentials: XtreamCredentials): XtreamAccount = withContext(Dispatchers.IO) {
+    suspend fun authenticate(credentials: XtreamCredentials, requireExplicitAuth: Boolean = false): XtreamAccount = withContext(Dispatchers.IO) {
         val root = getJsonObject(credentials, emptyMap())
         val user = root.optJSONObject("user_info") ?: root.optJSONObject("data")?.optJSONObject("user_info")
             ?: throw IOException("The server did not return Xtream account information.")
-        if (root.has("auth") || user.has("auth")) {
+        if (requireExplicitAuth || root.has("auth") || user.has("auth")) {
             val authValue = (user.opt("auth") ?: root.opt("auth"))?.toString()?.lowercase()
             if (authValue !in setOf("1", "true")) {
                 throw IOException("The server rejected this username or password.")
             }
         }
         val status = user.optString("status", "Unknown").trim()
+        if (requireExplicitAuth && status.lowercase() !in setOf("active", "trial")) {
+            throw IOException("لم يؤكد السيرفر أن الاشتراك نشط.")
+        }
         if (status.equals("Disabled", true) || status.equals("Banned", true) || status.equals("Expired", true)) {
             throw IOException("This Xtream account is $status.")
         }

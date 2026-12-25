@@ -198,8 +198,10 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
     private val favoriteKeyCache = android.util.LruCache<String, String>(2048)
     private val goldenPanelClient = OkHttpClient.Builder().withWajedUserAgent()
         .connectTimeout(8, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
-        .callTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .callTimeout(38, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
         .build()
 
 
@@ -527,6 +529,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
                 var selectedHostRole = ""
                 var maxConnections = 0
                 var activeConnections: Int? = null
+                var clientVerificationRequired = false
 
                 while (attempts < 20 && connectedCredentials == null) {
                     if (!valid()) return@launch
@@ -543,6 +546,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
                             .put("username", cleanUsername)
                             .put("password", password)
                             .put("activation_code", cleanCode)
+                            .put("direct_auth_v1", true)
                             .put("excluded_host_ids", JSONArray().apply {
                                 excludedHostIds.forEach { put(it) }
                             })
@@ -556,15 +560,19 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
 
                         goldenPanelClient.newCall(request).consumeCancellable { response ->
                             val responseText = response.body?.string().orEmpty()
-                            val result = runCatching { JSONObject(responseText) }
+                            val result = runCatching { JSONObject(responseText.trim().removePrefix("\uFEFF").trim()) }
                                 .getOrElse {
-                                    throw IllegalStateException("The GOLDEN panel returned an unreadable response.")
+                                    throw IllegalStateException("رد غير مقروء من لوحة GOLDEN (HTTP ${response.code}).")
                                 }
 
                             if (!response.isSuccessful || !result.optBoolean("ok")) {
                                 val apiError = result.optString("error", "unknown")
+                                if (apiError == "no_available_hosts" && lastHostError != null) throw lastHostError!!
                                 throw IllegalStateException(
                                     when (apiError) {
+                                        "xtream_http_403" -> "السيرفر رفض اتصال اللوحة (HTTP 403). راجع مزود الخدمة وإعدادات توافق الهوست."
+                                        "xtream_timeout" -> "انتهت مهلة اتصال اللوحة بسيرفر الاشتراك."
+                                        "app_update_required" -> "يلزم تحديث التطبيق لدعم طريقة الاتصال المحددة."
                                         "invalid_activation_code" -> getApplication<Application>().getString(R.string.golden_error_invalid_code)
                                         "subscription_expired" -> getApplication<Application>().getString(R.string.golden_error_expired)
                                         "subscription_disabled" -> getApplication<Application>().getString(R.string.golden_error_disabled)
@@ -578,6 +586,9 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
                                 )
                             }
 
+                            val verification = result.optString("verification", "panel_verified")
+                            if (verification !in setOf("panel_verified", "client_required")) throw IllegalStateException("طريقة تحقق غير مدعومة.")
+                            clientVerificationRequired = verification == "client_required"
                             val hostId = result.optInt("host_id", 0)
                             val hostUrl = ProviderLinks.credentials(result.optString("server_url"), cleanUsername, password).serverUrl
                             com.goldeniptv.player.data.network.ServerCompatibility.configure(hostUrl, result.optJSONObject("compatibility"))
@@ -618,10 +629,19 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
                         var missing = emptyList<MediaKind>()
                         val key = SubscriptionCatalogueCache.identity(profileId,credentials)
                         val (xtreamAccount, library, cached) = kotlinx.coroutines.coroutineScope {
-                            val accountTask = async { repository.testXtream(credentials) }
-                            val cached = catalogueCache.read(profileId,key)
-                            val catalogueTask = async { cached?.items ?: repository.loadXtreamLibraryAfterPanelAuthentication(credentials) { missing = it } }
-                            Triple(accountTask.await(),catalogueTask.await(),cached)
+                            if (clientVerificationRequired) {
+                                // A panel-approved route is not an authenticated account.
+                                // Do not read cache, fetch catalogue, or publish login until Xtream confirms it.
+                                val account = repository.testXtream(credentials, requireExplicitAuth = true)
+                                val cached = catalogueCache.read(profileId,key)
+                                val library = cached?.items ?: repository.loadXtreamLibraryAfterPanelAuthentication(credentials) { missing = it }
+                                Triple(account,library,cached)
+                            } else {
+                                val accountTask = async { repository.testXtream(credentials) }
+                                val cached = catalogueCache.read(profileId,key)
+                                val catalogueTask = async { cached?.items ?: repository.loadXtreamLibraryAfterPanelAuthentication(credentials) { missing = it } }
+                                Triple(accountTask.await(),catalogueTask.await(),cached)
+                            }
                         }
                         if (!valid()) return@launch
                         val names = missing.joinToString("، ") {
@@ -705,6 +725,8 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
                         if (!valid()) return@launch
                         excludedHostIds.add(resolvedHost.first)
                         lastHostError = hostError
+                        // Do not log request URLs, usernames, passwords or upstream response bodies.
+                        android.util.Log.w("WAJED_LOGIN", "host=${resolvedHost.first} direct=$clientVerificationRequired failure=${hostError.javaClass.simpleName}")
                         uiState.value = uiState.value.copy(
                             loadingMessage = getApplication<Application>().getString(R.string.golden_loading_backup)
                         )

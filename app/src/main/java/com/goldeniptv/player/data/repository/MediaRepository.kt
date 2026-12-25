@@ -58,8 +58,8 @@ class MediaRepository(context: Context) {
             FavoriteSnapshot(items = items, keys = rows.mapTo(HashSet(rows.size)) { it.mediaKey })
         }.flowOn(Dispatchers.IO)
 
-    suspend fun testXtream(credentials: XtreamCredentials): XtreamAccount =
-        xtreamApi.authenticate(credentials)
+    suspend fun testXtream(credentials: XtreamCredentials, requireExplicitAuth: Boolean = false): XtreamAccount =
+        xtreamApi.authenticate(credentials, requireExplicitAuth)
 
     suspend fun connectXtream(credentials: XtreamCredentials): List<MediaItem> {
         xtreamApi.authenticate(credentials)
@@ -189,3 +189,4 @@ class MediaRepository(context: Context) {
             .joinToString("") { byte -> "%02x".format(byte) }
     }
 }
+

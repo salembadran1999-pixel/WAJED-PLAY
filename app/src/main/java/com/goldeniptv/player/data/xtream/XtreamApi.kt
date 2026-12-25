@@ -1,6 +1,7 @@
 package com.goldeniptv.player.data.xtream
 
 import com.goldeniptv.player.data.network.WAJED_USER_AGENT
+import com.goldeniptv.player.data.network.ServerCompatibility
 import com.goldeniptv.player.data.model.ProviderLinks
 import com.goldeniptv.player.data.model.MediaItem
 import com.goldeniptv.player.data.model.MediaDetails
@@ -43,6 +44,8 @@ class XtreamApi(
         .retryOnConnectionFailure(true)
         .build()
 ) {
+    private val apiClient = client.newBuilder().followRedirects(false).followSslRedirects(false).build()
+
     private data class CategoryInfo(
         val id: String,
         val name: String,
@@ -51,7 +54,7 @@ class XtreamApi(
 
     suspend fun authenticate(credentials: XtreamCredentials): XtreamAccount = withContext(Dispatchers.IO) {
         val root = getJsonObject(credentials, emptyMap())
-        val user = root.optJSONObject("user_info")
+        val user = root.optJSONObject("user_info") ?: root.optJSONObject("data")?.optJSONObject("user_info")
             ?: throw IOException("The server did not return Xtream account information.")
         if (root.has("auth") || user.has("auth")) {
             val authValue = (user.opt("auth") ?: root.opt("auth"))?.toString()?.lowercase()
@@ -59,7 +62,7 @@ class XtreamApi(
                 throw IOException("The server rejected this username or password.")
             }
         }
-        val status = user.optString("status", "Unknown")
+        val status = user.optString("status", "Unknown").trim()
         if (status.equals("Disabled", true) || status.equals("Banned", true) || status.equals("Expired", true)) {
             throw IOException("This Xtream account is $status.")
         }
@@ -219,7 +222,7 @@ class XtreamApi(
             }
             if (id.isBlank()) continue
             val direct = if (kind == MediaKind.SERIES) null else ProviderLinks.direct(obj, credentials.serverUrl)
-            val requested = if (kind == MediaKind.LIVE) credentials.preferredLiveExtension else ""
+            val requested = if (kind == MediaKind.LIVE) ServerCompatibility.profile(credentials.serverUrl).liveExtension.takeUnless { it == "auto" } ?: credentials.preferredLiveExtension else ""
             val extension = ProviderLinks.extension(direct, requested.ifBlank { obj.optString("container_extension") })
                 .ifBlank { if (kind == MediaKind.LIVE) "ts" else "mp4" }
             val categoryId = obj.optString("category_id")
@@ -229,7 +232,7 @@ class XtreamApi(
                     id = id,
                     title = obj.optString("name").ifBlank { obj.optString("title", "Untitled") },
                     kind = kind,
-                    streamUrl = if (kind == MediaKind.SERIES) "" else direct ?: streamBase.newBuilder().addPathSegment("$id.$extension").build().toString(),
+                    streamUrl = if (kind == MediaKind.SERIES) "" else direct ?: if (kind == MediaKind.LIVE) ProviderLinks.liveUrl(credentials, id, extension) else streamBase.newBuilder().addPathSegment("$id.$extension").build().toString(),
                     category = categoryInfo?.name ?: "Uncategorized",
                     posterUrl = obj.optString("stream_icon", obj.optString("cover", "")),
                     logoUrl = obj.optString("stream_icon", ""),
@@ -329,22 +332,59 @@ class XtreamApi(
         }
     }
 
+    private class ApiHttpError(val code: Int) : IOException("Xtream server returned HTTP $code")
+    private data class ApiResponse(val body: String?, val location: String?, val code: Int)
+
     private suspend fun execute(credentials: XtreamCredentials, params: Map<String, String>): String {
         val base = credentials.serverUrl.trim().trimEnd('/').toHttpUrlOrNullCompat()
             ?: throw IOException("Invalid server URL. Include http:// or https://")
-        val builder = base.newBuilder()
-            .addPathSegment("player_api.php")
-            .addQueryParameter("username", credentials.username)
-            .addQueryParameter("password", credentials.password)
-        params.forEach { (key, value) -> builder.addQueryParameter(key, value) }
-        val request = Request.Builder().url(builder.build()).header("User-Agent", WAJED_USER_AGENT).get().build()
-        return client.newCall(request).consumeCancellable { response ->
-            if (!response.isSuccessful) throw IOException("Xtream server returned HTTP ${response.code}")
-            response.body?.string()?.takeIf { it.isNotBlank() }
-                ?: throw IOException("Xtream server returned an empty response.")
+        val routes = ServerCompatibility.apiRoutes(credentials.serverUrl)
+        for ((index, route) in routes.withIndex()) {
+            val builder = base.newBuilder().addPathSegment(route)
+                .addQueryParameter("username", credentials.username)
+                .addQueryParameter("password", credentials.password)
+            params.forEach { (key, value) -> builder.addQueryParameter(key, value) }
+            try {
+                var url = builder.build()
+                repeat(3) { hop ->
+                    val request = Request.Builder().url(url).header("User-Agent", WAJED_USER_AGENT)
+                        .header("Accept", "application/json, */*;q=0.8").get().build()
+                    val response = apiClient.newCall(request).consumeCancellable { result ->
+                        when {
+                            result.code in setOf(301, 302, 303, 307, 308) ->
+                                ApiResponse(null, result.header("Location"), result.code)
+                            !result.isSuccessful -> throw ApiHttpError(result.code)
+                            else -> ApiResponse(result.body?.string(), null, result.code)
+                        }
+                    }
+                    if (response.code in setOf(301, 302, 303, 307, 308)) {
+                        if (hop == 2) throw IOException("Xtream redirect limit exceeded.")
+                        url = ServerCompatibility.safeApiRedirect(url, response.location.orEmpty())
+                            ?: throw IOException("Xtream API redirected outside the approved server.")
+                    } else {
+                        val body = response.body?.takeIf { it.isNotBlank() }
+                            ?: throw IOException("Xtream server returned an empty response.")
+                        // Only remember an endpoint that returned a JSON payload, never HTML/error pages.
+                        val clean = body.trim().removePrefix("\uFEFF").trim()
+                        if (clean.startsWith("{") || clean.startsWith("[")) ServerCompatibility.recordApi(credentials.serverUrl, route)
+                        return body
+                    }
+                }
+            } catch (failure: ApiHttpError) {
+                // A missing endpoint is a compatibility issue; a denied login or rate limit is not.
+                if (failure.code !in setOf(404, 405, 410) || index == routes.lastIndex) throw failure
+            } catch (failure: java.net.UnknownHostException) {
+                throw IOException("Xtream DNS resolution failed.")
+            } catch (failure: javax.net.ssl.SSLException) {
+                throw IOException("Xtream TLS connection failed.")
+            } catch (failure: java.net.SocketTimeoutException) {
+                throw IOException("Xtream connection timed out.")
+            }
         }
+        throw IOException("Xtream API endpoint unavailable.")
     }
 
     private fun String.toHttpUrlOrNullCompat(): HttpUrl? = this.toHttpUrlOrNull()
 }
+
 

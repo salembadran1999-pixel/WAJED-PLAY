@@ -24,8 +24,8 @@ android {
             }
         }
         buildConfigField("boolean", "WAJED_DIRECT_UPDATES", wajedDirectUpdates.toString())
-        versionCode = 87
-        versionName = "2.6.3"
+        versionCode = 90
+        versionName = "2.6.5"
         buildConfigField(
             "String",
             "GOLDEN_PANEL_API",
@@ -153,6 +153,7 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     implementation("androidx.media3:media3-exoplayer:1.11.1")
+    implementation("androidx.media3:media3-datasource-okhttp:1.11.1")
     implementation("androidx.media3:media3-decoder:1.11.1")
     // Same annotation version used by the matching upstream decoder sources.
     compileOnly("org.checkerframework:checker-qual:3.13.0")
@@ -193,6 +194,7 @@ val verifySmartAudioNative by tasks.registering {
     }
 }
 tasks.named("preBuild") { dependsOn(verifySmartAudioNative) }
+
 
 
 

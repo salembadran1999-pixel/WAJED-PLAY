@@ -1,5 +1,6 @@
 package com.goldeniptv.player.ui.screens
 
+import com.goldeniptv.player.data.model.ProviderLinks
 import com.goldeniptv.player.ui.theme.WajedInk
 
 import androidx.compose.foundation.background
@@ -255,8 +256,9 @@ internal fun StreamPreview(
         player.addListener(listener)
         val metadata = MediaMetadata.Builder().setTitle(channel.title).setArtist(channel.category)
             .setMediaType(MediaMetadata.MEDIA_TYPE_TV_SHOW).build()
-        val media = PlayerMediaItem.Builder().setUri(channel.streamUrl).setMediaMetadata(metadata)
-        mimeTypeFor(channel.extension, channel.streamUrl)?.let(media::setMimeType)
+        val target = ProviderLinks.preferred(channel)
+        val media = PlayerMediaItem.Builder().setUri(target.streamUrl).setMediaMetadata(metadata)
+        mimeTypeFor(target.extension, target.streamUrl)?.let(media::setMimeType)
         player.setMediaItem(media.build())
         val prefs = PlayerPreferences.read(context)
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
@@ -298,3 +300,4 @@ internal fun StreamPreview(
         }
     }
 }
+

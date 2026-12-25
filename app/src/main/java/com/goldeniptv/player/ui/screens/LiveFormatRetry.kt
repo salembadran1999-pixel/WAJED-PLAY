@@ -10,14 +10,15 @@ import com.goldeniptv.player.data.model.ProviderLinks
 
 @OptIn(UnstableApi::class)
 internal class LiveFormatRetry(private val channel: Channel) {
-    private val alternatives = ProviderLinks.alternatives(channel)
+    private val initial = ProviderLinks.preferred(channel)
+    private val alternatives = ProviderLinks.alternatives(initial)
     private var next = 0
 
     fun retry(player: Player, error: PlaybackException): Boolean {
         if (next >= alternatives.size || !player.playWhenReady || player.deviceInfo.playbackType != 0) return false
         val current = player.currentMediaItem ?: return false
         val playing = current.localConfiguration?.uri?.toString()
-        if (playing != channel.streamUrl && playing !in alternatives) return false
+        if (playing != initial.streamUrl && playing !in alternatives) return false
         val code = generateSequence<Throwable>(error) { it.cause }
             .filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
         if (code != null) {
@@ -30,7 +31,9 @@ internal class LiveFormatRetry(private val channel: Channel) {
         val url = alternatives[next++]
         val media = MediaItem.Builder().setUri(url).setMediaMetadata(current.mediaMetadata)
         mimeTypeFor("", url)?.let(media::setMimeType)
-        player.setMediaItem(media.build())
+        val position = player.currentPosition.coerceAtLeast(0L)
+        if (channel.kind == com.goldeniptv.player.data.model.MediaKind.LIVE) player.setMediaItem(media.build())
+        else player.setMediaItem(media.build(), position)
         player.prepare()
         return true
     }
@@ -45,3 +48,4 @@ internal fun isTransientPlaybackError(error: PlaybackException): Boolean {
         .filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
     return status != null && UniversalPlaybackPolicy.transientHttpStatus(status)
 }
+

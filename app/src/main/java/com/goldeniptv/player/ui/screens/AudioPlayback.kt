@@ -8,12 +8,41 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.decoder.ffmpeg.FfmpegLibrary
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import okhttp3.OkHttpClient
+import java.io.IOException
+import java.util.concurrent.TimeUnit
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.goldeniptv.player.data.network.WAJED_USER_AGENT
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+
+/** Shared socket pool, with explicit bounded HTTP redirects. Preserve range requests,
+ * never downgrade HTTPS, never forward authorization/cookies to another origin. */
+private val playbackHttp = OkHttpClient.Builder()
+    .connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS)
+    .followRedirects(false).followSslRedirects(false)
+    .addInterceptor { chain ->
+        var request = chain.request()
+        var response = chain.proceed(request)
+        var hops = 0
+        while (response.code in setOf(301, 302, 303, 307, 308)) {
+            val location = response.header("Location")
+            val target = location?.let { request.url.resolve(it) }
+            response.close()
+            if (++hops > 5 || target == null || target.username.isNotEmpty() || target.password.isNotEmpty() ||
+                (request.url.isHttps && !target.isHttps)) throw IOException("Unsafe or excessive media redirect.")
+            val builder = request.newBuilder().url(target)
+            if (request.url.host != target.host || request.url.port != target.port || request.url.scheme != target.scheme) {
+                builder.removeHeader("Authorization").removeHeader("Cookie").removeHeader("Proxy-Authorization")
+            }
+            if (response.code == 303 && request.method != "HEAD") builder.get()
+            request = builder.build()
+            response = chain.proceed(request)
+        }
+        response
+    }.build()
 
 /** One local playback configuration for full screen and inline previews. */
 @OptIn(UnstableApi::class)
@@ -37,10 +66,7 @@ internal fun createWajedLocalPlayer(context: Context, live: Boolean = false): Ex
         .apply { if (buffer.targetBytes > 0) setTargetBufferBytes(buffer.targetBytes) }
         .setPrioritizeTimeOverSizeThresholds(false)
         .build()
-    val http = DefaultHttpDataSource.Factory()
-        .setUserAgent(WAJED_USER_AGENT)
-        .setConnectTimeoutMs(10_000)
-        .setReadTimeoutMs(15_000)
+    val http = OkHttpDataSource.Factory(playbackHttp).setUserAgent(WAJED_USER_AGENT)
     val dataSource = DefaultDataSource.Factory(app, http)
     return ExoPlayer.Builder(app, renderers)
         .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource))
@@ -76,3 +102,4 @@ internal fun currentAudioWarning(player: Player): String? {
         else -> null
     }
 }
+

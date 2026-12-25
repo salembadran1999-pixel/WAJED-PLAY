@@ -298,6 +298,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
             val xtream = data.getString("type") == "xtream"
             require(xtream || data.getString("type") == "m3u")
             val credentials = if (xtream) ProviderLinks.credentials(raw, data.optString("username"), data.optString("password")) else null
+            if (credentials != null) com.goldeniptv.player.data.network.ServerCompatibility.configure(credentials.serverUrl, data.optJSONObject("compatibility"))
             val url = ProviderLinks.http(raw).toString()
             val key = SubscriptionCatalogueCache.identity(profile,credentials,if(credentials==null)url else "")
             val (account,cached) = kotlinx.coroutines.coroutineScope {
@@ -407,8 +408,8 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
         rememberAccount: Boolean = true
     ) {
         activeGoldenHostId = null
-        val credentials = XtreamCredentials(server.trim().trimEnd('/'), username.trim(), password)
-        if (credentials.serverUrl.isBlank() || credentials.username.isBlank() || credentials.password.isBlank()) {
+        val credentials = runCatching { ProviderLinks.credentials(server, username, password) }.getOrNull()
+        if (credentials == null) {
             uiState.value = uiState.value.copy(error = "Enter the server URL, username and password.")
             return
         }
@@ -579,6 +580,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
 
                             val hostId = result.optInt("host_id", 0)
                             val hostUrl = ProviderLinks.credentials(result.optString("server_url"), cleanUsername, password).serverUrl
+                            com.goldeniptv.player.data.network.ServerCompatibility.configure(hostUrl, result.optJSONObject("compatibility"))
                             val hostName = result.optString("host_name", "GOLDEN")
                             val packageInfo = result.optJSONObject("package")
                             packageName = packageInfo?.optString("name").orEmpty()
@@ -796,8 +798,8 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun testXtream(server: String, username: String, password: String) {
-        val credentials = XtreamCredentials(server.trim().trimEnd('/'), username.trim(), password)
-        if (credentials.serverUrl.isBlank() || credentials.username.isBlank() || credentials.password.isBlank()) {
+        val credentials = runCatching { ProviderLinks.credentials(server, username, password) }.getOrNull()
+        if (credentials == null) {
             uiState.value = uiState.value.copy(testResult = "Enter server, username and password first.")
             return
         }
@@ -1599,4 +1601,5 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
         return restrictedTerms.any { text.contains(it) }
     }
 }
+
 

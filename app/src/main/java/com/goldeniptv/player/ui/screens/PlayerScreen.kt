@@ -1,5 +1,6 @@
 package com.goldeniptv.player.ui.screens
 
+import com.goldeniptv.player.data.model.ProviderLinks
 import com.goldeniptv.player.ui.theme.WajedInk
 
 import android.app.Activity
@@ -183,7 +184,7 @@ internal fun PlayerScreen(
     val player = playback.player
     val reuseWarm = remember(playback) {
         warm?.player === playback.localPlayer && player.deviceInfo.playbackType == 0 &&
-            playback.localPlayer.currentMediaItem?.localConfiguration?.uri?.toString() == item.streamUrl &&
+            playback.localPlayer.currentMediaItem?.localConfiguration?.uri?.toString() == ProviderLinks.preferred(item).streamUrl &&
             playback.localPlayer.playbackState in listOf(Player.STATE_READY, Player.STATE_BUFFERING) &&
             playback.localPlayer.playerError == null
     }
@@ -442,8 +443,9 @@ internal fun PlayerScreen(
             .setMediaType(if (item.kind == MediaKind.MOVIE) MediaMetadata.MEDIA_TYPE_MOVIE else MediaMetadata.MEDIA_TYPE_TV_SHOW)
             .apply { if (item.posterUrl.isNotBlank()) setArtworkUri(android.net.Uri.parse(item.posterUrl)) }
             .build()
-        val mediaBuilder = Media3Item.Builder().setUri(item.streamUrl).setMediaMetadata(metadata)
-        mimeTypeFor(item.extension, item.streamUrl)?.let(mediaBuilder::setMimeType)
+        val target = ProviderLinks.preferred(item)
+        val mediaBuilder = Media3Item.Builder().setUri(target.streamUrl).setMediaMetadata(metadata)
+        mimeTypeFor(target.extension, target.streamUrl)?.let(mediaBuilder::setMimeType)
         if (!reuseWarm) player.setMediaItem(mediaBuilder.build())
         player.repeatMode = Player.REPEAT_MODE_OFF
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
@@ -648,7 +650,10 @@ internal fun PlayerScreen(
                     stableJob = scope.launch {
                         delay(25_000L)
                         // Reset the retry allowance only after sustained playback.
-                        if (player.isPlaying) reconnectAttempts = 0
+                        if (player.isPlaying) {
+                            reconnectAttempts = 0
+                            if (player.deviceInfo.playbackType == 0) player.currentMediaItem?.localConfiguration?.uri?.toString()?.let { ProviderLinks.recordPlaying(item, it) }
+                        }
                     }
                 }
                 if (!playing && !isLive) controlsVisible = true
@@ -1457,3 +1462,4 @@ private fun Modifier.transportSurface(primary: Boolean = false): Modifier {
         .border(if (focused) 3.dp else 1.dp,
             if (focused) WajedInk.focus else Color.White.copy(alpha = .17f), CircleShape)
 }
+

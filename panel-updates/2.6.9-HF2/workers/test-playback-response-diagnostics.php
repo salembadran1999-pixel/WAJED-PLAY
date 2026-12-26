@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-$deps=dirname(__DIR__,2).'/2.6.9-HF1/services';
+$deps=dirname(__DIR__,2).'/2.6.8/services';
 require_once $deps.'/HostManagement.php';
 require_once $deps.'/StreamCompatibility.php';
 require_once __DIR__.'/../services/PlaybackResponseDiagnostics.php';

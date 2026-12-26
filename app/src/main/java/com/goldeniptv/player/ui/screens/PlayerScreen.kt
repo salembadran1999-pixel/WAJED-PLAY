@@ -513,8 +513,10 @@ internal fun PlayerScreen(
                 val httpStatus = generateSequence<Throwable>(error) { it.cause }
                     .filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>()
                     .firstOrNull()?.responseCode
-                val diagnosticReason = networkReason ?: when {
-                    httpStatus == 401 || httpStatus == 403 -> "http_403"
+                val redirectRejected = generateSequence<Throwable>(error) { it.cause }.any { it is MediaRedirectException }
+                val diagnosticReason = if (redirectRejected) "media_redirect_rejected" else networkReason ?: when {
+                    httpStatus == 401 -> "http_401"
+                    httpStatus == 403 -> "http_403"
                     httpStatus == 404 -> "http_404"
                     httpStatus != null && httpStatus in 500..599 -> "http_5xx"
                     else -> "playback_error"
@@ -536,7 +538,7 @@ internal fun PlayerScreen(
                     }
                     return
                 }
-                if (networkReason == null || busy) {
+                if (redirectRejected || networkReason == null || busy) {
                     PlaybackReportClient.send(context, host, false, diagnosticReason, mediaKind)
                     return
                 }

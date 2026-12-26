@@ -26,7 +26,12 @@ private val playbackHttp = OkHttpClient.Builder()
     // No disk response cache: authenticated live manifests and VOD segments must not replay stale bytes.
     .followRedirects(false).followSslRedirects(false)
     .addInterceptor { chain ->
-        var request = chain.request()
+        // Force one app identity and bypass intermediary caches for authenticated live/VOD bytes.
+        var request = chain.request().newBuilder()
+            .header("User-Agent", WAJED_USER_AGENT)
+            .header("Cache-Control", "no-cache, no-store")
+            .header("Pragma", "no-cache")
+            .build()
         var response = chain.proceed(request)
         var hops = 0
         while (response.code in setOf(301, 302, 303, 307, 308)) {

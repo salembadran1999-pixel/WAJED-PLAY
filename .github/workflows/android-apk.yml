@@ -35,6 +35,19 @@ jobs:
           php panel-updates/2.6.9-HF2/workers/test-playback-response-diagnostics.php
           find panel-updates/2.6.9-HF2 -name "*.php" -print0 | xargs -0 -n1 php -l
 
+      - name: Validate and package HF3 panel
+        run: |
+          find panel-updates/2.6.9-HF3 -name "*.php" -print0 | xargs -0 -n1 php -l
+          php panel-updates/2.6.9-HF3/tests/test-hf3.php
+          mkdir -p build/wajed-panel
+          (cd panel-updates/2.6.9-HF3 && zip -qr ../../build/wajed-panel/WAJED-PANEL-2.6.9-HF3.zip .)
+      - name: Upload tested HF3 panel
+        uses: actions/upload-artifact@v5
+        with:
+          name: WAJED-PANEL-HF3-${{ github.run_number }}
+          path: build/wajed-panel/WAJED-PANEL-2.6.9-HF3.zip
+          if-no-files-found: error
+
       - name: Validate PowerShell upgrade syntax
         shell: pwsh
         run: |

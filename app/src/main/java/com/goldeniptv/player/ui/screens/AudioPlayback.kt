@@ -21,7 +21,9 @@ import androidx.media3.exoplayer.ExoPlayer
 /** Shared socket pool, with explicit bounded HTTP redirects. Preserve range requests,
  * never downgrade HTTPS, never forward authorization/cookies to another origin. */
 private val playbackHttp = OkHttpClient.Builder()
-    .connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS)
+    .connectTimeout(10, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
+    .retryOnConnectionFailure(true)
+    // No disk response cache: authenticated live manifests and VOD segments must not replay stale bytes.
     .followRedirects(false).followSslRedirects(false)
     .addInterceptor { chain ->
         var request = chain.request()
@@ -29,12 +31,11 @@ private val playbackHttp = OkHttpClient.Builder()
         var hops = 0
         while (response.code in setOf(301, 302, 303, 307, 308)) {
             val location = response.header("Location")
-            val target = location?.let { request.url.resolve(it) }
+            val target = location?.let { PlaybackRedirectPolicy.resolve(request.url, it) }
             response.close()
-            if (++hops > 5 || target == null || target.username.isNotEmpty() || target.password.isNotEmpty() ||
-                (request.url.isHttps && !target.isHttps)) throw IOException("Unsafe or excessive media redirect.")
+            if (++hops > 5 || target == null) throw IOException("Unsafe or excessive media redirect.")
             val builder = request.newBuilder().url(target)
-            if (request.url.host != target.host || request.url.port != target.port || request.url.scheme != target.scheme) {
+            if (request.url.scheme != target.scheme || request.url.port != target.port) {
                 builder.removeHeader("Authorization").removeHeader("Cookie").removeHeader("Proxy-Authorization")
             }
             if (response.code == 303 && request.method != "HEAD") builder.get()

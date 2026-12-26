@@ -505,14 +505,28 @@ internal fun PlayerScreen(
             override fun onPlayerError(error: PlaybackException) {
                 evidence.reset()
                 val host = activeHost ?: return
-                val reason = when (error.errorCode) {
+                val networkReason = when (error.errorCode) {
                     PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED -> "network_unavailable"
                     PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> "connection_timeout"
                     else -> null
                 }
+                val httpStatus = generateSequence<Throwable>(error) { it.cause }
+                    .filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>()
+                    .firstOrNull()?.responseCode
+                val diagnosticReason = networkReason ?: when {
+                    httpStatus == 401 || httpStatus == 403 -> "http_403"
+                    httpStatus == 404 -> "http_404"
+                    httpStatus != null && httpStatus in 500..599 -> "http_5xx"
+                    else -> "playback_error"
+                }
+                val mediaKind = when (item.kind) {
+                    MediaKind.LIVE -> "live"
+                    MediaKind.MOVIE -> "movie"
+                    MediaKind.SERIES, MediaKind.EPISODE -> "series"
+                }
                 if (!localPlayer.playWhenReady) return
                 if (!pilot || host != reportingHostId) {
-                    if (reason != null) PlaybackReportClient.send(context, host, false, reason)
+                    PlaybackReportClient.send(context, host, false, diagnosticReason, mediaKind)
                     if (pilot && host != reportingHostId) {
                         recovery?.cancel()
                         recovery = scope.launch {
@@ -522,13 +536,16 @@ internal fun PlayerScreen(
                     }
                     return
                 }
-                if (reason == null || busy) return
+                if (networkReason == null || busy) {
+                    PlaybackReportClient.send(context, host, false, diagnosticReason, mediaKind)
+                    return
+                }
                 busy = true
                 generation++
                 val ticket = generation
                 recovery = scope.launch {
                     try {
-                        val decision = PlaybackReportClient.submit(context, host, false, reason)
+                        val decision = PlaybackReportClient.submit(context, host, false, diagnosticReason, mediaKind)
                         val target = decision?.let {
                             PlaybackReportClient.verifiedUrl(context, host, it, item.sourceKey, item.streamUrl)
                         }
@@ -563,7 +580,11 @@ internal fun PlayerScreen(
             if (player.deviceInfo.playbackType != 0) continue
             if (evidence.sample(now, localPlayer.isPlaying, localPlayer.currentPosition)) {
                 if (route.proof()) notifyRoute("تم تشغيل القناة على السيرفر الاحتياطي", "Channel playing on backup server")
-                PlaybackReportClient.send(context, id, true)
+                PlaybackReportClient.send(context, id, true, null, when (item.kind) {
+                    MediaKind.LIVE -> "live"
+                    MediaKind.MOVIE -> "movie"
+                    MediaKind.SERIES, MediaKind.EPISODE -> "series"
+                })
             } else if (route.waiting() && now - started >= 20_000L && localPlayer.playWhenReady) {
                 restoreOriginal()
                 return@LaunchedEffect

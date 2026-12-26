@@ -32,6 +32,8 @@ jobs:
           php panel-updates/2.6.8/tests/test-verification-reports.php
           php panel-updates/2.6.9/tests/test-unified.php
           php panel-updates/2.6.9-HF1/tests/test-hf1.php
+          find panel-updates/2.6.9-HF2 -name "*.php" -print0 | xargs -0 -n1 php -l
+          php panel-updates/2.6.9-HF2/workers/test-connection-reports.php
 
       - name: Validate PowerShell upgrade syntax
         shell: pwsh

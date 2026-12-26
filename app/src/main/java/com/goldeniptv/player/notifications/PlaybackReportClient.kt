@@ -41,12 +41,12 @@ internal object PlaybackReportClient {
 
     data class Route(val id: Int, val base: String)
 
-    fun send(context: Context, hostId: Int, success: Boolean, errorType: String? = null) {
+    fun send(context: Context, hostId: Int, success: Boolean, errorType: String? = null, mediaKind: String = "unknown") {
         val app = context.applicationContext
-        scope.launch { submit(app, hostId, success, errorType) }
+        scope.launch { submit(app, hostId, success, errorType, mediaKind) }
     }
 
-    suspend fun submit(context: Context, hostId: Int, success: Boolean, errorType: String?): Route? =
+    suspend fun submit(context: Context, hostId: Int, success: Boolean, errorType: String?, mediaKind: String = "unknown"): Route? =
         withContext(Dispatchers.IO) {
             val observed = SystemClock.elapsedRealtime()
             mutex.withLock {
@@ -62,7 +62,7 @@ internal object PlaybackReportClient {
                         ?: return@withLock null
                     if (!token.matches(Regex("^[a-f0-9]{64}$"))) return@withLock null
                     val body = JSONObject().put("host_id", hostId).put("check_type", "playback")
-                        .put("result", if (success) "success" else "failure")
+                        .put("result", if (success) "success" else "failure").put("media_kind", mediaKind)
                     if (!success && errorType != null) body.put("error_type", errorType)
                     val request = Request.Builder()
                         .url(BuildConfig.GOLDEN_PANEL_API.substringBeforeLast('/') + "/report-connection.php")

@@ -1,7 +1,8 @@
 <?php
 declare(strict_types=1);
-require_once __DIR__.'/../services/HostManagement.php';
-require_once __DIR__.'/../services/StreamCompatibility.php';
+$deps=dirname(__DIR__,2).'/2.6.9-HF1/services';
+require_once $deps.'/HostManagement.php';
+require_once $deps.'/StreamCompatibility.php';
 require_once __DIR__.'/../services/PlaybackResponseDiagnostics.php';
 $checks=0;
 $check=static function(bool $ok,string $label)use(&$checks):void{if(!$ok)throw new RuntimeException('FAIL: '.$label);$checks++;};

@@ -1,0 +1,14 @@
+WAJED PANEL 2.6.6-hf1 — إصلاح تشخيص HTTP 500 أثناء التفعيل
+مخصص للوحة التي تم تحديثها إلى 2.6.6 بالفعل.
+خذ نسخة من api/index.php الحالي خارج wwwroot أولاً.
+باستخدام WinSCP ارفع api/index.php فقط إلى C:\inetpub\wwwroot\golden-host-manager\api\index.php.
+لا تعدل php.ini ولا تستبدل قاعدة البيانات أو مفاتيح التفعيل أو ملفات الهوستات.
+لا يلزم iisreset أو APK جديد.
+افتح api/index.php?route=health وتأكد من وجود activation_hotfix: 2.6.6-hf1.
+جرب اشتراكاً مصرحاً به. أي HTTP 403 من المزود يبقى رفضاً ولا يتحول إلى قبول.
+إذا استمر الفشل، اقرأ السجل:
+Get-Content "C:\inetpub\wwwroot\golden-host-manager\database\wajed-activation.log" -Tail 30
+السجل مختصر ولا يتضمن كلمات المرور أو كود التفعيل أو URL أو الرسالة الخام للاستثناء.
+إذا لم يظهر السجل، تحقق من صلاحية الكتابة لمستخدم IIS على مجلد database.
+إذا كان الخادم نفسه يمنع اتصال اللوحة، تواصل مع المزود بخصوص عنوان IP أو الوضع المباشر المصرح به.
+للرجوع: استرجع api/index.php السابق من نسختك الاحتياطية.

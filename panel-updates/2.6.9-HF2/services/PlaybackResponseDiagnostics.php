@@ -1,7 +1,9 @@
 <?php
 declare(strict_types=1);
-require_once __DIR__.'/HostManagement.php';
-require_once __DIR__.'/StreamCompatibility.php';
+$deps=__DIR__;
+if(!is_file($deps.'/HostManagement.php'))$deps=dirname(__DIR__,2).'/2.6.9-HF1/services';
+require_once $deps.'/HostManagement.php';
+require_once $deps.'/StreamCompatibility.php';
 
 /** Bounded, credential-redacted media response probe for an explicitly supplied test account. */
 final class PlaybackResponseDiagnostics {

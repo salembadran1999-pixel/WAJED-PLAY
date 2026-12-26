@@ -55,7 +55,8 @@ import kotlinx.coroutines.delay
 internal fun WajedNoticeDialog(
     notices: List<PanelNotice>, error: Boolean, onDismiss: () -> Unit, onLink: (PanelNotice) -> Unit,
     catalogue: List<MediaItem> = emptyList(), refreshing: Boolean = false,
-    onRefresh: () -> Unit = {}, onPlay: (MediaItem) -> Unit = {}
+    onRefresh: () -> Unit = {}, onPlay: (MediaItem) -> Unit = {},
+    onWatchNotice: (MediaItem, PanelNotice) -> Unit = { item, _ -> onPlay(item) }
 ) {
     var index by remember(notices.map { it.id }) { mutableIntStateOf(0) }
     val notice = notices.getOrNull(index)
@@ -73,10 +74,10 @@ internal fun WajedNoticeDialog(
             BoxWithConstraints(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.Center) {
                 val wide = maxWidth > maxHeight
                 val hasImage = !notice?.image.orEmpty().isBlank()
-                if (notice != null && (notice.requestId > 0 || (notice.contentType in setOf("series","movie") && notice.contentName.isNotBlank()))) {
+                if (notice != null && (notice.requestId > 0 || (notice.contentType in setOf("series","movie","episode") && notice.contentName.isNotBlank()))) {
                     ContentNoticePanel(notice, catalogue, refreshing,
                         Modifier.width(minOf(maxWidth * .94f, 760.dp)).heightIn(max = maxHeight * .91f),
-                        wide, maxHeight < 430.dp, onRefresh, onPlay, ::close, index, notices.size,
+                        wide, maxHeight < 430.dp, onRefresh, { item -> onWatchNotice(item, notice) }, ::close, index, notices.size,
                         onPrevious = { if (index > 0) index-- }, onNext = { if (index < notices.lastIndex) index++ },
                         initialFocus = initialFocus)
                 } else if (expanded && notice != null) {
@@ -162,7 +163,7 @@ private fun ContentNoticePanel(
     wide: Boolean, compact: Boolean, onRefresh: () -> Unit, onPlay: (MediaItem) -> Unit, onClose: () -> Unit,
     index: Int, count: Int, onPrevious: () -> Unit, onNext: () -> Unit, initialFocus: FocusRequester
 ) {
-    val kind = if (notice.contentType == "series") MediaKind.SERIES else MediaKind.MOVIE
+    val kind = if (notice.contentType in setOf("series","episode")) MediaKind.SERIES else MediaKind.MOVIE
     val title = notice.contentName.ifBlank { notice.title }
     val contentAlert = notice.requestId == 0 && notice.contentName.isNotBlank()
     val matches by produceState<List<MediaItem>>(emptyList(), notice.id, catalogue, title) {
@@ -174,7 +175,7 @@ private fun ContentNoticePanel(
             }.ifEmpty { result }
         }
     }
-    val artwork = matches.firstOrNull()?.let { it.posterUrl.ifBlank { it.logoUrl } }
+    val artwork = notice.image.ifBlank { matches.firstOrNull()?.let { it.posterUrl.ifBlank { it.logoUrl } }.orEmpty() }
     val success = notice.requestFulfilled || contentAlert
     val statusColor = if (success) Color(0xFF9BF3AC) else Color(0xFFFFCF67)
     val shape = RoundedCornerShape(21.dp)
@@ -230,7 +231,7 @@ private fun ContentNoticePanel(
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (success && matches.size == 1) {
-                NoticeControl(if (kind == MediaKind.SERIES) "فتح الحلقات" else "تشغيل الآن",
+                NoticeControl(if (notice.contentType == "episode") "شاهد الآن" else if (kind == MediaKind.SERIES) "فتح الحلقات" else "شاهد الآن",
                     Modifier.weight(1f).focusRequester(initialFocus), primary = true, onClick = { onPlay(matches.single()) })
                 NoticeControl("إغلاق", onClick = onClose)
             } else if (success && matches.isEmpty()) {

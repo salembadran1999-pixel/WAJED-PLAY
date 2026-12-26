@@ -3,6 +3,7 @@ package com.goldeniptv.player
 import android.os.Bundle
 import android.content.Intent
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import com.goldeniptv.player.notifications.GoldenFirebaseService
 import android.view.KeyEvent
 import android.media.AudioManager
@@ -54,7 +55,9 @@ class MainActivity : ComponentActivity() {
 
     private var lastRegistrationAttempt = 0L
     private val pendingNotice = mutableIntStateOf(0)
+    private val pendingWatch = mutableStateOf(false)
     private fun readNotice(intent: Intent?) {
+        pendingWatch.value = intent?.getBooleanExtra("watch_now", false) == true
         pendingNotice.intValue = intent?.getStringExtra("notification_id")?.toIntOrNull()?.takeIf { it > 0 } ?: 0
     }
     override fun onNewIntent(intent: Intent) {
@@ -96,7 +99,7 @@ class MainActivity : ComponentActivity() {
         // Render the branded first frame before optional Cast/notification setup.
         setContent {
             GoldenTheme {
-                GoldenApp(viewModel, pendingNotice.intValue) { pendingNotice.intValue = 0; intent?.removeExtra("notification_id") }
+                GoldenApp(viewModel, pendingNotice.intValue, pendingWatch.value) { pendingNotice.intValue = 0; pendingWatch.value = false; intent?.removeExtra("notification_id"); intent?.removeExtra("watch_now") }
                 LaunchedEffect(Unit) {
                     withFrameNanos { }
                     uiSounds = runCatching { UiSoundEffects(this@MainActivity, ::canPlayUiSound) }.getOrNull()

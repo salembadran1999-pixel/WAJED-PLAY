@@ -32,7 +32,11 @@ import java.util.concurrent.TimeUnit
 
 internal data class PanelNotice(val id: Int, val title: String, val body: String, val image: String, val link: String, val button: String, val popup: Boolean,
     val requestId: Int = 0, val requestFulfilled: Boolean = false, val contentType: String = "",
-    val contentName: String = "", val categoryName: String = "")
+    val contentName: String = "", val categoryName: String = "",
+    val seasonNumber: Int = 0, val episodeNumber: Int = 0) {
+    val watchable: Boolean get() = contentName.isNotBlank() &&
+        contentType in setOf("movie", "series", "episode") && (requestId == 0 || requestFulfilled)
+}
 internal data class PanelTicker(val revision: Long, val messages: List<String>, val speed: Int,
     val visibleSeconds: Int, val gapSeconds: Int, val fontSize: Int, val background: String, val foreground: String)
 internal data class PanelUpdate(val version: String, val code: Int, val notes: String, val mandatory: Boolean, val size: Long, val sha: String, val releaseId: Int)
@@ -342,7 +346,7 @@ internal object PanelMessages {
                     https(n.optString("action_url")),n.optString("button_text").ifBlank { "فتح الرابط" },n.optString("display_mode") == "popup",
                     n.optInt("request_id"), n.optBoolean("request_fulfilled"), n.optString("content_type"),
                     n.optString("content_name").takeUnless { it == "null" }.orEmpty(),
-                    n.optString("category_name").takeUnless { it == "null" }.orEmpty()))
+                    n.optString("category_name").takeUnless { it == "null" }.orEmpty(), n.optInt("season_number"), n.optInt("episode_number")))
             }
         }
     }

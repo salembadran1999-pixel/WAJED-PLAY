@@ -110,6 +110,7 @@ import com.goldeniptv.player.R
 import com.goldeniptv.player.data.model.CategoryOrdering
 import com.goldeniptv.player.data.model.EpgProgram
 import com.goldeniptv.player.data.model.MediaCategoryOption
+import com.goldeniptv.player.data.model.ContentRequestSearch
 import com.goldeniptv.player.data.model.MediaItem
 import com.goldeniptv.player.data.model.MediaKind
 import com.goldeniptv.player.data.model.MediaRecency
@@ -154,6 +155,8 @@ internal fun HomeScreen(
     onManagedPlaylist: () -> Unit = {},
     noticeCatalogue: List<MediaItem> = emptyList(),
     pendingNoticeId: Int = 0,
+    pendingWatch: Boolean = false,
+    onNoticeWatch: (MediaItem, Int, Int) -> Unit = { _, _, _ -> },
     onNoticeConsumed: () -> Unit = {},
     onRefreshCatalogue: () -> Unit = {},
     history: List<WatchHistoryEntry>,
@@ -181,7 +184,7 @@ internal fun HomeScreen(
     var notices by remember(state.activeProfileId) { mutableStateOf(emptyList<PanelNotice>()) }
     var noticeError by remember(state.activeProfileId) { mutableStateOf(false) }
     var popup by remember(state.activeProfileId) { mutableStateOf<PanelNotice?>(null) }
-    LaunchedEffect(pendingNoticeId, state.activeProfileId) {
+    LaunchedEffect(pendingNoticeId, pendingWatch, state.activeProfileId) {
         if (pendingNoticeId > 0) {
             try {
                 val inbox = PanelMessages.notices(panelContext, pendingNoticeId)
@@ -190,6 +193,22 @@ internal fun HomeScreen(
                     panelContext.getSharedPreferences("wajed_panel_seen_" + state.activeProfileId, android.content.Context.MODE_PRIVATE)
                         .edit().putBoolean("notice_" + selected.id, true).apply()
                     popup = selected; showNotifications = false
+                    if (pendingWatch && selected.watchable) {
+                        val kind = if (selected.contentType in setOf("series", "episode")) MediaKind.SERIES else MediaKind.MOVIE
+                        val matches = withContext(Dispatchers.Default) {
+                            val found = ContentRequestSearch.find(noticeCatalogue, selected.contentName, kind)
+                            if (selected.categoryName.isBlank()) found else found.filter {
+                                ContentRequestSearch.titleKey(it.category) == ContentRequestSearch.titleKey(selected.categoryName)
+                            }
+                        }
+                        val target = matches.singleOrNull()
+                        if (target != null) {
+                            popup = null
+                            onNoticeConsumed()
+                            onNoticeWatch(target, selected.seasonNumber, selected.episodeNumber)
+                            return@LaunchedEffect
+                        }
+                    }
                 }
                 else { showNotifications = true; noticeError = false }
             } catch (e: CancellationException) { throw e }
@@ -501,7 +520,10 @@ internal fun HomeScreen(
         WajedNoticeDialog(notices = shown, error = noticeError,
             catalogue = noticeCatalogue, refreshing = state.isLoading,
             onRefresh = onRefreshCatalogue,
-            onPlay = { item -> showNotifications = false; popup = null; onSelect(item) },
+            onWatchNotice = { item, notice ->
+                showNotifications = false; popup = null
+                if (notice.watchable) onNoticeWatch(item, notice.seasonNumber, notice.episodeNumber) else onSelect(item)
+            },
             onDismiss = { showNotifications = false; popup = null },
             onLink = { notice ->
                 runCatching { panelContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(notice.link))) }

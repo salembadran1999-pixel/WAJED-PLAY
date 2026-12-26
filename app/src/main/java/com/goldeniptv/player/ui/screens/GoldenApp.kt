@@ -81,7 +81,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import com.goldeniptv.player.ui.viewmodel.GoldenViewModel
 
 @Composable
-fun GoldenApp(viewModel: GoldenViewModel, pendingNoticeId: Int = 0, onNoticeConsumed: () -> Unit = {}) {
+fun GoldenApp(viewModel: GoldenViewModel, pendingNoticeId: Int = 0, pendingWatch: Boolean = false, onNoticeConsumed: () -> Unit = {}) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var panelInterface by remember { mutableStateOf(PanelMessages.cachedInterface(context)) }
@@ -127,12 +127,12 @@ fun GoldenApp(viewModel: GoldenViewModel, pendingNoticeId: Int = 0, onNoticeCons
     } else if (!firstCheckDone) {
         WajedStartupScreen(message = "جارٍ الاتصال باللوحة…", starting = true)
     } else {
-        GoldenAppContent(viewModel, pendingNoticeId, onNoticeConsumed, panelInterface)
+        GoldenAppContent(viewModel, pendingNoticeId, pendingWatch, onNoticeConsumed, panelInterface)
     }
 }
 
 @Composable
-private fun GoldenAppContent(viewModel: GoldenViewModel, pendingNoticeId: Int, onNoticeConsumed: () -> Unit, panelInterface: PanelInterface) {
+private fun GoldenAppContent(viewModel: GoldenViewModel, pendingNoticeId: Int, pendingWatch: Boolean, onNoticeConsumed: () -> Unit, panelInterface: PanelInterface) {
     val state by viewModel.uiState
     val context = LocalContext.current
     val entryStarted = remember(state.activeProfileId) { android.os.SystemClock.elapsedRealtime() }
@@ -612,6 +612,11 @@ private fun GoldenAppContent(viewModel: GoldenViewModel, pendingNoticeId: Int, o
             onManagedPlaylist = viewModel::loadManagedPlaylist,
             noticeCatalogue = prepared?.visible.orEmpty(),
             pendingNoticeId = if (tab == "HOME") pendingNoticeId else 0,
+            pendingWatch = pendingWatch,
+            onNoticeWatch = { item, season, episode ->
+                if (item.kind == MediaKind.SERIES) viewModel.openSeriesForNotice(item, season, episode)
+                else viewModel.play(item)
+            },
             onNoticeConsumed = onNoticeConsumed,
             onRefreshCatalogue = viewModel::refreshSettingsCatalogue,
             history = remember(snapshot.history, catalogueSlot) { viewModel.visibleHistory() },

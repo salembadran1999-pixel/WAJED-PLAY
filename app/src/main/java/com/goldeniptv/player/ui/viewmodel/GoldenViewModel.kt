@@ -1120,7 +1120,9 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
         catch (_: Exception) { item.details }
     }
 
-    fun openSeries(item: MediaItem) {
+    fun openSeries(item: MediaItem) = openSeriesForNotice(item, 0, 0)
+
+    fun openSeriesForNotice(item: MediaItem, season: Int, episode: Int) {
         playRequestGeneration++
         episodeJob?.cancel()
         val credentials = activeXtreamCredentials ?: return
@@ -1131,8 +1133,12 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
             try {
                 val episodes = repository.loadSeriesEpisodes(credentials, item.id)
                 val watched = repository.watchedEpisodeIds(episodes, profile)
-                if (uiState.value.selectedSeries == item && activeXtreamCredentials == credentials && uiState.value.activeProfileId == profile)
+                if (uiState.value.selectedSeries == item && activeXtreamCredentials == credentials && uiState.value.activeProfileId == profile) {
                     uiState.value = uiState.value.copy(episodes = episodes, isLoadingEpisodes = false, watchedEpisodeIds = watched)
+                    if (season > 0 && episode > 0) {
+                        episodes.singleOrNull { it.seasonNumber == season && it.episodeNumber == episode }?.let { play(it) }
+                    }
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

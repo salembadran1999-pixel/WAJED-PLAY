@@ -10,7 +10,6 @@ import androidx.media3.decoder.ffmpeg.FfmpegLibrary
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import okhttp3.OkHttpClient
-import java.io.IOException
 import java.util.concurrent.TimeUnit
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.goldeniptv.player.data.network.WAJED_USER_AGENT
@@ -26,25 +25,17 @@ private val playbackHttp = OkHttpClient.Builder()
     // No disk response cache: authenticated live manifests and VOD segments must not replay stale bytes.
     .followRedirects(false).followSslRedirects(false)
     .addInterceptor { chain ->
-        // Force one app identity and bypass intermediary caches for authenticated live/VOD bytes.
+        // Keep the app identity; no local HTTP cache is installed. Preserve provider-specific cache semantics.
         var request = chain.request().newBuilder()
             .header("User-Agent", WAJED_USER_AGENT)
-            .header("Cache-Control", "no-cache, no-store")
-            .header("Pragma", "no-cache")
             .build()
         var response = chain.proceed(request)
         var hops = 0
-        while (response.code in setOf(301, 302, 303, 307, 308)) {
+        while (PlaybackRedirectPolicy.isRedirect(response.code)) {
             val location = response.header("Location")
-            val target = location?.let { PlaybackRedirectPolicy.resolve(request.url, it) }
+            val status = response.code
             response.close()
-            if (++hops > 5 || target == null) throw IOException("Unsafe or excessive media redirect.")
-            val builder = request.newBuilder().url(target)
-            if (request.url.scheme != target.scheme || request.url.port != target.port) {
-                builder.removeHeader("Authorization").removeHeader("Cookie").removeHeader("Proxy-Authorization")
-            }
-            if (response.code == 303 && request.method != "HEAD") builder.get()
-            request = builder.build()
+            request = PlaybackRedirectPolicy.next(request, location, status, ++hops)
             response = chain.proceed(request)
         }
         response

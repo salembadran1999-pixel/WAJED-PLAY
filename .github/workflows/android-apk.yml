@@ -23,7 +23,7 @@ jobs:
 
       - name: Validate panel patch syntax
         run: |
-          find panel-updates/2.6.3 panel-updates/2.6.5 panel-updates/2.6.6 panel-updates/2.6.6-hotfix1 panel-updates/2.6.7 panel-updates/2.6.8 panel-updates/2.6.9 -name "*.php" -print0 | xargs -0 -n1 php -l
+          find panel-updates/2.6.3 panel-updates/2.6.5 panel-updates/2.6.6 panel-updates/2.6.6-hotfix1 panel-updates/2.6.7 panel-updates/2.6.8 panel-updates/2.6.9 panel-updates/2.6.9-HF1 -name "*.php" -print0 | xargs -0 -n1 php -l
           php panel-updates/2.6.5/workers/test-stream-compatibility.php
           php panel-updates/2.6.6/workers/test-stream-compatibility.php
           python3 panel-updates/2.6.6-hotfix1/tests/test_activation.py
@@ -31,12 +31,13 @@ jobs:
           python3 panel-updates/2.6.7/tests/test-probe-http.py
           php panel-updates/2.6.8/tests/test-verification-reports.php
           php panel-updates/2.6.9/tests/test-unified.php
+          php panel-updates/2.6.9-HF1/tests/test-hf1.php
 
       - name: Validate PowerShell upgrade syntax
         shell: pwsh
         run: |
           $tokens = $null; $errors = $null
-          [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'panel-updates/2.6.9/workers/upgrade-unified-host-task.ps1'), [ref]$tokens, [ref]$errors) | Out-Null
+          [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'panel-updates/2.6.9-HF1/workers/upgrade-unified-host-task.ps1'), [ref]$tokens, [ref]$errors) | Out-Null
           if ($errors.Count -gt 0) { $errors | Format-List; exit 1 }
 
       - name: Set up JDK 17

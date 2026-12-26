@@ -78,7 +78,8 @@ data class XtreamAccount(
     val maxConnections: Int,
     val createdAt: String = "",
     val activeConnections: Int? = null,
-    val isTrial: Boolean = false
+    val isTrial: Boolean = false,
+    val explicitlyVerified: Boolean = false
 )
 
 
@@ -113,4 +114,5 @@ data class WatchHistoryEntry(
 internal fun List<MediaItem>.inPlaybackOrder(): List<MediaItem> =
     sortedWith(compareBy<MediaItem> { it.seasonNumber ?: Int.MAX_VALUE }
         .thenBy { it.episodeNumber ?: Int.MAX_VALUE })
+
 

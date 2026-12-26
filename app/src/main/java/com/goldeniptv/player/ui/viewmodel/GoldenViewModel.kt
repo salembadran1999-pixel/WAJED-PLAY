@@ -205,6 +205,36 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
         .build()
 
 
+    /** Best-effort once per panel-issued attempt; never used to authorize the session. */
+    private fun sendVerificationReport(ticket: String, auth: String, catalogue: String, reason: String) {
+        if (!ticket.matches(Regex("[a-f0-9]{64}"))) return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val payload = JSONObject().put("ticket", ticket).put("auth", auth)
+                    .put("catalogue", catalogue).put("reason", reason)
+                val request = Request.Builder()
+                    .url(BuildConfig.GOLDEN_PANEL_API + "?route=report_verification")
+                    .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                    .header("Accept", "application/json").build()
+                goldenPanelClient.newCall(request).consumeCancellable { response -> response.isSuccessful }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { /* telemetry must not block or log credentials */ }
+        }
+    }
+
+    private fun verificationReason(error: Exception): String {
+        val message = error.message.orEmpty()
+        return when {
+            "HTTP 403" in message -> "http_403"
+            "HTTP 401" in message -> "http_401"
+            message.contains("DNS", true) -> "dns"
+            message.contains("TLS", true) -> "tls"
+            message.contains("timed out", true) -> "timeout"
+            message.contains("account", true) || message.contains("response", true) || message.contains("password", true) -> "account_or_response"
+            else -> "other"
+        }
+    }
+
     var uiState = androidx.compose.runtime.mutableStateOf(GoldenUiState())
         private set
 
@@ -530,6 +560,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
                 var maxConnections = 0
                 var activeConnections: Int? = null
                 var clientVerificationRequired = false
+                var verificationTicket = ""
 
                 while (attempts < 20 && connectedCredentials == null) {
                     if (!valid()) return@launch
@@ -547,6 +578,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
                             .put("password", password)
                             .put("activation_code", cleanCode)
                             .put("direct_auth_v1", true)
+                            .put("verification_report_v1", true)
                             .put("excluded_host_ids", JSONArray().apply {
                                 excludedHostIds.forEach { put(it) }
                             })
@@ -589,6 +621,7 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
                             val verification = result.optString("verification", "panel_verified")
                             if (verification !in setOf("panel_verified", "client_required")) throw IllegalStateException("طريقة تحقق غير مدعومة.")
                             clientVerificationRequired = verification == "client_required"
+                            verificationTicket = result.optString("verification_ticket", "")
                             val hostId = result.optInt("host_id", 0)
                             val hostUrl = ProviderLinks.credentials(result.optString("server_url"), cleanUsername, password).serverUrl
                             com.goldeniptv.player.data.network.ServerCompatibility.configure(hostUrl, result.optJSONObject("compatibility"))
@@ -620,6 +653,17 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
                         username = cleanUsername,
                         password = password
                     )
+                    val reportTicket = verificationTicket
+                    val authOutcome = java.util.concurrent.atomic.AtomicReference("not_confirmed")
+                    var catalogueOutcome = "not_checked"
+                    suspend fun verifyOnDevice(): XtreamAccount {
+                        try {
+                            val account = repository.testXtream(credentials, requireExplicitAuth = clientVerificationRequired)
+                            authOutcome.set(if (account.explicitlyVerified) "ok" else "not_confirmed")
+                            return account
+                        } catch (cancelled: CancellationException) { throw cancelled }
+                        catch (failure: Exception) { authOutcome.set("failed"); throw failure }
+                    }
                     try {
                         uiState.value = uiState.value.copy(
                             loadingMessage = getApplication<Application>().getString(R.string.golden_loading_catalogue)
@@ -632,17 +676,18 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
                             if (clientVerificationRequired) {
                                 // A panel-approved route is not an authenticated account.
                                 // Do not read cache, fetch catalogue, or publish login until Xtream confirms it.
-                                val account = repository.testXtream(credentials, requireExplicitAuth = true)
+                                val account = verifyOnDevice()
                                 val cached = catalogueCache.read(profileId,key)
                                 val library = cached?.items ?: repository.loadXtreamLibraryAfterPanelAuthentication(credentials) { missing = it }
                                 Triple(account,library,cached)
                             } else {
-                                val accountTask = async { repository.testXtream(credentials) }
+                                val accountTask = async { verifyOnDevice() }
                                 val cached = catalogueCache.read(profileId,key)
                                 val catalogueTask = async { cached?.items ?: repository.loadXtreamLibraryAfterPanelAuthentication(credentials) { missing = it } }
                                 Triple(accountTask.await(),catalogueTask.await(),cached)
                             }
                         }
+                        catalogueOutcome = if (cached != null) "cache" else if (missing.isNotEmpty()) "partial" else "loaded"
                         if (!valid()) return@launch
                         val names = missing.joinToString("، ") {
                             when (it) {
@@ -719,10 +764,15 @@ class GoldenViewModel(application: Application) : AndroidViewModel(application) 
                         lastAutoRefresh = -120_000L
                         if(cached==null&&library.isNotEmpty())saveCatalogue(profileId,key,library,activeCacheUpdatedAt)
                         uiState.value = nextState
+                        sendVerificationReport(reportTicket, authOutcome.get(), catalogueOutcome, "none")
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (hostError: Exception) {
                         if (!valid()) return@launch
+                        val outcome = authOutcome.get()
+                        sendVerificationReport(reportTicket, outcome,
+                            if (outcome == "ok") { if (catalogueOutcome == "not_checked") "failed" else catalogueOutcome } else "not_checked",
+                            verificationReason(hostError))
                         excludedHostIds.add(resolvedHost.first)
                         lastHostError = hostError
                         // Do not log request URLs, usernames, passwords or upstream response bodies.

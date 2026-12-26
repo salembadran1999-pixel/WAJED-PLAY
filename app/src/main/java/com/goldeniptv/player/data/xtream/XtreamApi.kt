@@ -90,7 +90,8 @@ class XtreamApi(
                 .toIntOrNull() ?: 0,
             createdAt = user.optString("created_at", "").takeUnless { it == "null" }.orEmpty(),
             activeConnections = activeConnections,
-            isTrial = isTrial
+            isTrial = isTrial,
+            explicitlyVerified = (user.opt("auth") ?: root.opt("auth"))?.toString()?.lowercase() in setOf("1", "true") && status.lowercase() in setOf("active", "trial")
         )
     }
 

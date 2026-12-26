@@ -1,0 +1,15 @@
+WAJED PANEL 2.6.8 — Smart Host Diagnostics
+Prerequisite: installed WAJED PANEL 2.6.7 (includes 2.6.6 activation hotfix).
+1. Back up the entire current panel, SQLite database and settings before deploying.
+2. Upload ZIP contents into existing golden-host-manager via WinSCP, merge directories, overwrite only included files. Do not delete the database, activation.key or secrets; none are included.
+3. New diagnostic tables are created lazily; existing subscription and host settings are preserved.
+4. Open Server Compatibility as admin. Test public host DNS/HTTP/API without credentials. If system DNS fails, a manual test compares public A DNS results from Google and Cloudflare. Those results are not used to route requests.
+5. The authorized test account is optional, manual, and not persisted. Use HTTPS. HTTP requires explicit acceptance of plaintext transport. Do not use real customer accounts. No redirects followed.
+6. Windows: run Administrator PowerShell:
+   powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File "C:\inetpub\wwwroot\golden-host-manager\workers\install-smart-host-monitor.ps1" -PhpExe "C:\php\php.exe"
+   If blocked, unblock ONLY the reviewed installer with Unblock-File. A separate task WAJED Smart Host Diagnostics checks up to 3 active hosts per minute, oldest first, with bounded HTTP timeouts. Existing indexing tasks are unaffected. Check heartbeat in Server Compatibility. Many hosts may take several cycles. To stop: Disable-ScheduledTask -TaskName 'WAJED Smart Host Diagnostics'
+7. Ubuntu: configure cron under an account allowed to read/write the existing panel SQLite:
+   * * * * * /usr/bin/php /var/www/golden-host-manager/workers/smart-host-monitor.php
+   Use actual deployment path. Protect database/ and workers/ from HTTP access (as in existing panel).
+8. Install updated Android/Android TV application. A short-lived one-use report ticket from an approved activation attempt scopes reports; results do not authorize any account or modify activation, direct settings or failover. They are client reports, not independently signed attestations from Xtream. Older applications continue working and will not submit reports. A report can be absent if the app closes, network goes offline or ticket expires.
+9. To roll back: restore overwritten PHP files from your backup; disable new monitor task. New tables are diagnostic only. Do not restore an outdated subscription database just to revert this patch.

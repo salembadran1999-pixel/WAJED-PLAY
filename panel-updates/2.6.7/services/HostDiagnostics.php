@@ -1,0 +1,104 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__.'/HostManagement.php';
+require_once __DIR__.'/StreamCompatibility.php';
+
+final class HostDiagnostics {
+    public static function publicIp(string $ip):bool {
+        $flags=defined('FILTER_FLAG_GLOBAL_RANGE')?FILTER_FLAG_GLOBAL_RANGE:(FILTER_FLAG_NO_PRIV_RANGE|FILTER_FLAG_NO_RES_RANGE);
+        return filter_var($ip,FILTER_VALIDATE_IP,$flags)!==false;
+    }
+    /** DNS is resolved by PHP on this VPS. Pin the verified public IP, never follow redirects. */
+    private static function resolve(string $host):array {
+        $start=microtime(true);$host=trim($host,'[]');
+        if (filter_var($host,FILTER_VALIDATE_IP)) $ips=[$host];
+        else {
+            $rows=@dns_get_record($host,DNS_A|DNS_AAAA) ?: [];
+            $ips=[];
+            foreach($rows as $row) { $ip=$row['ip']??$row['ipv6']??null;if (is_string($ip)) $ips[]=$ip; }
+            if (!$ips) $ips=@gethostbynamel($host)?:[];
+        }
+        $ips=array_values(array_unique($ips));
+        $safe=array_values(array_filter($ips,[self::class,'publicIp']));
+        $state=!$ips?'curl_6':(!$safe||count($safe)!==count($ips)?'private_address':'ok');
+        // Prefer IPv4 where the VPS has no IPv6 route, without changing actual login behavior.
+        usort($safe,static fn($a,$b)=>(int)str_contains($a,':')<=>(int)str_contains($b,':'));
+        return ['state'=>$state,'ms'=>(int)round((microtime(true)-$start)*1000),'ip'=>$state==='ok'?$safe[0]:null];
+    }
+    private static function request(string $url,string $ip):array {
+        if (!function_exists('curl_init')) return ['state'=>'curl_missing','http'=>0,'ms'=>0,'json'=>false];
+        $p=parse_url($url);$host=trim($p['host'],'[]');$port=$p['port']??($p['scheme']==='https'?443:80);
+        $body='';$cut=false;
+        $c=curl_init($url);
+        if ($c===false)return ['state'=>'curl_init_failed','http'=>0,'ms'=>0,'json'=>false];
+        try {
+            $opts=[CURLOPT_RETURNTRANSFER=>false,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_CONNECTTIMEOUT=>4,CURLOPT_TIMEOUT=>6,
+                CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,CURLOPT_PROXY=>'',
+                CURLOPT_USERAGENT=>StreamCompatibility::USER_AGENT,CURLOPT_HTTPHEADER=>['Accept: application/json, */*;q=0.8'],
+                CURLOPT_WRITEFUNCTION=>static function($ch,string $chunk)use(&$body,&$cut):int{
+                    if(strlen($body)+strlen($chunk)>32768){$cut=true;return 0;}$body.=$chunk;return strlen($chunk);
+                }];
+            if(defined('CURLOPT_PROTOCOLS_STR'))$opts[CURLOPT_PROTOCOLS_STR]='HTTP,HTTPS';
+            else $opts[CURLOPT_PROTOCOLS]=CURLPROTO_HTTP|CURLPROTO_HTTPS;
+            if(!filter_var($host,FILTER_VALIDATE_IP))$opts[CURLOPT_RESOLVE]=[$host.':'.$port.':'.(str_contains($ip,':')?'['.$ip.']':$ip)];
+            if (!@curl_setopt_array($c,$opts)) return ['state'=>'curl_config_failed','http'=>0,'ms'=>0,'json'=>false];
+            @curl_exec($c);
+            $n=curl_errno($c);$status=(int)curl_getinfo($c,CURLINFO_RESPONSE_CODE);
+            $ms=(int)round((float)curl_getinfo($c,CURLINFO_TOTAL_TIME)*1000);
+            $json=!$cut&&is_array(json_decode(trim($body),true));
+            $state=($n!==0&&!($cut&&$status>0))?'curl_'.$n:($status>0?'http_'.$status:'no_response');
+            return ['state'=>$state,'http'=>$status,'ms'=>$ms,'json'=>$json];
+        } finally {curl_close($c);}
+    }
+    public static function probe(string $raw,array $profile):array {
+        $base=HostManagement::normalize($raw);
+        if ($base===null)return ['dns'=>['state'=>'invalid_host','ms'=>0,'ip'=>null],'http'=>null,'api'=>null,'route'=>null];
+        $dns=self::resolve((string)parse_url($base,PHP_URL_HOST));
+        $out=['dns'=>$dns,'http'=>null,'api'=>null,'route'=>null];
+        if($dns['state']!=='ok')return $out;
+        $out['http']=self::request($base,$dns['ip']);
+        $routes=($profile['api']??'auto')==='auto'?['player_api.php','panel_api.php']:[$profile['api']];
+        foreach($routes as $route){
+            if(!in_array($route,['player_api.php','panel_api.php'],true))continue;
+            $out['route']=$route;$out['api']=self::request($base.'/'.$route,$dns['ip']);
+            if(!in_array($out['api']['http'],[404,405,410],true))break;
+        }
+        return $out;
+    }
+    public static function ensure(PDO $db):void {
+        $db->exec('CREATE TABLE IF NOT EXISTS wajed_host_probe(host_id INTEGER PRIMARY KEY REFERENCES hosts(id) ON DELETE CASCADE,url_key TEXT NOT NULL,report_json TEXT NOT NULL,checked_at INTEGER NOT NULL)');
+    }
+    public static function last(PDO $db,int $id,string $url):?array {
+        try {$q=$db->prepare('SELECT report_json,checked_at FROM wajed_host_probe WHERE host_id=? AND url_key=?');$q->execute([$id,hash('sha256',$url)]);$row=$q->fetch(PDO::FETCH_ASSOC);if(!$row)return null;
+            $report=json_decode($row['report_json'],true);return is_array($report)?['report'=>$report,'checked_at'=>(int)$row['checked_at']]:null;
+        }catch(PDOException $e){return null;}
+    }
+    public static function run(PDO $db,int $id):void {
+        $q=$db->prepare('SELECT base_url FROM hosts WHERE id=?');$q->execute([$id]);$url=$q->fetchColumn();
+        if(!is_string($url))throw new RuntimeException('الهوست غير موجود');
+        self::ensure($db);
+        $prior=self::last($db,$id,$url);
+        if($prior&&time()-$prior['checked_at']<15)throw new RuntimeException('انتظر 15 ثانية قبل تكرار اختبار هذا الهوست');
+        $report=self::probe($url,StreamCompatibility::get($db,$id));
+        $db->prepare('INSERT INTO wajed_host_probe VALUES(?,?,?,?) ON CONFLICT(host_id) DO UPDATE SET url_key=excluded.url_key,report_json=excluded.report_json,checked_at=excluded.checked_at')->execute([$id,hash('sha256',$url),json_encode($report,JSON_THROW_ON_ERROR),time()]);
+    }
+    public static function label(?array $data,bool $api=false):string {
+        if(!$data)return 'لم يُختبر';
+        $s=$data['state']??'';
+        return match(true){
+            $s==='ok'=>'تم حل الدومين',
+            $s==='private_address'=>'عنوان غير عام — لا يتم فحصه من اللوحة',
+            $s==='invalid_host'=>'رابط غير صالح',
+            $s==='curl_6'=>'تعذر حل الدومين (DNS / cURL 6)',
+            $s==='curl_7'=>'تعذر الاتصال (cURL 7)',
+            $s==='curl_28'=>'انتهت مهلة الاتصال',
+            $s==='curl_35'||$s==='curl_60'=>'تعذر اتصال TLS',
+            $s==='curl_missing'=>'PHP cURL غير متاح',
+            $s==='http_403'=>'رفض الوصول (HTTP 403)',
+            $s==='http_401'=>'يتطلب التحقق (HTTP 401)',
+            $api&&($data['http']??0)>=200&&($data['http']??0)<300=>($data['json']??false)?'API يرد بـ JSON — الحساب غير مختبر':'API يرد — استجابة JSON غير مؤكدة',
+            ($data['http']??0)>0=>'HTTP '.(int)$data['http'],
+            default=>'تعذر الفحص ('.$s.')',
+        };
+    }
+}

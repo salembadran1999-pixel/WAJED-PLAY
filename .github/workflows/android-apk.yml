@@ -23,7 +23,7 @@ jobs:
 
       - name: Validate panel patch syntax
         run: |
-          find panel-updates/2.6.3 panel-updates/2.6.5 panel-updates/2.6.6 panel-updates/2.6.6-hotfix1 panel-updates/2.6.7 panel-updates/2.6.8 panel-updates/2.6.9 panel-updates/2.6.9-HF1 -name "*.php" -print0 | xargs -0 -n1 php -l
+          find panel-updates/2.6.3 panel-updates/2.6.5 panel-updates/2.6.6 panel-updates/2.6.6-hotfix1 panel-updates/2.6.7 panel-updates/2.6.8 panel-updates/2.6.9 panel-updates/2.6.9-HF1 panel-updates/2.6.9-HF2 -name "*.php" -print0 | xargs -0 -n1 php -l
           php panel-updates/2.6.5/workers/test-stream-compatibility.php
           php panel-updates/2.6.6/workers/test-stream-compatibility.php
           python3 panel-updates/2.6.6-hotfix1/tests/test_activation.py
